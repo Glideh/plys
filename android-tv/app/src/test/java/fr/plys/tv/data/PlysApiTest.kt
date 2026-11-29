@@ -195,6 +195,8 @@ class PlysApiTest {
         assertEquals(112.0, playback.start, 0.0)
         val start = server.takeRequest()
         assertEquals("/api/v1/playback/sessions", start.path)
+        // The server records the platform of the playback history from it.
+        assertTrue(start.getHeader("User-Agent")!!.startsWith("Plys-TV/"))
         val body = start.body.readUtf8()
         assertTrue(body.contains("\"versionId\":\"version\""))
         assertTrue(body.contains("\"start\":120.0"))

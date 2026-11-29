@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { adminPlaybackApi, type AdminPlaybackSession } from '@/api/adminPlayback'
+import { AudioLines, ChevronDown, Film, Globe, MonitorPlay, Smartphone, Tv } from '@lucide/vue'
+import { adminPlaybackApi, type AdminPlaybackSession, type PlaybackDetails, type PlaybackHistoryEntry } from '@/api/adminPlayback'
+import BaseButton from '@/components/BaseButton.vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
+import PlaybackDetailsTable from '@/components/PlaybackDetailsTable.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import { useErrorMessage } from '@/composables/useErrorMessage'
+import { formatDuration } from '@/utils/format'
 
 const POLL_MS = 5000
+const HISTORY_PAGE = 50
 const { t, locale } = useI18n()
 const errorMessage = useErrorMessage()
 const sessions = ref<AdminPlaybackSession[]>([])
@@ -14,6 +19,12 @@ const loading = ref(true)
 const error = ref('')
 const controller = new AbortController()
 let timer: ReturnType<typeof setTimeout> | undefined
+
+const history = ref<PlaybackHistoryEntry[]>([])
+const historyTotal = ref(0)
+const historyLoading = ref(true)
+const historyError = ref('')
+const expanded = ref(new Set<string>())
 
 async function refresh() {
   try {
@@ -27,33 +38,24 @@ async function refresh() {
   }
 }
 
-function describe(...parts: (string | false | undefined)[]) {
-  return parts.filter(Boolean).join(' · ')
+async function loadHistory(more = false) {
+  historyLoading.value = true
+  try {
+    const page = await adminPlaybackApi.history(more ? history.value.length : 0, HISTORY_PAGE, controller.signal)
+    history.value = more ? [...history.value, ...page.items.filter((item) => !history.value.some((known) => known.id === item.id))] : page.items
+    historyTotal.value = page.total
+    historyError.value = ''
+  } catch (err) {
+    if (!controller.signal.aborted) historyError.value = errorMessage(err)
+  } finally {
+    historyLoading.value = false
+  }
 }
 
-function dimensions(width?: number, height?: number) {
-  return width && height ? `${width}×${height}` : undefined
-}
-
-function channels(count?: number) {
-  return count ? t('adminPlayback.channels', count) : undefined
-}
-
-function codecs(list: string[]) {
-  return list.join(', ').toUpperCase() || t('adminPlayback.none')
-}
-
-const SUBTITLE_CODECS: Record<string, string> = { hdmv_pgs_subtitle: 'PGS', dvd_subtitle: 'VobSub', dvb_subtitle: 'DVB' }
-
-function bitDepth(pixFmt?: string) {
-  const bits = pixFmt?.match(/p(1[02])/)?.[1]
-  return bits ? t('adminPlayback.bits', { bits }) : undefined
-}
-
-function dynamicRange(transfer?: string) {
-  if (transfer === 'smpte2084') return 'HDR PQ'
-  if (transfer === 'arib-std-b67') return 'HDR HLG'
-  return undefined
+function toggle(id: string) {
+  const next = new Set(expanded.value)
+  if (!next.delete(id)) next.add(id)
+  expanded.value = next
 }
 
 function speed(value: number) {
@@ -62,27 +64,37 @@ function speed(value: number) {
   })
 }
 
-function mode({ plan, source }: AdminPlaybackSession) {
+function mode({ plan, source }: PlaybackDetails) {
   if (source.video && !plan.copyVideo) return 'video'
   if (source.audio && !plan.copyAudio) return 'audio'
   return 'direct'
 }
 
-function columns({ source }: AdminPlaybackSession) {
-  return Number(Boolean(source.video)) + Number(Boolean(source.audio)) || 1
+function dateTime(value: string) {
+  return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
 
-function pipelineSteps(pipeline: NonNullable<AdminPlaybackSession['videoPipeline']>) {
-  return [
-    { name: 'decode', device: pipeline.decode },
-    ...(pipeline.toneMap ? [{ name: 'toneMap', device: pipeline.toneMap }] : []),
-    ...(pipeline.burnSubtitle ? [{ name: 'burnSubtitle', device: pipeline.burnSubtitle }] : []),
-    { name: 'scale', device: pipeline.scale },
-    { name: 'encode', device: pipeline.encode },
-  ]
+function mediaTitle({ media }: PlaybackHistoryEntry) {
+  const title = media.title || t('adminPlayback.untitled')
+  if (media.kind !== 'episode' || !media.seriesTitle) return title
+  const number = media.seasonNumber !== undefined && media.episodeNumber !== undefined
+    ? `S${String(media.seasonNumber).padStart(2, '0')}E${String(media.episodeNumber).padStart(2, '0')}`
+    : undefined
+  return [media.seriesTitle, number, title].filter(Boolean).join(' · ')
 }
 
-onMounted(refresh)
+const PLATFORM_ICONS = { web: Globe, androidtv: Tv, android: Smartphone, other: MonitorPlay }
+
+/** Copied, transcoded or absent, for the video and audio icons of a history entry. */
+function trackState(details: PlaybackDetails, track: 'video' | 'audio') {
+  if (!details.source[track]) return 'none'
+  return (track === 'video' ? details.plan.copyVideo : details.plan.copyAudio) ? 'copy' : 'transcode'
+}
+
+onMounted(() => {
+  void refresh()
+  void loadHistory()
+})
 onUnmounted(() => {
   controller.abort()
   clearTimeout(timer)
@@ -90,102 +102,114 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section :aria-busy="loading">
-    <h2 class="text-lg font-semibold">{{ t('admin.playback') }}</h2>
-    <p class="mt-1 mb-6 text-sm text-slate-400">{{ t('adminPlayback.help') }}</p>
+  <div>
+    <section :aria-busy="loading">
+      <h2 class="text-lg font-semibold">{{ t('admin.playback') }}</h2>
+      <p class="mt-1 mb-6 text-sm text-slate-400">{{ t('adminPlayback.help') }}</p>
 
-    <ErrorAlert v-if="error" :message="error" class="mb-4" />
-    <div v-if="loading" class="h-40 animate-pulse rounded-2xl bg-surface-800/60" />
-    <p v-else-if="!error && sessions.length === 0" class="rounded-2xl border border-dashed border-white/10 px-6 py-14 text-center text-sm text-slate-400">
-      {{ t('adminPlayback.empty') }}
-    </p>
-    <p v-if="error && sessions.length" class="mb-4 text-sm text-slate-400">{{ t('adminPlayback.stale') }}</p>
+      <ErrorAlert v-if="error" :message="error" class="mb-4" />
+      <div v-if="loading" class="h-40 animate-pulse rounded-2xl bg-surface-800/60" />
+      <p v-else-if="!error && sessions.length === 0" class="rounded-2xl border border-dashed border-white/10 px-6 py-14 text-center text-sm text-slate-400">
+        {{ t('adminPlayback.empty') }}
+      </p>
+      <p v-if="error && sessions.length" class="mb-4 text-sm text-slate-400">{{ t('adminPlayback.stale') }}</p>
 
-    <ul class="space-y-4">
-      <li v-for="session in sessions" :key="session.id" class="rounded-2xl border border-white/5 bg-surface-900 p-4 sm:p-5">
-        <div class="flex min-w-0 items-center gap-3">
-          <UserAvatar :user="session.user" class="size-9 shrink-0" />
-          <div class="min-w-0">
-            <h3 class="font-semibold wrap-break-word">{{ session.source.title || t('adminPlayback.untitled') }}</h3>
-            <p class="text-sm text-slate-400 wrap-break-word">{{ session.user?.displayName || t('adminPlayback.unknownUser') }}</p>
+      <ul class="space-y-4">
+        <li v-for="session in sessions" :key="session.id" class="rounded-2xl border border-white/5 bg-surface-900 p-4 sm:p-5">
+          <div class="flex min-w-0 items-center gap-3">
+            <UserAvatar :user="session.user" class="size-9 shrink-0" />
+            <div class="min-w-0">
+              <h3 class="font-semibold wrap-break-word">{{ session.source.title || t('adminPlayback.untitled') }}</h3>
+              <p class="text-sm text-slate-400 wrap-break-word">{{ session.user?.displayName || t('adminPlayback.unknownUser') }}</p>
+            </div>
           </div>
-        </div>
-        <div class="mt-3 flex min-w-0 items-center gap-3 text-sm">
-          <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium"
-            :class="{ direct: 'bg-emerald-500/15 text-emerald-300', audio: 'bg-sky-500/15 text-sky-300', video: 'bg-amber-500/15 text-amber-300' }[mode(session)]">
-            {{ t(`adminPlayback.mode.${mode(session)}`) }}
-          </span>
-          <span v-if="session.process === 'running'" class="min-w-0 truncate tabular-nums"
-            :class="session.speed !== undefined && session.speed < 1 ? 'font-semibold text-red-300' : 'text-slate-200'"
-            :title="session.speed !== undefined && session.speed < 1 ? t('adminPlayback.slow') : undefined">
-            {{ session.speed === undefined ? t('adminPlayback.measuring') : speed(session.speed) }}
-          </span>
-          <span v-else class="min-w-0 truncate" :class="session.process === 'failed' ? 'text-red-300' : 'text-slate-400'">
-            {{ t(`adminPlayback.process.${session.process}`) }}
-          </span>
-        </div>
+          <div class="mt-3 flex min-w-0 items-center gap-3 text-sm">
+            <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium"
+              :class="{ direct: 'bg-emerald-500/15 text-emerald-300', audio: 'bg-sky-500/15 text-sky-300', video: 'bg-amber-500/15 text-amber-300' }[mode(session)]">
+              {{ t(`adminPlayback.mode.${mode(session)}`) }}
+            </span>
+            <span v-if="session.process === 'running'" class="min-w-0 truncate tabular-nums"
+              :class="session.speed !== undefined && session.speed < 1 ? 'font-semibold text-red-300' : 'text-slate-200'"
+              :title="session.speed !== undefined && session.speed < 1 ? t('adminPlayback.slow') : undefined">
+              {{ session.speed === undefined ? t('adminPlayback.measuring') : speed(session.speed) }}
+            </span>
+            <span v-else class="min-w-0 truncate" :class="session.process === 'failed' ? 'text-red-300' : 'text-slate-400'">
+              {{ t(`adminPlayback.process.${session.process}`) }}
+            </span>
+          </div>
 
-        <table class="mt-4 w-full table-fixed text-left text-sm text-slate-300">
-          <thead class="text-xs text-slate-400">
-            <tr>
-              <th v-if="session.source.video" scope="col" class="pb-1 pe-3 font-medium text-slate-100" :class="{ 'w-3/5': session.source.audio }">{{ t('adminPlayback.video') }}</th>
-              <th v-if="session.source.audio" scope="col" class="pb-1 font-medium text-slate-100">{{ t('adminPlayback.audio') }}</th>
-            </tr>
-          </thead>
-          <tbody class="border-t border-white/5 align-top wrap-break-word">
-            <tr>
-              <th scope="rowgroup" :colspan="columns(session)" class="pt-2 text-xs font-normal text-slate-400">{{ t('adminPlayback.source') }}</th>
-            </tr>
-            <tr>
-              <td v-if="session.source.video" class="pt-0.5 pb-2 pe-3">
-                {{ describe(session.source.video.codec.toUpperCase(), dimensions(session.source.video.width, session.source.video.height), dynamicRange(session.source.video.colorTransfer), bitDepth(session.source.video.pixFmt)) }}
-              </td>
-              <td v-if="session.source.audio" class="pt-0.5 pb-2">{{ describe(session.source.audio.codec.toUpperCase(), channels(session.source.audio.channels)) }}</td>
-            </tr>
-          </tbody>
-          <tbody class="border-t border-white/5 align-top wrap-break-word">
-            <tr>
-              <th scope="rowgroup" :colspan="columns(session)" class="pt-2 text-xs font-normal text-slate-400">{{ t('adminPlayback.client') }}</th>
-            </tr>
-            <tr>
-              <td v-if="session.source.video" class="pt-0.5 pb-2 pe-3">
-                {{ describe(codecs(session.caps.videoCodecs), session.caps.maxHeight ? `≤ ${session.caps.maxHeight}p` : t('adminPlayback.noLimit'), session.caps.hdr ? 'HDR' : t('adminPlayback.sdrOnly')) }}
-              </td>
-              <td v-if="session.source.audio" class="pt-0.5 pb-2">
-                {{ describe(codecs(session.caps.audioCodecs), session.caps.preferredAudioCodec && t('adminPlayback.preferred', { codec: session.caps.preferredAudioCodec.toUpperCase() })) }}
-              </td>
-            </tr>
-          </tbody>
-          <tbody class="border-t border-white/5 align-top wrap-break-word">
-            <tr>
-              <th scope="rowgroup" :colspan="columns(session)" class="pt-2 text-xs font-normal text-slate-400">{{ t('adminPlayback.output') }}</th>
-            </tr>
-            <tr>
-              <td v-if="session.source.video" class="pt-0.5 pb-2 pe-3">
-                <p :class="session.plan.copyVideo ? 'text-emerald-300' : 'text-amber-300'">
-                  {{ session.plan.copyVideo ? t('adminPlayback.copy') : describe('H.264', dimensions(session.plan.width, session.plan.height), session.plan.tonemap && t('adminPlayback.tonemap')) }}
-                </p>
-                <p v-if="session.plan.burnSubtitle && session.source.subtitle" class="text-amber-300">
-                  {{ t('adminPlayback.burnedSubtitle', { codec: SUBTITLE_CODECS[session.source.subtitle.codec] ?? session.source.subtitle.codec.toUpperCase() }) }}
-                </p>
-                <ul v-if="session.videoPipeline" class="mt-1 text-xs text-slate-400">
-                  <li v-for="step in pipelineSteps(session.videoPipeline)" :key="step.name">
-                    {{ t('adminPlayback.step', { step: t(`adminPlayback.steps.${step.name}`), device: t(`adminPlayback.devices.${step.device}`) }) }}
-                  </li>
-                </ul>
-              </td>
-              <td v-if="session.source.audio" class="pt-0.5 pb-2" :class="session.plan.copyAudio ? 'text-emerald-300' : 'text-sky-300'">
-                {{ session.plan.copyAudio ? t('adminPlayback.copy') : describe(session.outputAudioCodec?.toUpperCase(), channels(session.plan.audioChannels)) }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+          <PlaybackDetailsTable :details="session" class="mt-4" />
+        </li>
+      </ul>
+    </section>
 
-        <p v-if="session.reasons.length" class="mt-3 text-sm text-slate-400">
-          <span class="text-slate-300">{{ t('adminPlayback.reason') }}</span>
-          {{ session.reasons.map((reason) => t(`adminPlayback.reasons.${reason}`)).join(' · ') }}
-        </p>
-      </li>
-    </ul>
-  </section>
+    <section class="mt-10" :aria-busy="historyLoading">
+      <h2 class="text-lg font-semibold">{{ t('adminPlayback.history.title') }}</h2>
+      <p class="mt-1 mb-6 text-sm text-slate-400">{{ t('adminPlayback.history.help') }}</p>
+
+      <ErrorAlert v-if="historyError" :message="historyError" class="mb-4" />
+      <div v-if="historyLoading && history.length === 0" class="h-40 animate-pulse rounded-2xl bg-surface-800/60" />
+      <p v-else-if="!historyError && history.length === 0" class="rounded-2xl border border-dashed border-white/10 px-6 py-14 text-center text-sm text-slate-400">
+        {{ t('adminPlayback.history.empty') }}
+      </p>
+
+      <ul v-if="history.length" class="divide-y divide-white/5 overflow-hidden rounded-2xl border border-white/5 bg-surface-900">
+        <li v-for="entry in history" :key="entry.id" class="px-4 py-3 sm:px-5">
+          <div class="flex min-w-0 items-center gap-3">
+            <UserAvatar :user="entry.user" class="size-9 shrink-0" />
+            <div class="min-w-0 flex-1">
+              <RouterLink v-if="entry.media.itemId" :to="{ name: 'item', params: { id: entry.media.itemId } }"
+                class="font-semibold wrap-break-word hover:text-accent-300 focus-visible:text-accent-300">
+                {{ mediaTitle(entry) }}
+              </RouterLink>
+              <span v-else class="font-semibold wrap-break-word">{{ mediaTitle(entry) }}</span>
+              <p class="flex flex-wrap items-center gap-x-2 text-sm text-slate-400">
+                <span class="wrap-break-word">{{ entry.user.displayName }}</span>
+                <span aria-hidden="true">·</span>
+                <span class="inline-flex items-center gap-1">
+                  <component :is="PLATFORM_ICONS[entry.platform] ?? MonitorPlay" class="size-3.5" aria-hidden="true" />
+                  {{ t(`adminPlayback.history.platforms.${entry.platform}`) }}
+                </span>
+                <span aria-hidden="true">·</span>
+                <time :datetime="entry.startedAt">{{ dateTime(entry.startedAt) }}</time>
+                <span aria-hidden="true">·</span>
+                <span class="tabular-nums" :title="t('adminPlayback.history.duration')">{{ formatDuration(entry.durationSeconds) }}</span>
+              </p>
+            </div>
+            <div class="flex shrink-0 items-center gap-2">
+              <template v-for="track in (['video', 'audio'] as const)" :key="track">
+                <span v-if="trackState(entry, track) !== 'none'" class="grid size-7 place-items-center rounded-full"
+                  :class="trackState(entry, track) === 'copy' ? 'bg-emerald-500/15 text-emerald-300' : track === 'video' ? 'bg-amber-500/15 text-amber-300' : 'bg-sky-500/15 text-sky-300'"
+                  :title="t(`adminPlayback.history.${track}.${trackState(entry, track)}`)">
+                  <component :is="track === 'video' ? Film : AudioLines" class="size-4" aria-hidden="true" />
+                  <span class="sr-only">{{ t(`adminPlayback.history.${track}.${trackState(entry, track)}`) }}</span>
+                </span>
+              </template>
+              <span v-if="mode(entry) !== 'direct' && entry.speed !== undefined"
+                class="rounded-full px-2 py-0.5 text-xs font-medium tabular-nums"
+                :class="entry.speed < 1 ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300'"
+                :title="entry.speed < 1 ? t('adminPlayback.history.slow') : t('adminPlayback.history.fast')">
+                {{ entry.speed < 1 ? '< 1×' : '≥ 1×' }}
+                <span class="sr-only">{{ entry.speed < 1 ? t('adminPlayback.history.slow') : t('adminPlayback.history.fast') }}</span>
+              </span>
+              <button type="button" class="grid size-8 place-items-center rounded-lg text-slate-400 transition hover:bg-white/5 hover:text-slate-100"
+                :aria-expanded="expanded.has(entry.id)" :aria-controls="`playback-history-${entry.id}`"
+                :aria-label="t('adminPlayback.history.details')" @click="toggle(entry.id)">
+                <ChevronDown class="size-4 transition" :class="{ 'rotate-180': expanded.has(entry.id) }" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          <div v-show="expanded.has(entry.id)" :id="`playback-history-${entry.id}`" class="mt-3 sm:ps-12">
+            <p v-if="entry.speed !== undefined && mode(entry) !== 'direct'" class="mb-2 text-sm" :class="entry.speed < 1 ? 'text-red-300' : 'text-slate-300'">
+              {{ t('adminPlayback.history.averageSpeed', { speed: speed(entry.speed) }) }}
+            </p>
+            <PlaybackDetailsTable :details="entry" />
+          </div>
+        </li>
+      </ul>
+      <div v-if="history.length < historyTotal" class="mt-4 flex justify-center">
+        <BaseButton :loading="historyLoading" @click="loadHistory(true)">{{ t('adminPlayback.history.more') }}</BaseButton>
+      </div>
+    </section>
+  </div>
 </template>

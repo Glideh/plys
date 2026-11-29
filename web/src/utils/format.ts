@@ -64,3 +64,10 @@ export function formatRuntime(minutes: number | null | undefined): string | null
   const m = minutes % 60
   return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`
 }
+
+/** A played duration: seconds below a minute, then minutes, then hours and minutes. */
+export function formatDuration(seconds: number): string {
+  const rounded = Math.max(Math.round(seconds), 0)
+  if (rounded < 60) return `${rounded} s`
+  return formatRuntime(Math.round(rounded / 60)) ?? '0 min'
+}

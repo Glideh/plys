@@ -73,6 +73,7 @@ func newTestEnvWith(t *testing.T, mutate func(*Deps)) testEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
+	player.History = NewPlaybackHistory(store.New(pool))
 	t.Cleanup(player.StopAll)
 	subs, err := playback.NewSubtitles("ffmpeg", cache)
 	if err != nil {

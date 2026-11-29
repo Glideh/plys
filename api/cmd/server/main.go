@@ -94,6 +94,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	player.History = api.NewPlaybackHistory(q)
 	go player.Run(ctx)
 	subtitles, err := playback.NewSubtitles("ffmpeg", cfg.CacheDir)
 	if err != nil {

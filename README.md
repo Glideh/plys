@@ -173,6 +173,8 @@ source tracks, the client's reported capabilities, and the output, lists why aud
 transcoded, shows whether video decoding, tone mapping, subtitle burn-in, scaling, and encoding use
 the CPU or GPU, and shows FFmpeg's current speed: below 1×, the server cannot keep up with playback.
 It only lists sessions handled by this server and reports FFmpeg state, not whether the viewer is paused.
+Below, the history lists past playback by user, media, platform (web, Android TV), start time and
+duration, with icons for audio and video transcoding and whether FFmpeg kept up (≥ 1×) on average.
 
 Files are easiest to recognize when named like `Movie Title (2020).mkv` and `Series Name/Season 01/Series Name S01E02.mkv`. A wrong match can be fixed from the title's page.
 

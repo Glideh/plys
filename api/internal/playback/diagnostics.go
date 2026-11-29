@@ -30,9 +30,8 @@ const (
 	ProcessFailed   ProcessState = "failed"
 )
 
-type SessionDiagnostic struct {
-	ID               string         `json:"id"`
-	UserID           uuid.UUID      `json:"-"`
+// SessionDetails describes how a session is served; the playback history keeps it too.
+type SessionDetails struct {
 	Source           SessionSource  `json:"source"`
 	Caps             ClientCaps     `json:"caps"`
 	Plan             Plan           `json:"plan"`
@@ -40,7 +39,13 @@ type SessionDiagnostic struct {
 	VideoAccel       Accel          `json:"videoAccel,omitempty"`
 	VideoPipeline    *VideoPipeline `json:"videoPipeline,omitempty"`
 	OutputAudioCodec string         `json:"outputAudioCodec,omitempty"`
-	Process          ProcessState   `json:"process"`
+}
+
+type SessionDiagnostic struct {
+	ID     string    `json:"id"`
+	UserID uuid.UUID `json:"-"`
+	SessionDetails
+	Process ProcessState `json:"process"`
 	// Speed is the media time FFmpeg produces per second, set while it runs and has been measured.
 	Speed      float64   `json:"speed,omitempty"`
 	StartedAt  time.Time `json:"startedAt"`
@@ -91,13 +96,8 @@ func (m *Manager) Diagnostics() []SessionDiagnostic {
 	return items
 }
 
-func (s *Session) diagnostic() SessionDiagnostic {
-	// The streaming ID grants access to the playlist; do not expose it on the dashboard.
-	key := sha256.Sum256([]byte(s.ID))
-	d := SessionDiagnostic{
-		ID: hex.EncodeToString(key[:]), UserID: s.UserID, Source: s.source, Caps: cloneCaps(s.caps),
-		Plan: s.Plan, Reasons: append([]Reason{}, s.reasons...), StartedAt: s.startedAt,
-	}
+func (s *Session) details() SessionDetails {
+	d := SessionDetails{Source: s.source, Caps: cloneCaps(s.caps), Plan: s.Plan, Reasons: append([]Reason{}, s.reasons...)}
 	d.Source.Video = cloneStream(s.source.Video)
 	d.Source.Audio = cloneStream(s.source.Audio)
 	d.Source.Subtitle = cloneStream(s.source.Subtitle)
@@ -108,6 +108,13 @@ func (s *Session) diagnostic() SessionDiagnostic {
 	if d.Source.Audio != nil && !d.Plan.CopyAudio {
 		d.OutputAudioCodec = d.Plan.audioEncoder()
 	}
+	return d
+}
+
+func (s *Session) diagnostic() SessionDiagnostic {
+	// The streaming ID grants access to the playlist; do not expose it on the dashboard.
+	key := sha256.Sum256([]byte(s.ID))
+	d := SessionDiagnostic{ID: hex.EncodeToString(key[:]), UserID: s.UserID, SessionDetails: s.details(), StartedAt: s.startedAt}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()

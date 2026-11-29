@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import fr.plys.tv.BuildConfig
+import fr.plys.tv.data.USER_AGENT
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -56,7 +57,7 @@ class AppUpdater(private val context: Context) {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
-    private val userAgent = "Plys-TV/${BuildConfig.VERSION_NAME}"
+    private val userAgent = USER_AGENT
     private val feed = BuildConfig.UPDATE_REPO.takeIf { it.isNotBlank() }
         ?.let { ReleaseFeed(http, "https://api.github.com/repos/$it/releases/latest", userAgent) }
     private val mutableState = MutableStateFlow<UpdateState>(UpdateState.None)

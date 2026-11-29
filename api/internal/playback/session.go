@@ -79,6 +79,8 @@ type Session struct {
 	lastAccess    time.Time
 	lastRequested int
 	paused        bool
+	// history is the playback history entry counting this session, nil when it is not recorded.
+	history *sessionHistory
 }
 
 func (s *Session) Transcoding() bool {
@@ -90,6 +92,8 @@ type Manager struct {
 	Encoder         Encoder
 	dir             string
 	maxTranscodes   int
+	// History records the sessions when set; it must be set before Run.
+	History HistoryRecorder
 
 	mu       sync.Mutex
 	sessions map[string]*Session
@@ -120,6 +124,9 @@ type StartRequest struct {
 	Title            string
 	Container        string
 	SelectedSubtitle *scanner.Stream
+	// ItemID and Platform are kept in the playback history.
+	ItemID   *uuid.UUID
+	Platform string
 }
 
 func (m *Manager) Start(ctx context.Context, req StartRequest) (*Session, error) {
@@ -189,6 +196,7 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (*Session, error)
 	m.mu.Lock()
 	m.sessions[sess.ID] = sess
 	m.mu.Unlock()
+	m.beginHistory(ctx, sess, req)
 	slog.Info("playback session started", "session", sess.ID, "file", req.FileID, "start", start,
 		"copy_video", plan.CopyVideo, "copy_audio", plan.CopyAudio, "tonemap", plan.Tonemap, "burn", plan.BurnSubtitle,
 		"accel", sess.accel)
@@ -245,6 +253,7 @@ func (m *Manager) Stop(id string) {
 	if s != nil {
 		s.kill()
 		os.RemoveAll(s.dir)
+		m.flushHistory(s, time.Now(), false)
 	}
 }
 
@@ -307,6 +316,8 @@ func (m *Manager) Run(ctx context.Context) {
 				continue
 			}
 			s.throttle()
+			s.sampleSpeed()
+			m.flushHistory(s, time.Now(), true)
 		}
 	}
 }

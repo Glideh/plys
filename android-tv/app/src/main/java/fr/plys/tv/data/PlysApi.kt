@@ -1,5 +1,6 @@
 package fr.plys.tv.data
 
+import fr.plys.tv.BuildConfig
 import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,9 @@ interface SessionStore {
     fun clear()
     fun server(): String
 }
+
+/** Sent with every API request; the server records the platform of playback sessions from it. */
+val USER_AGENT = "Plys-TV/${BuildConfig.VERSION_NAME}"
 
 fun serverUrl(value: String): HttpUrl {
     val url = value.trim().toHttpUrlOrNull() ?: throw ClientException(Failure.URL)
@@ -450,11 +454,14 @@ class PlysApi(
 
     // A request that never reached the server, or one safe to repeat, is sent again once: a pooled connection
     // may have been closed by the server or a proxy just before being reused. POST is never repeated.
-    private suspend fun execute(request: Request): Pair<Int, String> = try {
-        send(request)
-    } catch (error: ClientException) {
-        if (error.failure != Failure.NETWORK || request.method !in setOf("GET", "PUT", "DELETE")) throw error
-        send(request)
+    private suspend fun execute(request: Request): Pair<Int, String> {
+        val identified = request.newBuilder().header("User-Agent", USER_AGENT).build()
+        return try {
+            send(identified)
+        } catch (error: ClientException) {
+            if (error.failure != Failure.NETWORK || request.method !in setOf("GET", "PUT", "DELETE")) throw error
+            send(identified)
+        }
     }
 
     private suspend fun send(request: Request): Pair<Int, String> = suspendCancellableCoroutine { continuation ->

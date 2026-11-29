@@ -142,6 +142,7 @@ func (s *Server) startPlayback(w http.ResponseWriter, r *http.Request) {
 	start := playback.StartRequest{
 		UserID: p.UserID, FileID: f.ID, Source: src, Size: f.Size, TextSubtitles: textSubs, Caps: req.Caps, Start: req.Start,
 		Title: f.Title, Container: f.Container, SelectedSubtitle: selectedSubtitle,
+		ItemID: f.ItemID, Platform: playbackPlatform(r.UserAgent()),
 	}
 	if req.ExternalSubtitleID != nil {
 		start.ExternalSubtitle = *req.ExternalSubtitleID

@@ -151,6 +151,21 @@ type Peer struct {
 	Alias                *string
 }
 
+type PlaybackHistory struct {
+	ID              uuid.UUID
+	UserID          uuid.UUID
+	FileID          *uuid.UUID
+	ItemID          *uuid.UUID
+	Title           string
+	Platform        string
+	StartedAt       time.Time
+	LastActiveAt    time.Time
+	DurationSeconds float64
+	SpeedSum        float64
+	SpeedSamples    int32
+	Details         []byte
+}
+
 type PlaybackProgress struct {
 	UserID          uuid.UUID
 	ItemID          uuid.UUID

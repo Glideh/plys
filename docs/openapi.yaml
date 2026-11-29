@@ -1598,6 +1598,10 @@ paths:
         Text subtitles are served as WebVTT aligned on the stream start.
 
         A session is private to its user and expires after 5 minutes without request.
+
+        The session is recorded in the admin playback history, with the client platform read from the
+        `User-Agent`: browsers are `web`, `Plys-TV/<version>` (and OkHttp's default) `androidtv`,
+        `Plys-Android/<version>` `android`.
       requestBody:
         required: true
         content:
@@ -1816,6 +1820,36 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
 
+  /admin/playback/history:
+    get:
+      operationId: listAdminPlaybackHistory
+      summary: List the playback history (admin)
+      description: >
+        Lists past and current playback on this server, newest first. Sessions of the same
+        user, file and platform that start within 30 minutes of the previous one's last activity
+        (seeks, track changes, short breaks) are counted in one entry.
+      parameters:
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: A page of the playback history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, offset, limit]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/PlaybackHistoryEntry" }
+                  total: { type: integer }
+                  offset: { type: integer }
+                  limit: { type: integer }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
   /admin/system/transcoding:
     get:
       operationId: getTranscodingInfo
@@ -2027,19 +2061,18 @@ components:
         colorTransfer: { type: string, example: smpte2084 }
         hasMasteringDisplay: { type: boolean }
         imageBased: { type: boolean }
-    AdminPlaybackSession:
+    PlaybackUser:
       type: object
-      required: [id, user, source, caps, plan, reasons, process, startedAt, lastAccess]
+      required: [id, displayName]
       properties:
-        id: { type: string, description: Opaque dashboard identifier, distinct from the stream access ID }
-        user:
-          type: [object, "null"]
-          description: Null if the account no longer exists
-          required: [id, displayName]
-          properties:
-            id: { type: string, format: uuid }
-            displayName: { type: string }
-            avatarUpdatedAt: { type: string, format: date-time }
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        avatarUpdatedAt: { type: string, format: date-time }
+    PlaybackDetails:
+      type: object
+      description: How a playback session is served, shared by the live sessions and the history
+      required: [source, caps, plan, reasons]
+      properties:
         source:
           type: object
           required: [title, container, externalSubtitle]
@@ -2076,16 +2109,58 @@ components:
         videoPipeline:
           $ref: "#/components/schemas/VideoPipeline"
         outputAudioCodec: { type: string, description: Output codec when the audio is transcoded }
-        process:
-          type: string
-          enum: [running, buffered, finished, failed]
-          description: FFmpeg process state, not the player state. Buffered means FFmpeg is paused to limit how far it runs ahead.
-        speed:
-          type: number
-          format: double
-          description: Media seconds FFmpeg produced per second over the last few seconds, excluding throttling pauses. Present only while running and measured; below 1, FFmpeg cannot keep up with playback.
-        startedAt: { type: string, format: date-time }
-        lastAccess: { type: string, format: date-time, description: Last playlist or segment request, or session start before the first request }
+    AdminPlaybackSession:
+      allOf:
+        - $ref: "#/components/schemas/PlaybackDetails"
+        - type: object
+          required: [id, user, process, startedAt, lastAccess]
+          properties:
+            id: { type: string, description: Opaque dashboard identifier, distinct from the stream access ID }
+            user:
+              description: Null if the account no longer exists
+              oneOf:
+                - $ref: "#/components/schemas/PlaybackUser"
+                - type: "null"
+            process:
+              type: string
+              enum: [running, buffered, finished, failed]
+              description: FFmpeg process state, not the player state. Buffered means FFmpeg is paused to limit how far it runs ahead.
+            speed:
+              type: number
+              format: double
+              description: Media seconds FFmpeg produced per second over the last few seconds, excluding throttling pauses. Present only while running and measured; below 1, FFmpeg cannot keep up with playback.
+            startedAt: { type: string, format: date-time }
+            lastAccess: { type: string, format: date-time, description: Last playlist or segment request, or session start before the first request }
+    PlaybackHistoryEntry:
+      allOf:
+        - $ref: "#/components/schemas/PlaybackDetails"
+        - type: object
+          description: Details are those of the latest session counted in the entry
+          required: [id, user, media, platform, startedAt, lastActiveAt, durationSeconds]
+          properties:
+            id: { type: string, format: uuid }
+            user: { $ref: "#/components/schemas/PlaybackUser" }
+            media:
+              type: object
+              required: [itemId, title]
+              properties:
+                itemId: { type: [string, "null"], format: uuid, description: Null once the item left the library }
+                title: { type: string }
+                kind: { type: string, enum: [movie, series, season, episode, video] }
+                seriesTitle: { type: string, description: Series of an episode }
+                seasonNumber: { type: integer }
+                episodeNumber: { type: integer }
+            platform:
+              type: string
+              enum: [web, androidtv, android, other]
+              description: Client platform, read from the User-Agent of the request that started the session
+            startedAt: { type: string, format: date-time }
+            lastActiveAt: { type: string, format: date-time }
+            durationSeconds: { type: number, format: double, description: Time the sessions were streamed }
+            speed:
+              type: number
+              format: double
+              description: Average FFmpeg speed measured while it ran; absent when never measured. Below 1, FFmpeg could not keep up with playback.
     VideoPipeline:
       type: object
       description: Processing stages selected for the FFmpeg command; present only when video is transcoded.
