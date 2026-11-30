@@ -14,6 +14,10 @@ docker compose --profile android run --rm android-build :app:assembleDebug
 ```
 
 Output: `android-tv/app/build/outputs/apk/debug/app-debug.apk`.
+The debug APK installs as **Plys TV Test** (`fr.plys.tv.debug`), separately from
+the release application (`fr.plys.tv`). It has its own local data and does not
+check for app updates. Playback and watch history remain shared when both apps
+use the same server account.
 
 The image includes JDK 17, Gradle 8.11.1 and SDK 35. Build files use the host
 UID/GID from `.env`. Gradle caches and the debug signing key persist in Docker
@@ -69,10 +73,15 @@ background/foreground transitions on the target device.
 Enable ADB debugging on the device, then run from the repository root:
 
 ```sh
-adb devices
-adb -s DEVICE_SERIAL install -r android-tv/app/build/outputs/apk/debug/app-debug.apk
-adb -s DEVICE_SERIAL shell am start -n fr.plys.tv/.MainActivity
+./scripts/install-android.sh DEVICE_IP:5555
 ```
+
+The script uses ADB inside the Android build container and installs Plys TV Test
+by default. Accept its ADB key on the TV within 60 seconds when prompted. For a
+USB device, pass its serial or omit it when only one device is connected; Docker must
+have access to the host's USB devices. Use `--release` before the device identifier
+to build and install the signed release variant. Updating an existing installation
+requires the same signing key.
 
 Initialize the server and create an account through the web client first. Sign in
 on the TV with the server's root URL. For the development API, use

@@ -15,6 +15,7 @@ android {
         versionCode = 22
         versionName = "0.7.10"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
         // GitHub repository whose latest release the app offers as an update; empty disables the check.
         buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("plys.updateRepo").getOrElse("Glideh/plys")}\"")
     }
@@ -30,6 +31,12 @@ android {
         }
     }
     buildTypes {
+        getByName("debug") {
+            applicationIdSuffix = ".debug"
+            resValue("string", "debug_app_label", "Plys TV Test")
+            manifestPlaceholders["appLabel"] = "@string/debug_app_label"
+            buildConfigField("String", "UPDATE_REPO", "\"\"")
+        }
         getByName("release") {
             signingConfig = signingConfigs.getByName("release")
         }
