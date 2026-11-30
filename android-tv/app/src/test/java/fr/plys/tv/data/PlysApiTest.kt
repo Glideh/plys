@@ -17,6 +17,17 @@ import fr.plys.tv.ui.withFilterSelection
 import fr.plys.tv.ui.audioClientCaps
 import fr.plys.tv.ui.VideoDecoding
 import fr.plys.tv.ui.videoClientCaps
+import fr.plys.tv.ui.supportsLocalHdrToSdr
+import fr.plys.tv.ui.isDecoderFailure
+import fr.plys.tv.ui.toneMapRequest
+import fr.plys.tv.ui.canRequestToneMap
+import fr.plys.tv.ui.checkedToneMapAdapter
+import fr.plys.tv.ui.shouldUseLocalHdr
+import fr.plys.tv.ui.ToneMapRequest
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.MimeTypes
+import android.media.MediaFormat
+import java.io.IOException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -567,6 +578,54 @@ class PlysApiTest {
         assertEquals(listOf("aac", "ac3"), ac3Only.audioCodecs)
     }
 
+    @Test fun `local HDR conversion requires the tested Shield software and HEVC PQ`() {
+        val fingerprint = "NVIDIA/mdarcy/mdarcy:11/RQ1A.210105.003/7825230_4387.0822:user/release-keys"
+        val version = Version("id", "label", hdr = true, videoCodec = "HEVC", colorTransfer = "smpte2084")
+        assertEquals("smpte2084", Json.decodeFromString<Version>("""{"id":"id","label":"label","colorTransfer":"smpte2084"}""").colorTransfer)
+        assertEquals("", Json.decodeFromString<Version>("""{"id":"id","label":"label"}""").colorTransfer)
+        assertTrue(supportsLocalHdrToSdr(fingerprint, version))
+        assertFalse(supportsLocalHdrToSdr("other", version))
+        assertFalse(supportsLocalHdrToSdr(fingerprint, version.copy(videoCodec = "av1")))
+        assertFalse(supportsLocalHdrToSdr(fingerprint, version.copy(colorTransfer = "arib-std-b67")))
+        assertFalse(supportsLocalHdrToSdr(fingerprint, version.copy(colorTransfer = "")))
+        assertFalse(supportsLocalHdrToSdr(fingerprint, version.copy(hdr = false)))
+        assertTrue(isDecoderFailure(PlaybackException.ERROR_CODE_DECODING_FAILED))
+        assertFalse(isDecoderFailure(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED))
+    }
+
+    @Test fun `Android 12 tone mapping requires the actual HDR hardware decoder to accept SDR`() {
+        val version = Version("id", "label", hdr = true, videoCodec = "HEVC", colorTransfer = "smpte2084")
+        val pq = ToneMapRequest(MimeTypes.VIDEO_H265, MediaFormat.COLOR_TRANSFER_ST2084)
+        assertNull(toneMapRequest(version, 30))
+        assertEquals(pq, toneMapRequest(version, 31))
+        assertEquals(ToneMapRequest(MimeTypes.VIDEO_AV1, MediaFormat.COLOR_TRANSFER_HLG),
+            toneMapRequest(version.copy(videoCodec = "av1", colorTransfer = "arib-std-b67"), 31))
+        assertNull(toneMapRequest(version.copy(colorTransfer = ""), 31))
+        assertNull(toneMapRequest(version.copy(videoCodec = "h264"), 31))
+        assertNull(toneMapRequest(version.copy(hdr = false), 31))
+        assertTrue(canRequestToneMap(pq, pq.mime, pq.transfer, true, true))
+        assertFalse(canRequestToneMap(pq, MimeTypes.VIDEO_AV1, pq.transfer, true, true))
+        assertFalse(canRequestToneMap(pq, pq.mime, MediaFormat.COLOR_TRANSFER_HLG, true, true))
+        assertFalse(canRequestToneMap(pq, pq.mime, -1, true, true))
+        assertFalse(canRequestToneMap(pq, pq.mime, pq.transfer, false, true))
+        assertFalse(canRequestToneMap(pq, pq.mime, pq.transfer, true, false))
+        assertTrue(shouldUseLocalHdr("hevc", true, true))
+        assertTrue(shouldUseLocalHdr("hevc", true, null))
+        assertFalse(shouldUseLocalHdr("hevc", true, false))
+        assertFalse(shouldUseLocalHdr("hevc", false, true))
+        assertFalse(shouldUseLocalHdr(null, true, true))
+
+        var releases = 0
+        val adapter = Any()
+        assertSame(adapter, checkedToneMapAdapter({ adapter }, { true }, { releases++ }))
+        assertEquals(0, releases)
+        assertThrows(IOException::class.java) { checkedToneMapAdapter({ adapter }, { false }, { releases++ }) }
+        assertThrows(IOException::class.java) { checkedToneMapAdapter({ adapter }, { throw IllegalStateException() }, { releases++ }) }
+        assertEquals(2, releases)
+        assertNull(Json.decodeFromString<PlaybackSession>("""{"id":"id","playlistUrl":"url","start":0,"duration":1}""").copyVideo)
+        assertFalse(Json.decodeFromString<PlaybackSession>("""{"id":"id","playlistUrl":"url","start":0,"duration":1,"copyVideo":false}""").copyVideo!!)
+    }
+
     @Test fun `video capabilities announce 4K and HDR only when every codec and the display handle them`() {
         val base = audioClientCaps(listOf("h264", "hevc"), listOf("aac"), emptyList())
         val uhd = listOf(VideoDecoding("h264", 2160, false), VideoDecoding("hevc", 2160, true))
@@ -578,6 +637,17 @@ class PlysApiTest {
 
         assertFalse(videoClientCaps(base, uhd, displayHdr10 = false).hdr)
         assertFalse(videoClientCaps(base, listOf(VideoDecoding("h264", 2160, false), VideoDecoding("hevc", 2160, false)), true).hdr)
+
+        val localHdr = videoClientCaps(base, listOf(VideoDecoding("h264", 1080, false), VideoDecoding("hevc", 2160, false)), false, localHdrCodec = "hevc")
+        assertTrue(localHdr.hdr)
+        assertEquals(listOf("hevc"), localHdr.videoCodecs)
+        assertEquals(2160, localHdr.maxHeight)
+        assertFalse(videoClientCaps(base, listOf(VideoDecoding("h264", 2160, false)), false, localHdrCodec = "hevc").hdr)
+        assertFalse(videoClientCaps(base, uhd, displayHdr10 = false, localHdrCodec = null).hdr)
+        val av1 = audioClientCaps(listOf("h264", "av1"), listOf("aac"), emptyList())
+        val localAv1 = videoClientCaps(av1, listOf(VideoDecoding("h264", 1080, false), VideoDecoding("av1", 2160, false)), false, localHdrCodec = "av1")
+        assertTrue(localAv1.hdr)
+        assertEquals(listOf("av1"), localAv1.videoCodecs)
 
         val fullHdH264 = videoClientCaps(base, listOf(VideoDecoding("h264", 1080, false), VideoDecoding("hevc", 2160, true)), true)
         assertEquals(1080, fullHdH264.maxHeight)

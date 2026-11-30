@@ -1,6 +1,7 @@
 package fr.plys.tv.ui
 
 import android.app.Application
+import android.os.Build
 import android.widget.Toast
 import androidx.media3.common.MediaItem
 import androidx.media3.common.C
@@ -31,6 +32,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicReference
+
+fun isDecoderFailure(errorCode: Int): Boolean = errorCode in setOf(
+    PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+    PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+    PlaybackException.ERROR_CODE_DECODING_FAILED,
+    PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+)
 
 data class PlayerState(
     val item: ItemDetail,
@@ -65,7 +75,8 @@ class PlayerController(
     private var selection = initialSelection.normalized(item)
     private val trackLanguages = TrackLanguageStore(application)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    val player = ExoPlayer.Builder(application).build().apply {
+    private val toneMap = AtomicReference<ToneMapRequest?>(null)
+    val player = ExoPlayer.Builder(application, ToneMappingRenderersFactory(application) { toneMap.get() }).build().apply {
         setAudioAttributes(playbackAudioAttributes(), true)
         setHandleAudioBecomingNoisy(true)
     }
@@ -83,6 +94,8 @@ class PlayerController(
     private var disposing = false
     private var ready = false
     private var lastReported = -1.0
+    private var localHdrActive = false
+    private var localHdrFailed = false
 
     init {
         player.addListener(object : Player.Listener {
@@ -125,6 +138,12 @@ class PlayerController(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                if (localHdrActive && !localHdrFailed && foreground && !closing && isDecoderFailure(error.errorCode)) {
+                    localHdrFailed = true
+                    updatePosition()
+                    open(mutableState.value.position)
+                    return
+                }
                 mutableState.value = mutableState.value.copy(
                     loading = false,
                     error = application.getString(R.string.error_playback, error.errorCodeName),
@@ -304,7 +323,14 @@ class PlayerController(
         mutableState.value = mutableState.value.copy(selection = selection)
         val version = selection.version(mutableState.value.item)
             ?: throw ClientException(fr.plys.tv.data.Failure.NOT_FOUND)
-        val opened = api.start(version.id, position, deviceCaps(application), source, selection.audioIndex, selection.subtitleIndex, selection.externalSubtitleId)
+        val localHdr = !localHdrFailed && !displaySupportsHdr10(application)
+        val request = if (localHdr) toneMapRequest(version, Build.VERSION.SDK_INT) else null
+        val shield = localHdr && supportsLocalHdrToSdr(Build.FINGERPRINT, version)
+        val localCodec = if (request != null || shield) version.videoCodec.lowercase(java.util.Locale.ROOT) else null
+        val caps = deviceCaps(application, localCodec)
+        val opened = api.start(version.id, position, caps, source, selection.audioIndex, selection.subtitleIndex, selection.externalSubtitleId)
+        localHdrActive = shouldUseLocalHdr(localCodec, caps.hdr, opened.copyVideo)
+        toneMap.set(if (localHdrActive) request else null)
         player.clearMediaItems()
         session = opened
         ready = false

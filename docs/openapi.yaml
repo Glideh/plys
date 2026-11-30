@@ -2305,6 +2305,7 @@ components:
         resolution: { type: string, enum: [2160p, 1080p, 720p, SD] }
         hdr: { type: boolean }
         videoCodec: { type: string }
+        colorTransfer: { type: string, example: smpte2084, description: Video color transfer characteristic reported by the media probe }
         edition: { type: [string, "null"] }
         size: { type: integer, format: int64 }
         durationSeconds: { type: [number, "null"] }

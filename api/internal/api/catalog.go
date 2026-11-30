@@ -256,6 +256,7 @@ type versionDTO struct {
 	Resolution      string     `json:"resolution,omitempty"`
 	HDR             bool       `json:"hdr"`
 	VideoCodec      string     `json:"videoCodec,omitempty"`
+	ColorTransfer   string     `json:"colorTransfer,omitempty"`
 	Edition         *string    `json:"edition"`
 	Size            int64      `json:"size"`
 	DurationSeconds *float64   `json:"durationSeconds"`
@@ -558,6 +559,7 @@ func describeVersion(f store.ListItemFilesRow, streams []scanner.Stream) version
 			if v.VideoCodec == "" {
 				v.Resolution = resolutionLabel(st.Width, st.Height)
 				v.VideoCodec = codecLabel(st.Codec)
+				v.ColorTransfer = st.ColorTransfer
 				v.HDR = st.ColorTransfer == "smpte2084" || st.ColorTransfer == "arib-std-b67"
 			}
 		case "audio":

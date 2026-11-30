@@ -175,6 +175,7 @@ data class Version(
     val id: String, val label: String, val durationSeconds: Double? = null, val error: String? = null,
     val audio: List<MediaTrack> = emptyList(), val subtitles: List<MediaTrack> = emptyList(),
     val resolution: String = "", val hdr: Boolean = false, val videoCodec: String = "",
+    val colorTransfer: String = "",
     /** File size in bytes. */
     val size: Long = 0,
     /** Subtitles downloaded online for this file; absent from older servers. */
@@ -352,7 +353,7 @@ data class PlaybackRequest(
 @Serializable
 data class PlaybackSession(
     val id: String, val playlistUrl: String, val start: Double, val duration: Double,
-    val subtitleUrl: String? = null, val burnedSubtitle: Boolean = false,
+    val subtitleUrl: String? = null, val burnedSubtitle: Boolean = false, val copyVideo: Boolean? = null,
 )
 
 @Serializable

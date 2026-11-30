@@ -14,6 +14,7 @@ import androidx.media3.common.Format
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import fr.plys.tv.data.ClientCaps
+import fr.plys.tv.data.Version
 
 fun playbackAudioAttributes(): AudioAttributes = AudioAttributes.Builder()
     .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
@@ -31,22 +32,30 @@ fun audioClientCaps(video: List<String>, decoded: List<String>, direct: List<Str
 /** What the decoders of one codec handle: the largest standard picture height and 10-bit HDR10. */
 data class VideoDecoding(val codec: String, val maxHeight: Int, val hdr10: Boolean)
 
+private const val TESTED_SHIELD = "NVIDIA/mdarcy/mdarcy:11/RQ1A.210105.003/7825230_4387.0822:user/release-keys"
+
+fun supportsLocalHdrToSdr(fingerprint: String, version: Version): Boolean =
+    fingerprint == TESTED_SHIELD && version.hdr && version.videoCodec.equals("hevc", ignoreCase = true) &&
+        version.colorTransfer == "smpte2084"
+
 /** Below this, the server transcodes to its own 1080p cap anyway. */
 private const val MIN_HEIGHT = 1080
 
 /**
  * Lets the server copy what the device plays natively instead of transcoding it to 1080p SDR. The height
  * limit is the one every announced codec reaches, since the server applies it to all of them. HDR is
- * announced only when the connected display shows HDR10 and the HDR codecs decode it; otherwise the server
- * tone maps.
+ * announced when the connected display shows HDR10 and the HDR codecs decode it, or when local tone mapping
+ * is requested for the selected source. Otherwise the server tone maps.
  */
-fun videoClientCaps(caps: ClientCaps, decoders: List<VideoDecoding>, displayHdr10: Boolean): ClientCaps {
-    val announced = decoders.filter { it.codec in caps.videoCodecs }
+fun videoClientCaps(caps: ClientCaps, decoders: List<VideoDecoding>, displayHdr10: Boolean, localHdrCodec: String? = null): ClientCaps {
+    val videoCodecs = if (localHdrCodec != null) caps.videoCodecs.filter { it == localHdrCodec } else caps.videoCodecs
+    val announced = decoders.filter { it.codec in videoCodecs }
     val maxHeight = announced.minOfOrNull { it.maxHeight }?.coerceAtLeast(MIN_HEIGHT) ?: MIN_HEIGHT
     // H.264 is never copied in 10 bits, so only HEVC and AV1 carry HDR.
     val hdrCodecs = announced.filter { it.codec != "h264" }
-    val hdr = displayHdr10 && hdrCodecs.isNotEmpty() && hdrCodecs.all { it.hdr10 }
-    return caps.copy(maxHeight = maxHeight, hdr = hdr)
+    val hdr = (displayHdr10 && hdrCodecs.isNotEmpty() && hdrCodecs.all { it.hdr10 }) ||
+        (localHdrCodec != null && hdrCodecs.any { it.codec == localHdrCodec })
+    return caps.copy(videoCodecs = videoCodecs, maxHeight = maxHeight, hdr = hdr)
 }
 
 private val videoMimes = mapOf("h264" to "video/avc", "hevc" to "video/hevc", "av1" to "video/av01")
@@ -83,7 +92,7 @@ private fun videoDecoding(codecs: List<MediaCodecInfo>, codec: String, mime: Str
 
 /** On a TV box, these are the capabilities of the TV it is plugged into, as reported over HDMI. */
 @Suppress("DEPRECATION")
-private fun displaySupportsHdr10(context: Context): Boolean {
+fun displaySupportsHdr10(context: Context): Boolean {
     val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY) ?: return false
     val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) display.mode.supportedHdrTypes
     else display.hdrCapabilities?.supportedHdrTypes
@@ -91,7 +100,7 @@ private fun displaySupportsHdr10(context: Context): Boolean {
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-fun deviceCaps(context: Context): ClientCaps {
+fun deviceCaps(context: Context, localHdrCodec: String? = null): ClientCaps {
     val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
     fun supports(mime: String): Boolean = codecs.any { codec ->
         codec.supportedTypes.any { it.equals(mime, ignoreCase = true) }
@@ -109,5 +118,5 @@ fun deviceCaps(context: Context): ClientCaps {
         audioClientCaps(videoMimes.filterValues(::supports).keys.toList(), audio.filterValues(::supports).keys.toList(), direct)
     } finally { sink.release() }
     val decoders = videoMimes.mapNotNull { (codec, mime) -> videoDecoding(codecs, codec, mime) }
-    return videoClientCaps(caps, decoders, displaySupportsHdr10(context))
+    return videoClientCaps(caps, decoders, displaySupportsHdr10(context), localHdrCodec)
 }

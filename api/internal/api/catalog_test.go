@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -9,7 +10,34 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"toto/api/internal/scanner"
+	"toto/api/internal/store"
 )
+
+func TestDescribeVersionColorTransfer(t *testing.T) {
+	for _, transfer := range []string{"smpte2084", "arib-std-b67", "bt709", ""} {
+		version := describeVersion(store.ListItemFilesRow{}, []scanner.Stream{{Type: "video", Codec: "hevc", ColorTransfer: transfer}})
+		if version.ColorTransfer != transfer || version.HDR != (transfer == "smpte2084" || transfer == "arib-std-b67") {
+			t.Errorf("transfer %q: got transfer %q and HDR %t", transfer, version.ColorTransfer, version.HDR)
+		}
+		data, err := json.Marshal(version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var result map[string]any
+		if err := json.Unmarshal(data, &result); err != nil {
+			t.Fatal(err)
+		}
+		if transfer != "" && result["colorTransfer"] != transfer {
+			t.Errorf("transfer %q: JSON got %v", transfer, result["colorTransfer"])
+		}
+		if transfer == "" {
+			if _, present := result["colorTransfer"]; present {
+				t.Error("empty transfer must be omitted")
+			}
+		}
+	}
+}
 
 func writeFiles(t *testing.T, root string, files ...string) {
 	t.Helper()

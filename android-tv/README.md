@@ -80,6 +80,14 @@ on the TV with the server's root URL. For the development API, use
 `localhost` refers to the device itself. Use HTTP only on a trusted local network;
 HTTPS certificates must be trusted by Android.
 
+## HDR Playback
+
+On SDR displays, Android 12 and newer can request HDR-to-SDR tone mapping from the
+selected hardware decoder for HEVC or AV1 PQ/HLG video. If the decoder rejects the
+request or fails, playback retries with server-side tone mapping. Devices on older
+Android versions use the server unless their specific software build has been tested.
+The server must provide the video's color transfer for local tone mapping to be tried.
+
 ## Updates
 
 The app reads the latest GitHub release at launch and then once a day while it
