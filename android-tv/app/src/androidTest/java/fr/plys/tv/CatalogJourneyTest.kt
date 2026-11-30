@@ -1,6 +1,7 @@
 package fr.plys.tv
 
 import android.graphics.Bitmap
+import android.content.res.Configuration
 import android.view.KeyEvent
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.key.Key
@@ -37,6 +38,9 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModelProvider
 import fr.plys.tv.data.HomeItem
 import fr.plys.tv.data.HomeResponse
@@ -47,7 +51,9 @@ import fr.plys.tv.ui.CatalogState
 import fr.plys.tv.ui.HomeScreen
 import fr.plys.tv.ui.Screen
 import fr.plys.tv.ui.PlysTheme
+import fr.plys.tv.ui.Plys
 import java.io.ByteArrayOutputStream
+import java.util.Locale
 
 @OptIn(ExperimentalTestApi::class)
 class CatalogJourneyTest {
@@ -242,6 +248,72 @@ class CatalogJourneyTest {
         rule.onNodeWithText(text(R.string.brand)).assertIsDisplayed()
         rule.onNodeWithText(text(R.string.sign_in_title)).assertIsDisplayed()
         screenshot("login")
+    }
+
+    @Test fun loginRemoteNavigationAndActions() {
+        val model = ViewModelProvider(rule.activity)[CatalogViewModel::class.java]
+        rule.runOnUiThread {
+            rule.activity.setContent {
+                PlysTheme { fr.plys.tv.ui.CatalogApp(model, CatalogState(screen = Screen.Login)) }
+            }
+        }
+        fun field(resource: Int) = rule.onNodeWithTag("login-field-${text(resource)}")
+        fun input(resource: Int) = rule.onNodeWithTag("login-input-${text(resource)}", useUnmergedTree = true)
+
+        field(R.string.server).assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        input(R.string.server).assertIsFocused().performTextReplacement("http://example.test")
+        input(R.string.server).performImeAction()
+        field(R.string.server).assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        field(R.string.username).assertIsFocused()
+        input(R.string.username).assertIsNotFocused()
+        field(R.string.username).performKeyInput { pressKey(Key.DirectionDown) }
+        field(R.string.password).assertIsFocused()
+        input(R.string.password).assertIsNotFocused()
+        field(R.string.password).performKeyInput { pressKey(Key.DirectionDown) }
+        rule.onNodeWithText(text(R.string.sign_in_with_phone)).assertIsFocused()
+
+        val signIn = rule.onNodeWithText(text(R.string.sign_in)).getUnclippedBoundsInRoot()
+        val phone = rule.onNodeWithText(text(R.string.sign_in_with_phone)).getUnclippedBoundsInRoot()
+        assertEquals(signIn.top, phone.top)
+        assertTrue(phone.left > signIn.right)
+
+        field(R.string.username).performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        field(R.string.username).performKeyInput { pressKey(Key.DirectionCenter) }
+        input(R.string.username).assertIsFocused().performTextReplacement("viewer")
+        input(R.string.username).performImeAction()
+        field(R.string.username).performKeyInput { pressKey(Key.DirectionDown) }
+        field(R.string.password).performKeyInput { pressKey(Key.DirectionCenter) }
+        input(R.string.password).assertIsFocused().performTextReplacement("secret")
+        input(R.string.password).performImeAction()
+        field(R.string.password).performKeyInput { pressKey(Key.DirectionDown) }
+        rule.onNodeWithText(text(R.string.sign_in_with_phone)).assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionLeft) }
+        rule.onNodeWithText(text(R.string.sign_in)).assertIsFocused()
+        val signInText = rule.onNodeWithText(text(R.string.sign_in), useUnmergedTree = true)
+        val layouts = mutableListOf<TextLayoutResult>()
+        signInText.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(Plys.Surface950, layouts.single().layoutInput.style.color)
+    }
+
+    @Test fun loginActionsFitTranslatedLabels() {
+        val model = ViewModelProvider(rule.activity)[CatalogViewModel::class.java]
+        for (locale in listOf(Locale.ENGLISH, Locale.FRENCH, Locale.forLanguageTag("pt-BR"))) {
+            val configuration = Configuration(rule.activity.resources.configuration).apply { setLocale(locale) }
+            val context = rule.activity.createConfigurationContext(configuration)
+            rule.runOnUiThread {
+                rule.activity.setContent {
+                    CompositionLocalProvider(LocalContext provides context, LocalConfiguration provides configuration) {
+                        PlysTheme { fr.plys.tv.ui.CatalogApp(model, CatalogState(screen = Screen.Login)) }
+                    }
+                }
+            }
+            for (resource in listOf(R.string.sign_in, R.string.sign_in_with_phone)) {
+                val layouts = mutableListOf<TextLayoutResult>()
+                rule.onNodeWithText(context.getString(resource), useUnmergedTree = true)
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                assertTrue("Label overflows for $locale", !layouts.single().hasVisualOverflow)
+            }
+        }
     }
 
     @Test fun watchlistFromSideRailAndDetail() {
@@ -475,9 +547,15 @@ class CatalogJourneyTest {
             rule.waitUntil(10000) { rule.onAllNodes(hasText(text(R.string.sign_in))).fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText(text(R.string.brand)).assertIsDisplayed()
             screenshot("login")
-            rule.onNodeWithText(text(R.string.server)).performTextReplacement(server.url("/").toString())
-            rule.onNodeWithText(text(R.string.username)).performTextReplacement("viewer")
-            rule.onNodeWithText(text(R.string.password)).performTextReplacement("fixture-password")
+            for ((resource, value) in listOf(
+                R.string.server to server.url("/").toString(),
+                R.string.username to "viewer",
+                R.string.password to "fixture-password",
+            )) {
+                rule.onNodeWithTag("login-field-${text(resource)}").performClick()
+                rule.onNodeWithTag("login-input-${text(resource)}", useUnmergedTree = true).performTextReplacement(value)
+                rule.onNodeWithTag("login-input-${text(resource)}", useUnmergedTree = true).performImeAction()
+            }
             rule.onNodeWithText(text(R.string.sign_in)).activate()
             try {
                 rule.waitUntil(10000) { rule.onAllNodesWithText("Resume movie").fetchSemanticsNodes().isNotEmpty() }

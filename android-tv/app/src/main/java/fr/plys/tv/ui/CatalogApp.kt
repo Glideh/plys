@@ -5,6 +5,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -45,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -59,13 +62,23 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -192,11 +205,6 @@ private fun Login(model: CatalogViewModel, state: CatalogState) {
     var username by rememberSaveable { mutableStateOf("") }
     // Do not put credentials into saved instance state.
     var password by remember { mutableStateOf("") }
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = Plys.Accent400, unfocusedBorderColor = Plys.Surface600, focusedLabelColor = Plys.Accent300,
-        unfocusedLabelColor = Plys.Muted, cursorColor = Plys.Accent400,
-        focusedContainerColor = Plys.Surface800, unfocusedContainerColor = Plys.Surface800.copy(alpha = 0.5f),
-    )
     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(
         listOf(Plys.Accent600.copy(alpha = 0.18f), Plys.Surface950), radius = 1400f)), contentAlignment = Alignment.Center) {
         Column(
@@ -207,34 +215,74 @@ private fun Login(model: CatalogViewModel, state: CatalogState) {
             Brand()
             Text(stringResource(R.string.sign_in_title), style = MaterialTheme.typography.bodyLarge, color = Plys.Muted)
             state.error?.let { Text(LocalContext.current.errorMessage(it), color = Plys.Error, style = MaterialTheme.typography.bodyMedium) }
-            OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth().focusInitially(!loading),
-                label = { androidx.compose.material3.Text(stringResource(R.string.server)) }, singleLine = true, enabled = !loading,
-                colors = fieldColors, shape = Plys.Small, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-            OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(),
-                label = { androidx.compose.material3.Text(stringResource(R.string.username)) }, singleLine = true, enabled = !loading,
-                colors = fieldColors, shape = Plys.Small)
-            OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(),
-                label = { androidx.compose.material3.Text(stringResource(R.string.password)) }, singleLine = true, enabled = !loading,
-                colors = fieldColors, shape = Plys.Small, visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            LoginField(server, { server = it }, stringResource(R.string.server), Modifier.focusInitially(!loading),
+                enabled = !loading, keyboardType = KeyboardType.Uri)
+            LoginField(username, { username = it }, stringResource(R.string.username), enabled = !loading)
+            LoginField(password, { password = it }, stringResource(R.string.password), enabled = !loading,
+                keyboardType = KeyboardType.Password, visualTransformation = PasswordVisualTransformation())
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Outlined.Lock, contentDescription = null, tint = Plys.Subtle, modifier = Modifier.size(16.dp))
                 Text(stringResource(R.string.http_warning), style = MaterialTheme.typography.bodySmall, color = Plys.Subtle)
             }
-            Button(onClick = {
-                model.login(server, username.trim(), password)
-                password = ""
-            }, primary = true, modifier = Modifier.fillMaxWidth(),
-                enabled = !loading && server.isNotBlank() && username.isNotBlank() && password.isNotEmpty()) {
-                Text(stringResource(R.string.sign_in), modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            }
-            // Typing a password with the remote is slow: a signed-in phone can approve the TV instead.
-            Button(onClick = { model.loginWithPhone(server) }, modifier = Modifier.fillMaxWidth(), enabled = !loading && server.isNotBlank()) {
-                Icon(Icons.Outlined.QrCode2, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.sign_in_with_phone), maxLines = 1, softWrap = false)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = {
+                    model.login(server, username.trim(), password)
+                    password = ""
+                }, primary = true,
+                    enabled = !loading && server.isNotBlank() && username.isNotBlank() && password.isNotEmpty()) {
+                    Text(stringResource(R.string.sign_in), color = LocalContentColor.current, maxLines = 1, softWrap = false)
+                }
+                Button(onClick = { model.loginWithPhone(server) }, modifier = Modifier.weight(1f), enabled = !loading && server.isNotBlank()) {
+                    Icon(Icons.Outlined.QrCode2, contentDescription = null, modifier = Modifier.size(20.dp), tint = LocalContentColor.current)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.sign_in_with_phone), color = LocalContentColor.current, maxLines = 1, softWrap = false)
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun LoginField(
+    value: String, onValueChange: (String) -> Unit, label: String, modifier: Modifier = Modifier,
+    enabled: Boolean = true, keyboardType: KeyboardType = KeyboardType.Text,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+) {
+    var focused by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    val box = remember { FocusRequester() }
+    val field = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(editing) {
+        if (editing) {
+            field.requestFocus()
+            keyboard?.show()
+        }
+    }
+    val done = {
+        keyboard?.hide()
+        box.requestFocus()
+        editing = false
+    }
+    Box(modifier.fillMaxWidth().testTag("login-field-$label").focusRequester(box).onFocusChanged { focused = it.hasFocus }
+        .clickable(enabled = enabled, interactionSource = null, indication = null) { editing = true }) {
+        OutlinedTextField(value, onValueChange,
+            Modifier.fillMaxWidth().testTag("login-input-$label").focusRequester(field).focusProperties { canFocus = editing }
+                .onFocusChanged { if (!it.isFocused && editing) editing = false }
+                .onPreviewKeyEvent {
+                    if (it.key == Key.DirectionCenter && it.type == KeyEventType.KeyUp) { keyboard?.show(); true } else false
+                },
+            label = { androidx.compose.material3.Text(label) }, singleLine = true, enabled = enabled,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Plys.Accent400, unfocusedBorderColor = if (focused) Plys.Accent400 else Plys.Surface600,
+                focusedLabelColor = Plys.Accent300, unfocusedLabelColor = if (focused) Plys.Accent300 else Plys.Muted,
+                cursorColor = Plys.Accent400, focusedContainerColor = Plys.Surface800,
+                unfocusedContainerColor = if (focused) Plys.Surface800 else Plys.Surface800.copy(alpha = 0.5f),
+            ),
+            shape = Plys.Small, visualTransformation = visualTransformation,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { done() }),
+        )
     }
 }
 
