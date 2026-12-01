@@ -96,6 +96,7 @@ class PlayerController(
     private var lastReported = -1.0
     private var localHdrActive = false
     private var localHdrFailed = false
+    private val recovery = PlaybackRecovery()
 
     init {
         player.addListener(object : Player.Listener {
@@ -141,6 +142,10 @@ class PlayerController(
                 if (localHdrActive && !localHdrFailed && foreground && !closing && isDecoderFailure(error.errorCode)) {
                     localHdrFailed = true
                     updatePosition()
+                    open(mutableState.value.position)
+                    return
+                }
+                if (foreground && !closing && isStreamFailure(error.errorCode) && recovery.allow(android.os.SystemClock.elapsedRealtime())) {
                     open(mutableState.value.position)
                     return
                 }
@@ -214,7 +219,10 @@ class PlayerController(
         open(mutableState.value.position)
     }
 
-    fun retry() = open(mutableState.value.position)
+    fun retry() {
+        recovery.reset()
+        open(mutableState.value.position)
+    }
 
     /** Opens the search, or searches again in another language. */
     fun searchSubtitles(language: String) {
