@@ -559,11 +559,24 @@ class PlysApiTest {
         login()
         json("", 202)
         json("WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nSubtitle fixture\n")
-        val url = api.readySubtitleUrl("/api/v1/stream/session/subtitles/9.vtt")
-        assertEquals(server.url("/api/v1/stream/session/subtitles/9.vtt").toString(), url)
-        repeat(2) { assertNull(server.takeRequest().getHeader("Authorization")) }
-        try { api.readySubtitleUrl("https://unrelated.example/subtitles.vtt"); fail("Expected origin rejection") }
+        val file = api.subtitleFile("/api/v1/stream/session/subtitles/9.vtt")
+        assertTrue(file.vtt.contains("Subtitle fixture"))
+        assertTrue(file.complete)
+        repeat(2) {
+            val request = server.takeRequest()
+            assertEquals("/api/v1/stream/session/subtitles/9.vtt", request.path)
+            assertNull(request.getHeader("Authorization"))
+        }
+        try { api.subtitleFile("https://unrelated.example/subtitles.vtt"); fail("Expected origin rejection") }
         catch (error: ClientException) { assertEquals(Failure.RESPONSE, error.failure) }
+    }
+
+    @Test fun `a subtitle still being written is reported incomplete`() = runBlocking {
+        login()
+        server.enqueue(MockResponse().setHeader("X-Subtitles-Complete", "false").setBody("WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nFirst\n"))
+        assertFalse(api.subtitleFile("/api/v1/stream/session/subtitles/9.vtt").complete)
+        server.enqueue(MockResponse().setHeader("X-Subtitles-Complete", "true").setBody("WEBVTT\n"))
+        assertTrue(api.subtitleFile("/api/v1/stream/session/subtitles/9.vtt").complete)
     }
 
     @Test fun `audio capabilities include HDMI passthrough without requiring a Dolby decoder`() {

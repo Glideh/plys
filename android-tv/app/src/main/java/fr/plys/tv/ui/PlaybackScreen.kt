@@ -139,6 +139,7 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
     DisposableEffect(model) { onDispose { model.dispose() } }
     val state by model.state.collectAsStateWithLifecycle()
     val subtitleSearch by model.subtitleSearch.collectAsStateWithLifecycle()
+    val cues by model.cues.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(model, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
@@ -281,6 +282,7 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
             } },
             update = {
                 it.player = model.player
+                it.subtitleView?.setCues(cues)
                 if (placement.style != subtitleStyle) {
                     placement.style = subtitleStyle
                     it.subtitleView?.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, subtitleStyle.size.sp)

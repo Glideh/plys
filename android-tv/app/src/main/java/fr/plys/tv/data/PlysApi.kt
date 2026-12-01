@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -34,6 +35,13 @@ enum class Failure {
 
 class ClientException(val failure: Failure, val status: Int = 0, cause: Throwable? = null) :
     Exception(failure.name, cause)
+
+/** A session's WebVTT subtitle; an incomplete one is still being written and is fetched again later. */
+data class SubtitleFile(val vtt: String, val complete: Boolean)
+
+private data class HttpReply(val status: Int, val body: String, val headers: Headers) {
+    fun header(name: String): String? = headers[name]
+}
 
 data class StoredSession(val server: String, val refreshToken: String)
 
@@ -343,25 +351,27 @@ class PlysApi(
         return mediaUrl(path)
     }
 
-    suspend fun readySubtitleUrl(path: String, source: ServerRef? = null): String {
+    /**
+     * Fetches a session's WebVTT subtitle, waiting while the server prepares it (202). While the session is still
+     * writing it, the server sends the cues so far with `X-Subtitles-Complete: false`: fetch it again later.
+     */
+    suspend fun subtitleFile(path: String, source: ServerRef? = null): SubtitleFile {
         val url = mediaUrl(path, source)
-        val ready = withTimeoutOrNull(60_000) {
-            var available = false
-            while (!available) {
-                val (status, body) = execute(Request.Builder().url(url).build())
-                when (status) {
+        return withTimeoutOrNull(60_000) {
+            var file: SubtitleFile? = null
+            while (file == null) {
+                val reply = execute(Request.Builder().url(url).build())
+                when (reply.status) {
                     200 -> {
-                        if (!body.trimStart().startsWith("WEBVTT")) throw ClientException(Failure.SUBTITLES, status)
-                        available = true
+                        if (!reply.body.trimStart().startsWith("WEBVTT")) throw ClientException(Failure.SUBTITLES, reply.status)
+                        file = SubtitleFile(reply.body, reply.header("X-Subtitles-Complete") != "false")
                     }
                     202 -> delay(500)
-                    else -> throw ClientException(Failure.SUBTITLES, status)
+                    else -> throw ClientException(Failure.SUBTITLES, reply.status)
                 }
             }
-            true
-        }
-        if (ready != true) throw ClientException(Failure.SUBTITLES)
-        return url
+            file
+        } ?: throw ClientException(Failure.SUBTITLES)
     }
 
     private suspend fun sourceRequest(source: ServerRef?, path: String, method: String = "GET", body: String? = null, retried: Boolean = false): String {
@@ -454,7 +464,7 @@ class PlysApi(
 
     // A request that never reached the server, or one safe to repeat, is sent again once: a pooled connection
     // may have been closed by the server or a proxy just before being reused. POST is never repeated.
-    private suspend fun execute(request: Request): Pair<Int, String> {
+    private suspend fun execute(request: Request): HttpReply {
         val identified = request.newBuilder().header("User-Agent", USER_AGENT).build()
         return try {
             send(identified)
@@ -464,7 +474,7 @@ class PlysApi(
         }
     }
 
-    private suspend fun send(request: Request): Pair<Int, String> = suspendCancellableCoroutine { continuation ->
+    private suspend fun send(request: Request): HttpReply = suspendCancellableCoroutine { continuation ->
         val call = http.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
@@ -473,7 +483,7 @@ class PlysApi(
             }
             override fun onResponse(call: Call, response: Response) {
                 try {
-                    val result = response.use { it.code to (it.body?.string() ?: "") }
+                    val result = response.use { HttpReply(it.code, it.body?.string() ?: "", it.headers) }
                     if (continuation.isActive) continuation.resume(result)
                 } catch (error: IOException) {
                     if (continuation.isActive) continuation.resumeWithException(ClientException(Failure.NETWORK, cause = error))

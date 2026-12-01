@@ -4,11 +4,11 @@ import android.app.Application
 import android.os.Build
 import android.widget.Toast
 import androidx.media3.common.MediaItem
-import androidx.media3.common.C
-import android.net.Uri
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.common.text.Cue
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -22,6 +22,7 @@ import fr.plys.tv.data.PlaybackSession
 import fr.plys.tv.data.PlysApi
 import fr.plys.tv.data.ServerRef
 import fr.plys.tv.data.PlaybackSelection
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +34,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicReference
+
+/** How often a subtitle still being written is fetched again, as on the web. */
+private const val SUBTITLE_REFRESH_MS = 10_000L
+/** How often the cue on screen is checked against the playback position. */
+private const val SUBTITLE_TICK_MS = 100L
 
 fun isDecoderFailure(errorCode: Int): Boolean = errorCode in setOf(
     PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
@@ -97,6 +103,12 @@ class PlayerController(
     private var localHdrActive = false
     private var localHdrFailed = false
     private val recovery = PlaybackRecovery()
+    private val mutableCues = MutableStateFlow<List<Cue>>(emptyList())
+    /** The subtitle cues to show now; the player view draws them. */
+    val cues = mutableCues.asStateFlow()
+    private var subtitles = SubtitleCues.EMPTY
+    private var subtitleJob: Job? = null
+    private val period = Timeline.Period()
 
     init {
         player.addListener(object : Player.Listener {
@@ -178,6 +190,7 @@ class PlayerController(
         foreground = false
         if (!mutableState.value.loading && !mutableState.value.ended) updatePosition()
         player.pause()
+        stopSubtitles()
         scope.launch {
             operations.withLock {
                 attempt { report(ended = mutableState.value.ended) }
@@ -298,6 +311,7 @@ class PlayerController(
         foreground = false
         if (!mutableState.value.loading && !mutableState.value.ended) updatePosition()
         player.pause()
+        stopSubtitles()
         scope.launch {
             operations.withLock {
                 attempt(notify = true) { report(ended = mutableState.value.ended) }
@@ -314,6 +328,7 @@ class PlayerController(
         // The requested position is shown at once and is the base of any further seek while loading.
         mutableState.value = mutableState.value.copy(loading = true, error = null, position = position, ended = false)
         player.pause()
+        stopSubtitles()
         scope.launch {
             operations.withLock {
                 attempt {
@@ -327,6 +342,7 @@ class PlayerController(
     }
 
     private suspend fun openSession(position: Double) {
+        stopSubtitles()
         selection = selection.normalized(mutableState.value.item)
         mutableState.value = mutableState.value.copy(selection = selection)
         val version = selection.version(mutableState.value.item)
@@ -352,14 +368,7 @@ class PlayerController(
         val item = MediaItem.Builder()
             .setUri(api.mediaUrl(opened.playlistUrl, source))
             .setMimeType(MimeTypes.APPLICATION_M3U8)
-        if (opened.subtitleUrl != null && !opened.burnedSubtitle) {
-            val url = api.readySubtitleUrl(opened.subtitleUrl, source)
-            val language = version.subtitles.firstOrNull { it.index == selection.subtitleIndex }?.language
-                ?: version.externalSubtitles.firstOrNull { it.id == selection.externalSubtitleId }?.language
-            item.setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(Uri.parse(url))
-                .setMimeType(MimeTypes.TEXT_VTT).setLanguage(language?.takeIf { it.isNotBlank() })
-                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()))
-        }
+        val subtitle = if (opened.subtitleUrl != null && !opened.burnedSubtitle) api.subtitleFile(opened.subtitleUrl, source) else null
         if (!foreground || closing || disposing) { stopSession(); return }
         val mediaSource = DefaultMediaSourceFactory(DefaultHttpDataSource.Factory()
             .setConnectTimeoutMs(15_000).setReadTimeoutMs(30_000))
@@ -370,6 +379,50 @@ class PlayerController(
         player.setMediaSource(mediaSource, streamStartMs(position, opened.start))
         player.prepare()
         player.playWhenReady = !mutableState.value.paused
+        if (subtitle != null) showSubtitles(opened.subtitleUrl!!, subtitle)
+    }
+
+    /**
+     * Shows the session's subtitle over the picture. The server sends the cues written so far while it extracts the
+     * track; such a file is fetched again until it is complete, as the web player does, or the subtitle would stop
+     * where the first download ended (#94).
+     */
+    private fun showSubtitles(path: String, first: fr.plys.tv.data.SubtitleFile) {
+        subtitles = parseSubtitles(first.vtt) ?: SubtitleCues.EMPTY
+        subtitleJob = scope.launch {
+            launch {
+                var complete = first.complete
+                while (!complete) {
+                    delay(SUBTITLE_REFRESH_MS)
+                    val file = try { api.subtitleFile(path, source) } catch (_: ClientException) { continue }
+                    // A file cut while it is written keeps the cues already shown.
+                    parseSubtitles(file.vtt)?.takeIf { it.size >= subtitles.size || file.complete }?.let { subtitles = it }
+                    complete = file.complete
+                }
+            }
+            while (true) {
+                val now = subtitles.at(streamPositionUs())
+                if (now != mutableCues.value) mutableCues.value = now
+                delay(SUBTITLE_TICK_MS)
+            }
+        }
+    }
+
+    private fun parseSubtitles(vtt: String): SubtitleCues? =
+        try { SubtitleCues.parse(vtt) } catch (_: RuntimeException) { null } catch (_: androidx.media3.common.ParserException) { null }
+
+    private fun stopSubtitles() {
+        subtitleJob?.cancel()
+        subtitleJob = null
+        subtitles = SubtitleCues.EMPTY
+        mutableCues.value = emptyList()
+    }
+
+    /** The playback position in the period's clock, the one of the stream's segments and of the subtitle cues. */
+    private fun streamPositionUs(): Long {
+        val timeline = player.currentTimeline
+        val offsetMs = if (timeline.isEmpty) 0L else timeline.getPeriod(player.currentPeriodIndex, period).positionInWindowMs
+        return (player.currentPosition - offsetMs) * 1000
     }
 
     private fun updatePosition() {
@@ -411,6 +464,7 @@ class PlayerController(
         foreground = false
         if (!mutableState.value.loading && !mutableState.value.ended) updatePosition()
         player.pause()
+        stopSubtitles()
         // Finish in-flight session creation before releasing it, even when Compose leaves this screen.
         scope.launch {
             try {
