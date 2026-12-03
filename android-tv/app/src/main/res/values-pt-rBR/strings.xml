@@ -90,7 +90,7 @@
     <string name="password">Senha</string>
     <string name="sign_in">Entrar</string>
     <string name="sign_out">Sair</string>
-    <string name="http_warning">O HTTP não é criptografado. Use-o apenas em uma rede doméstica confiável; prefira HTTPS.</string>
+    <string name="http_warning">HTTP sem criptografia: só em rede local confiável. Prefira HTTPS.</string>
     <string name="libraries">Bibliotecas</string>
     <string name="empty">Nenhum conteúdo disponível.</string>
     <string name="back">Voltar</string>

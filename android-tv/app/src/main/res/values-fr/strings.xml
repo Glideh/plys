@@ -89,7 +89,7 @@
     <string name="password">Mot de passe</string>
     <string name="sign_in">Connexion</string>
     <string name="sign_out">Déconnexion</string>
-    <string name="http_warning">HTTP n’est pas chiffré. Réservez-le à un réseau domestique de confiance ; préférez HTTPS.</string>
+    <string name="http_warning">HTTP non chiffré : réseau local sûr uniquement. Préférez HTTPS.</string>
     <string name="libraries">Bibliothèques</string>
     <string name="empty">Aucun contenu disponible.</string>
     <string name="back">Retour</string>

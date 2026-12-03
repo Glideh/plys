@@ -89,7 +89,7 @@
     <string name="password">Password</string>
     <string name="sign_in">Sign in</string>
     <string name="sign_out">Sign out</string>
-    <string name="http_warning">HTTP is not encrypted. Use it only on a trusted home network; prefer HTTPS.</string>
+    <string name="http_warning">HTTP is unencrypted: trusted local networks only. Prefer HTTPS.</string>
     <string name="libraries">Libraries</string>
     <string name="empty">No content available.</string>
     <string name="back">Back</string>

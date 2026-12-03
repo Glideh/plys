@@ -235,7 +235,7 @@ class CatalogJourneyTest {
         assertEquals(Plys.Surface950, layouts.single().layoutInput.style.color)
     }
 
-    @Test fun loginActionsFitTranslatedLabels() {
+    @Test fun loginLabelsFitOnOneLine() {
         val model = ViewModelProvider(rule.activity)[CatalogViewModel::class.java]
         for (locale in listOf(Locale.ENGLISH, Locale.FRENCH, Locale.forLanguageTag("pt-BR"))) {
             val configuration = Configuration(rule.activity.resources.configuration).apply { setLocale(locale) }
@@ -247,11 +247,14 @@ class CatalogJourneyTest {
                     }
                 }
             }
-            for (resource in listOf(R.string.sign_in, R.string.sign_in_with_phone)) {
+            for (resource in listOf(R.string.sign_in, R.string.sign_in_with_phone, R.string.http_warning)) {
+                val label = context.getString(resource)
                 val layouts = mutableListOf<TextLayoutResult>()
-                rule.onNodeWithText(context.getString(resource), useUnmergedTree = true)
+                rule.onNodeWithText(label, useUnmergedTree = true)
                     .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-                assertTrue("Label overflows for $locale", !layouts.single().hasVisualOverflow)
+                val layout = layouts.single()
+                assertEquals("Label wraps for $locale: $label", 1, layout.lineCount)
+                assertTrue("Label overflows for $locale: $label", !layout.hasVisualOverflow)
             }
         }
     }
