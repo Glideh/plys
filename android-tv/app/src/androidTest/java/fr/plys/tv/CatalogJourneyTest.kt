@@ -564,11 +564,15 @@ class CatalogJourneyTest {
             rule.onNodeWithText("Feature 64").performKeyInput { pressKey(Key.DirectionDown) }
             rule.onNodeWithText("Feature 64").assertIsFocused()
             rule.onAllNodesWithText(text(R.string.sign_out)).assertCountEquals(0)
-            grid.performScrollToIndex(0)
-            // Up from the grid focuses the search without editing it; up again stays there; OK starts editing.
             val toolbarSearch = hasContentDescription(text(R.string.search)) and hasAnyDescendant(hasSetTextAction())
             val searchBox = rule.onNode(toolbarSearch)
             val searchInput = rule.onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription(text(R.string.search))), useUnmergedTree = true)
+            // Back from the scrolled grid returns to the top on the search, without editing it, and stays on the catalog.
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            rule.waitUntil(5000) { rule.onAllNodes(toolbarSearch and isFocused()).fetchSemanticsNodes().isNotEmpty() }
+            searchInput.assertIsNotFocused()
+            rule.onNodeWithText("Alien").assertIsDisplayed()
+            // Up from the grid focuses the search without editing it; up again stays there; OK starts editing.
             rule.onNodeWithText("Alien").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
             rule.onNodeWithText("Alien").performKeyInput { pressKey(Key.DirectionUp) }
             searchBox.assertIsFocused()
@@ -576,6 +580,10 @@ class CatalogJourneyTest {
             searchBox.performKeyInput { pressKey(Key.DirectionUp) }
             searchBox.assertIsFocused()
             rule.onAllNodesWithText(text(R.string.sign_out)).assertCountEquals(0)
+            // Down from the wide search field reaches the first card, not the one level with its centre.
+            searchBox.performKeyInput { pressKey(Key.DirectionDown) }
+            rule.onNodeWithText("Alien").assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
+            searchBox.assertIsFocused()
             searchBox.performKeyInput { pressKey(Key.DirectionCenter) }
             rule.waitUntil(5000) { searchInput.fetchSemanticsNode().config.getOrElse(SemanticsProperties.Focused) { false } }
             searchInput.performImeAction()

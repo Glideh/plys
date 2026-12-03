@@ -23,4 +23,11 @@ class ScrollPositionTest {
     fun positionNeverExceedsTotal() {
         assertEquals(10, scrollPosition(15, 10))
     }
+
+    @Test
+    fun gridKeepsTheHeaderShownForTheFirstRowAndSkipsItBelow() {
+        assertEquals(0, gridIndexOf(0))
+        assertEquals(0, gridIndexOf(CatalogColumns - 1))
+        assertEquals(CatalogColumns + 1, gridIndexOf(CatalogColumns))
+    }
 }

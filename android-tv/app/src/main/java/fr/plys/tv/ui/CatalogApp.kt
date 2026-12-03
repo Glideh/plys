@@ -82,6 +82,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.LocalContentColor
@@ -126,12 +127,17 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
         val content = remember { FocusRequester() }
         val view = LocalView.current
         val focusMemory = remember(view) { FocusMemory(view, content) }
+        // The folded rail is opaque and drawn last: while the catalog holds the focus it is drawn above the rail, so the
+        // glow of a card in the first column is not cut. The rail unfolds when it takes the focus, and comes back on top.
+        var contentFocused by remember { mutableStateOf(false) }
         CompositionLocalProvider(LocalFocusMemory provides focusMemory) {
-            Box(Modifier.fillMaxSize().focusRequester(content).focusGroup()) {
+            Box(Modifier.fillMaxSize().zIndex(if (catalog && contentFocused) 1f else 0f).focusRequester(content)
+                .onFocusChanged { contentFocused = it.hasFocus }.focusGroup()) {
                 Column(Modifier.fillMaxSize().padding(
-                    start = when { detail -> 0.dp; catalog -> RailWidth + 8.dp; else -> RailWidth + 24.dp },
-                    end = when { detail -> 0.dp; catalog -> 16.dp; else -> 40.dp },
-                    top = if (detail) 0.dp else 20.dp,
+                    start = when { detail -> 0.dp; catalog -> RailWidth; else -> RailWidth + 24.dp },
+                    // The catalog's grid draws its own gutters and scrolls its header away, so it takes the whole height.
+                    end = if (detail || catalog) 0.dp else 40.dp,
+                    top = if (detail || catalog) 0.dp else 20.dp,
                 )
                     // Only left reaches the rail: up or down past the edge of the screen, or below a row still loading, stays put
                     // instead of landing on the nearest rail item (sign out, at the bottom).
@@ -142,7 +148,7 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
                             Modifier.padding(
                                 start = when { detail -> RailWidth + 24.dp; catalog -> FocusGutter; else -> 0.dp },
                                 end = when { detail -> 40.dp; catalog -> FocusGutter; else -> 0.dp },
-                                top = if (detail) 20.dp else 0.dp, bottom = 12.dp,
+                                top = if (detail || catalog) 20.dp else 0.dp, bottom = 12.dp,
                             ))
                     }
                     when (val screen = state.screen) {
@@ -171,7 +177,7 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
         val update by model.updater.state.collectAsStateWithLifecycle()
         SideRail(section, state.serverVersion, focusMemory::restore, Modifier.align(Alignment.CenterStart), home = model::home, search = model::openSearch,
             watchlist = model::openWatchlist, openKind = model::openKind, signOut = model::logout, update = update, installUpdate = model.updater::install)
-        if (state.loading) BusyIndicator(Modifier.align(Alignment.TopEnd))
+        if (state.loading) BusyIndicator(Modifier.align(Alignment.TopEnd).zIndex(2f))
     }
 }
 

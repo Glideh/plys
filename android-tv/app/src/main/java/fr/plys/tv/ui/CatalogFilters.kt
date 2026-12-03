@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -43,6 +44,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -217,8 +219,12 @@ fun SearchField(
 }
 
 @Composable
-fun CatalogToolbar(screen: Screen.Catalog, model: CatalogViewModel, libraries: List<Library>, onSearchFocus: (Boolean) -> Unit = {}) {
-    var search by remember(screen.query.kind, screen.query.libraryId) { mutableStateOf(screen.query.query) }
+fun CatalogToolbar(
+    screen: Screen.Catalog, model: CatalogViewModel, libraries: List<Library>, firstCard: FocusRequester? = null,
+    searchFocus: FocusRequester = remember { FocusRequester() }, onSearchFocus: (Boolean) -> Unit = {},
+) {
+    // Saveable: the toolbar scrolls out of the grid with the header, which must not drop a search still being debounced.
+    var search by rememberSaveable(screen.query.kind, screen.query.libraryId) { mutableStateOf(screen.query.query) }
     var dialog by remember { mutableStateOf("") }
     LaunchedEffect(search) {
         if (search != screen.query.query) {
@@ -226,8 +232,10 @@ fun CatalogToolbar(screen: Screen.Catalog, model: CatalogViewModel, libraries: L
             model.changeQuery(screen.query.copy(query = search, offset = 0))
         }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = FocusGutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        SearchField(search, { search = it }, stringResource(R.string.search), Modifier.weight(1f).onFocusChanged { onSearchFocus(it.hasFocus) })
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        SearchField(search, { search = it }, stringResource(R.string.search), Modifier.weight(1f).focusRequester(searchFocus).onFocusChanged { onSearchFocus(it.hasFocus) }
+            // The active filters' row, when shown, comes first below the field.
+            .focusProperties { if (firstCard != null && screen.query.filters.count == 0) down = firstCard })
         if (libraries.count { it.kind == screen.query.kind.value } > 1) ToolbarButton(Icons.Outlined.VideoLibrary,
             libraries.firstOrNull { it.id == screen.query.libraryId }?.name ?: stringResource(R.string.all_libraries)) { dialog = "library" }
         ToolbarButton(Icons.AutoMirrored.Outlined.Sort, "${stringResource(R.string.sort)} : ${stringResource(sortLabel(screen.query.sort))}") { dialog = "sort" }
@@ -241,8 +249,13 @@ fun CatalogToolbar(screen: Screen.Catalog, model: CatalogViewModel, libraries: L
         val technical = choices.mapNotNull { key -> choiceValue(filters, key)?.let { key to it } }
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-            modifier = Modifier.padding(vertical = 4.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = FocusGutter),
+            // Spans the grid's gutters, so the chips line up with the cards and are not clipped when scaled by focus.
+            modifier = Modifier.padding(vertical = 4.dp).layout { measurable, constraints ->
+                val gutter = FocusGutter.roundToPx()
+                val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + 2 * gutter, maxWidth = constraints.maxWidth + 2 * gutter))
+                layout(constraints.maxWidth, placeable.height) { placeable.place(-gutter, 0) }
+            },
         ) {
             items(selected, key = { "${it.first}:${it.second}" }) { (key, value) ->
                 val label = "${filterLabel(key, screen.query.kind)}: ${model.api.filterOptionLabel(if (key == "excludeGenres") "genres" else key, value)}"
