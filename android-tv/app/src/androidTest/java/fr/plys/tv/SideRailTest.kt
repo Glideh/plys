@@ -1,7 +1,15 @@
 package fr.plys.tv
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalView
+import fr.plys.tv.ui.FocusMemory
+import fr.plys.tv.ui.LocalFocusMemory
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -57,10 +65,44 @@ class SideRailTest {
                 PlysButton({}, Modifier.align(Alignment.CenterEnd).focusRequester(content).testTag("rail-test-content")) {
                     androidx.tv.material3.Text("Content")
                 }
-                SideRail(Section.HOME, "1.0.0", content, home = {}, search = {}, watchlist = {},
+                SideRail(Section.HOME, "1.0.0", { content.requestFocus() }, home = {}, search = {}, watchlist = {},
                     openKind = {}, signOut = {}, update = update)
             }
         }
+    }
+
+    /** A screen whose cards sit in a list inside nested focus groups, like the catalog and the home rows. */
+    @Composable
+    private fun RailBesideNestedContent() {
+        val content = remember { FocusRequester() }
+        val view = LocalView.current
+        val memory = remember { FocusMemory(view, content) }
+        PlysTheme {
+            Box(Modifier.size(width = 960.dp, height = 540.dp)) {
+                CompositionLocalProvider(LocalFocusMemory provides memory) {
+                    Column(Modifier.padding(start = 80.dp).focusRequester(content).focusGroup()) {
+                        PlysButton({}, Modifier.testTag("top")) { androidx.tv.material3.Text("Top") }
+                        LazyRow(Modifier.focusGroup()) {
+                            items(3) { index ->
+                                PlysButton({}, Modifier.testTag("card-$index")) { androidx.tv.material3.Text("Card $index") }
+                            }
+                        }
+                    }
+                }
+                SideRail(Section.MOVIES, "1.0.0", memory::restore, home = {}, search = {}, watchlist = {},
+                    openKind = {}, signOut = {})
+            }
+        }
+    }
+
+    @Test fun leavingTheRailReturnsToTheElementLeft() {
+        rule.setContent { RailBesideNestedContent() }
+        rule.onNodeWithTag("card-0").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        rule.onNodeWithTag("card-0").performKeyInput { pressKey(Key.DirectionLeft) }
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.movies)).assertIsFocused()
+        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
+        rule.onNodeWithTag("card-0").assertIsFocused()
     }
 
     @Test fun iconsStayAnchoredThroughoutExpansionAndCollapse() {

@@ -66,7 +66,7 @@ fun PosterTile(
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) FOCUSED_SCALE else 1f, label = "posterFocus")
     val shape = Plys.Card
-    Column(modifier.fillMaxWidth().onFocusChanged { focused = it.hasFocus }.onPlayKey(onPlay).clickable(
+    Column(modifier.fillMaxWidth().rememberedFocus().onFocusChanged { focused = it.hasFocus }.onPlayKey(onPlay).clickable(
         interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick,
     )) {
         Box(Modifier.fillMaxWidth().aspectRatio(if (landscape) 16f / 9f else 2f / 3f)

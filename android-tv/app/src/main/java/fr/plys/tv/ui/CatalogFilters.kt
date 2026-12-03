@@ -185,6 +185,7 @@ fun SearchField(
             .background(if (focused) Plys.Surface700 else Plys.Surface800, Plys.Small)
             .border(if (focused) 2.dp else 1.dp, if (focused) Plys.Accent400 else Plys.Hairline, Plys.Small)
             .focusRequester(box)
+            .rememberedFocus()
             .onFocusChanged { focused = it.hasFocus }
             .clickable(interactionSource = null, indication = null) { editing = true }
             .padding(horizontal = 12.dp).semantics { contentDescription = label },

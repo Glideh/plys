@@ -297,7 +297,7 @@ fun PeopleRow(title: Int, people: List<CastMember>, api: PlysApi, source: Server
             items(people) { person ->
                 var focused by remember { mutableStateOf(false) }
                 val interactions = remember { MutableInteractionSource() }
-                val action = Modifier.width(128.dp).onFocusChanged { focused = it.hasFocus }
+                val action = Modifier.width(128.dp).rememberedFocus().onFocusChanged { focused = it.hasFocus }
                 Column(if (person.id != null) action.clickable(interactionSource = interactions, indication = null, role = Role.Button) { open(person) }
                     else action.focusable(),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {

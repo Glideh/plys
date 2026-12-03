@@ -44,6 +44,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -92,7 +98,7 @@ fun sectionOf(kind: CatalogKind) = when (kind) {
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun SideRail(
-    current: Section, serverVersion: String, content: FocusRequester, modifier: Modifier = Modifier,
+    current: Section, serverVersion: String, restoreFocus: () -> Unit, modifier: Modifier = Modifier,
     home: () -> Unit, search: () -> Unit, watchlist: () -> Unit, openKind: (CatalogKind) -> Unit, signOut: () -> Unit,
     update: UpdateState = UpdateState.None, installUpdate: () -> Unit = {},
 ) {
@@ -108,23 +114,26 @@ fun SideRail(
             Modifier.width(width).verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
                 .padding(vertical = 16.dp, horizontal = 6.dp)
                 .onFocusChanged { expanded = it.hasFocus }
+                // On a group of its own, entering the rail lands on the current section: without it, the property
+                // went to each entry, and the focus took the entry level with the element left.
                 .focusProperties {
                     @Suppress("DEPRECATION")
                     enter = { requesters[current.takeIf { it != Section.NONE } ?: Section.HOME] ?: FocusRequester.Default }
-                },
+                }
+                .focusGroup(),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Brand(expanded, Modifier.padding(start = 4.dp, bottom = 16.dp), markSize = 32.dp)
-            RailItem(Icons.Outlined.Home, R.string.home, current == Section.HOME, expanded, requesters.getValue(Section.HOME), content, home)
-            RailItem(Icons.Outlined.Search, R.string.search, current == Section.SEARCH, expanded, requesters.getValue(Section.SEARCH), content, search)
-            RailItem(Icons.Outlined.FavoriteBorder, R.string.watchlist, current == Section.WATCHLIST, expanded, requesters.getValue(Section.WATCHLIST), content, watchlist)
+            RailItem(Icons.Outlined.Home, R.string.home, current == Section.HOME, expanded, requesters.getValue(Section.HOME), restoreFocus, home)
+            RailItem(Icons.Outlined.Search, R.string.search, current == Section.SEARCH, expanded, requesters.getValue(Section.SEARCH), restoreFocus, search)
+            RailItem(Icons.Outlined.FavoriteBorder, R.string.watchlist, current == Section.WATCHLIST, expanded, requesters.getValue(Section.WATCHLIST), restoreFocus, watchlist)
             CatalogKind.entries.forEach { kind ->
                 val section = sectionOf(kind)
-                RailItem(kindIcon(kind), kindLabel(kind), current == section, expanded, requesters.getValue(section), content) { openKind(kind) }
+                RailItem(kindIcon(kind), kindLabel(kind), current == section, expanded, requesters.getValue(section), restoreFocus) { openKind(kind) }
             }
             Spacer(Modifier.weight(1f))
             if (update != UpdateState.None) {
-                RailItem(Icons.Outlined.SystemUpdate, updateLabel(update), false, expanded, updateRequester, content, badge = true, onClick = installUpdate)
+                RailItem(Icons.Outlined.SystemUpdate, updateLabel(update), false, expanded, updateRequester, restoreFocus, badge = true, onClick = installUpdate)
                 val hint = updateHint(update)
                 if (hint != null) {
                     Text(stringResource(hint), style = MaterialTheme.typography.labelSmall, color = Plys.Subtle,
@@ -132,7 +141,7 @@ fun SideRail(
                             .alpha(if (expanded) 1f else 0f).padding(start = 12.dp, end = 4.dp, bottom = 4.dp))
                 }
             }
-            RailItem(Icons.AutoMirrored.Outlined.Logout, R.string.sign_out, false, expanded, requesters.getValue(Section.NONE), content, signOut)
+            RailItem(Icons.AutoMirrored.Outlined.Logout, R.string.sign_out, false, expanded, requesters.getValue(Section.NONE), restoreFocus, signOut)
             // The web's footer: the server version, readable once the rail unfolds.
             if (serverVersion.isNotEmpty()) {
                 Text(stringResource(R.string.server_version, serverVersion), style = MaterialTheme.typography.labelSmall,
@@ -181,18 +190,20 @@ private fun updateHint(state: UpdateState): Int? = when (state) {
 }
 
 @Composable
-private fun RailItem(icon: ImageVector, label: Int, selected: Boolean, expanded: Boolean, requester: FocusRequester, content: FocusRequester, onClick: () -> Unit) =
-    RailItem(icon, stringResource(label), selected, expanded, requester, content, onClick = onClick)
+private fun RailItem(icon: ImageVector, label: Int, selected: Boolean, expanded: Boolean, requester: FocusRequester, restoreFocus: () -> Unit, onClick: () -> Unit) =
+    RailItem(icon, stringResource(label), selected, expanded, requester, restoreFocus, onClick = onClick)
 
 @Composable
-private fun RailItem(icon: ImageVector, text: String, selected: Boolean, expanded: Boolean, requester: FocusRequester, content: FocusRequester,
+private fun RailItem(icon: ImageVector, text: String, selected: Boolean, expanded: Boolean, requester: FocusRequester, restoreFocus: () -> Unit,
     badge: Boolean = false, onClick: () -> Unit) {
     PlysButton(
         onClick = onClick, transparent = true, shape = RoundedCornerShape(10.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
         focusedScale = 1f, pressedScale = 1f,
-        // Right always leaves the rail for the screen, whatever the unfolded rail happens to cover.
-        modifier = Modifier.fillMaxWidth().height(40.dp).focusRequester(requester).focusProperties { right = content },
+        // Right always leaves the rail for the element of the screen that held the focus, whatever the unfolded rail covers.
+        modifier = Modifier.fillMaxWidth().height(40.dp).focusRequester(requester).onPreviewKeyEvent {
+            if (it.key != Key.DirectionRight) false else { if (it.type == KeyEventType.KeyDown) restoreFocus(); true }
+        },
     ) {
         // Resting content is light and focused content dark: the current section keeps an accent that reads on both.
         val focused = LocalContentColor.current != Plys.Text

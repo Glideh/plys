@@ -3,6 +3,7 @@ package fr.plys.tv
 import android.graphics.Bitmap
 import android.content.res.Configuration
 import android.view.KeyEvent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
@@ -199,7 +200,16 @@ class CatalogJourneyTest {
         }
         fun field(resource: Int) = rule.onNodeWithTag("login-field-${text(resource)}")
         fun input(resource: Int) = rule.onNodeWithTag("login-input-${text(resource)}", useUnmergedTree = true)
+        val signInButton = rule.onNodeWithText(text(R.string.sign_in))
+        fun signInTextColor(): Color {
+            val layouts = mutableListOf<TextLayoutResult>()
+            rule.onNodeWithText(text(R.string.sign_in), useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            return layouts.single().layoutInput.style.color
+        }
 
+        signInButton.assertIsNotEnabled()
+        assertEquals(Plys.Subtle.copy(alpha = 0.75f), signInTextColor())
         field(R.string.server).assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
         input(R.string.server).assertIsFocused().performTextReplacement("http://example.test")
         input(R.string.server).performImeAction()
@@ -225,14 +235,13 @@ class CatalogJourneyTest {
         field(R.string.password).performKeyInput { pressKey(Key.DirectionCenter) }
         input(R.string.password).assertIsFocused().performTextReplacement("secret")
         input(R.string.password).performImeAction()
+        signInButton.assertIsEnabled().assertIsNotFocused()
+        assertEquals(Plys.Surface950, signInTextColor())
         field(R.string.password).performKeyInput { pressKey(Key.DirectionDown) }
         rule.onNodeWithText(text(R.string.sign_in_with_phone)).assertIsFocused()
             .performKeyInput { pressKey(Key.DirectionLeft) }
-        rule.onNodeWithText(text(R.string.sign_in)).assertIsFocused()
-        val signInText = rule.onNodeWithText(text(R.string.sign_in), useUnmergedTree = true)
-        val layouts = mutableListOf<TextLayoutResult>()
-        signInText.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertEquals(Plys.Surface950, layouts.single().layoutInput.style.color)
+        signInButton.assertIsFocused()
+        assertEquals(Plys.Surface950, signInTextColor())
     }
 
     @Test fun loginLabelsFitOnOneLine() {

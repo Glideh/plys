@@ -61,7 +61,6 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -72,6 +71,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -123,48 +124,52 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
         // Right from the rail returns to the element that last held the focus: on the detail page the unfolded rail
         // covers the start of the content, so a geometric search found nothing to its right and the focus was stuck.
         val content = remember { FocusRequester() }
-        Box(Modifier.fillMaxSize().focusRequester(content).focusRestorer().focusGroup()) {
-            Column(Modifier.fillMaxSize().padding(
-                start = when { detail -> 0.dp; catalog -> RailWidth + 8.dp; else -> RailWidth + 24.dp },
-                end = when { detail -> 0.dp; catalog -> 16.dp; else -> 40.dp },
-                top = if (detail) 0.dp else 20.dp,
-            )
-                // Only left reaches the rail: up or down past the edge of the screen, or below a row still loading, stays put
-                // instead of landing on the nearest rail item (sign out, at the bottom).
-                .focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) cancelFocusChange() } }
-                .focusGroup()) {
-                state.error?.let {
-                    ErrorBanner(LocalContext.current.errorMessage(it), if (state.canRetry) ({ model.retry() }) else null,
-                        Modifier.padding(
-                            start = when { detail -> RailWidth + 24.dp; catalog -> FocusGutter; else -> 0.dp },
-                            end = when { detail -> 40.dp; catalog -> FocusGutter; else -> 0.dp },
-                            top = if (detail) 20.dp else 0.dp, bottom = 12.dp,
-                        ))
-                }
-                when (val screen = state.screen) {
-                    Screen.Splash, Screen.Login -> Unit
-                    is Screen.Home -> key("home") { HomeScreen(screen.data, model, state.libraries, state.catalogCounts, state.recent, state.search) }
-                    Screen.Search -> key("search") { SearchScreen(state.search, model, state.searchFocusRequested) }
-                    is Screen.Libraries -> key("libraries") {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(stringResource(R.string.libraries), style = MaterialTheme.typography.headlineMedium)
-                            if (screen.items.isEmpty()) EmptyState(stringResource(R.string.empty))
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                items(screen.items, key = { it.id }) { library ->
-                                    Button(onClick = { model.openLibrary(library) },
-                                        modifier = Modifier.fillMaxWidth().focusInitially(library == screen.items.first())) { Text(library.name) }
+        val view = LocalView.current
+        val focusMemory = remember(view) { FocusMemory(view, content) }
+        CompositionLocalProvider(LocalFocusMemory provides focusMemory) {
+            Box(Modifier.fillMaxSize().focusRequester(content).focusGroup()) {
+                Column(Modifier.fillMaxSize().padding(
+                    start = when { detail -> 0.dp; catalog -> RailWidth + 8.dp; else -> RailWidth + 24.dp },
+                    end = when { detail -> 0.dp; catalog -> 16.dp; else -> 40.dp },
+                    top = if (detail) 0.dp else 20.dp,
+                )
+                    // Only left reaches the rail: up or down past the edge of the screen, or below a row still loading, stays put
+                    // instead of landing on the nearest rail item (sign out, at the bottom).
+                    .focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) cancelFocusChange() } }
+                    .focusGroup()) {
+                    state.error?.let {
+                        ErrorBanner(LocalContext.current.errorMessage(it), if (state.canRetry) ({ model.retry() }) else null,
+                            Modifier.padding(
+                                start = when { detail -> RailWidth + 24.dp; catalog -> FocusGutter; else -> 0.dp },
+                                end = when { detail -> 40.dp; catalog -> FocusGutter; else -> 0.dp },
+                                top = if (detail) 20.dp else 0.dp, bottom = 12.dp,
+                            ))
+                    }
+                    when (val screen = state.screen) {
+                        Screen.Splash, Screen.Login -> Unit
+                        is Screen.Home -> key("home") { HomeScreen(screen.data, model, state.libraries, state.catalogCounts, state.recent, state.search) }
+                        Screen.Search -> key("search") { SearchScreen(state.search, model, state.searchFocusRequested) }
+                        is Screen.Libraries -> key("libraries") {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(stringResource(R.string.libraries), style = MaterialTheme.typography.headlineMedium)
+                                if (screen.items.isEmpty()) EmptyState(stringResource(R.string.empty))
+                                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    items(screen.items, key = { it.id }) { library ->
+                                        Button(onClick = { model.openLibrary(library) },
+                                            modifier = Modifier.fillMaxWidth().focusInitially(library == screen.items.first())) { Text(library.name) }
+                                    }
                                 }
                             }
                         }
+                        is Screen.Watchlist -> key("watchlist") { WatchlistScreen(screen, model) }
+                        is Screen.Catalog -> key(screen.query.kind, screen.query.libraryId) { CatalogScreen(screen, model, state.libraries) }
+                        is Screen.Detail -> key(screen.source?.serverId, screen.item.id) { DetailScreen(screen, model) }
                     }
-                    is Screen.Watchlist -> key("watchlist") { WatchlistScreen(screen, model) }
-                    is Screen.Catalog -> key(screen.query.kind, screen.query.libraryId) { CatalogScreen(screen, model, state.libraries) }
-                    is Screen.Detail -> key(screen.source?.serverId, screen.item.id) { DetailScreen(screen, model) }
                 }
             }
         }
         val update by model.updater.state.collectAsStateWithLifecycle()
-        SideRail(section, state.serverVersion, content, Modifier.align(Alignment.CenterStart), home = model::home, search = model::openSearch,
+        SideRail(section, state.serverVersion, focusMemory::restore, Modifier.align(Alignment.CenterStart), home = model::home, search = model::openSearch,
             watchlist = model::openWatchlist, openKind = model::openKind, signOut = model::logout, update = update, installUpdate = model.updater::install)
         if (state.loading) BusyIndicator(Modifier.align(Alignment.TopEnd))
     }
@@ -374,7 +379,8 @@ fun Action(label: Int, enabled: Boolean = true, modifier: Modifier = Modifier, p
 @Composable
 fun Modifier.focusInitially(enabled: Boolean = true): Modifier {
     val requester = remember { FocusRequester() }
-    var requested by remember { mutableStateOf(false) }
+    // Saveable: a lazy list keeps it for items scrolled out of view, which otherwise took the focus back when scrolled in again.
+    var requested by rememberSaveable { mutableStateOf(false) }
     return focusRequester(requester).onGloballyPositioned {
         if (enabled && !requested) {
             requested = true
