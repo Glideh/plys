@@ -293,7 +293,7 @@ fun Choice(label: String, selected: Boolean, enabled: Boolean = true, onClick: (
 fun PeopleRow(title: Int, people: List<CastMember>, api: PlysApi, source: ServerRef?, open: (CastMember) -> Unit) {
     Column {
         RailTitle(title)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = RowFocusPadding) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), contentPadding = RowFocusPadding) {
             items(people) { person ->
                 var focused by remember { mutableStateOf(false) }
                 val interactions = remember { MutableInteractionSource() }
@@ -301,7 +301,7 @@ fun PeopleRow(title: Int, people: List<CastMember>, api: PlysApi, source: Server
                 Column(if (person.id != null) action.clickable(interactionSource = interactions, indication = null, role = Role.Button) { open(person) }
                     else action.focusable(),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.size(80.dp).clip(CircleShape)
+                    Box(Modifier.size(100.dp).clip(CircleShape)
                         .border(if (focused) 3.dp else 1.dp, if (focused) Plys.Accent300 else Plys.Hairline, CircleShape)) {
                         // Pictures are portraits: crop them to fill the disc.
                         if (person.photoUrl != null) coil.compose.AsyncImage(model = api.posterUrl(person.photoUrl, source), contentDescription = null,
