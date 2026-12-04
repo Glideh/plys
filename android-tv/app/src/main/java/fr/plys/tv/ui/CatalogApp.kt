@@ -121,23 +121,23 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
     Box(modifier) {
         // The detail page draws its backdrop under the rail; the other screens start after it.
         val detail = state.screen is Screen.Detail
-        val catalog = state.screen is Screen.Catalog
+        // The catalog and the home draw their own gutters and scroll to the edges of the screen.
+        val edgeToEdge = state.screen is Screen.Catalog || state.screen is Screen.Home
         // Right from the rail returns to the element that last held the focus: on the detail page the unfolded rail
         // covers the start of the content, so a geometric search found nothing to its right and the focus was stuck.
         val content = remember { FocusRequester() }
         val view = LocalView.current
         val focusMemory = remember(view) { FocusMemory(view, content) }
-        // The folded rail is opaque and drawn last: while the catalog holds the focus it is drawn above the rail, so the
-        // glow of a card in the first column is not cut. The rail unfolds when it takes the focus, and comes back on top.
+        // The folded rail is opaque and drawn last: while the catalog or the home holds the focus it is drawn above the rail,
+        // so the glow of a card in the first column is not cut. The rail unfolds when it takes the focus, and comes back on top.
         var contentFocused by remember { mutableStateOf(false) }
         CompositionLocalProvider(LocalFocusMemory provides focusMemory) {
-            Box(Modifier.fillMaxSize().zIndex(if (catalog && contentFocused) 1f else 0f).focusRequester(content)
+            Box(Modifier.fillMaxSize().zIndex(if (edgeToEdge && contentFocused) 1f else 0f).focusRequester(content)
                 .onFocusChanged { contentFocused = it.hasFocus }.focusGroup()) {
                 Column(Modifier.fillMaxSize().padding(
-                    start = when { detail -> 0.dp; catalog -> RailWidth; else -> RailWidth + 24.dp },
-                    // The catalog's grid draws its own gutters and scrolls its header away, so it takes the whole height.
-                    end = if (detail || catalog) 0.dp else 40.dp,
-                    top = if (detail || catalog) 0.dp else 20.dp,
+                    start = when { detail -> 0.dp; edgeToEdge -> RailWidth; else -> RailWidth + 24.dp },
+                    end = if (detail || edgeToEdge) 0.dp else 40.dp,
+                    top = if (detail || edgeToEdge) 0.dp else 20.dp,
                 )
                     // Only left reaches the rail: up or down past the edge of the screen, or below a row still loading, stays put
                     // instead of landing on the nearest rail item (sign out, at the bottom).
@@ -146,9 +146,9 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
                     state.error?.let {
                         ErrorBanner(LocalContext.current.errorMessage(it), if (state.canRetry) ({ model.retry() }) else null,
                             Modifier.padding(
-                                start = when { detail -> RailWidth + 24.dp; catalog -> FocusGutter; else -> 0.dp },
-                                end = when { detail -> 40.dp; catalog -> FocusGutter; else -> 0.dp },
-                                top = if (detail || catalog) 20.dp else 0.dp, bottom = 12.dp,
+                                start = when { detail -> RailWidth + 24.dp; edgeToEdge -> FocusGutter; else -> 0.dp },
+                                end = when { detail -> 40.dp; edgeToEdge -> FocusGutter; else -> 0.dp },
+                                top = if (detail || edgeToEdge) 20.dp else 0.dp, bottom = 12.dp,
                             ))
                     }
                     when (val screen = state.screen) {

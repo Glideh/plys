@@ -31,6 +31,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -54,6 +62,27 @@ import fr.plys.tv.data.SearchGroup
 // and every element of the screen starts at the same horizontal gutter.
 val FocusGutter = 16.dp
 val RowFocusPadding = PaddingValues(horizontal = FocusGutter, vertical = FocusGutter)
+
+// A row clips what overflows its scrolling axis, so the glow of its first card was cut at the rail. The home's rows extend
+// as far left as the vertical list lets its children overflow (15 dp, like the catalog's grid), and pad their cards as much.
+private val GlowBleed = 15.dp
+private val HomeRowPadding = PaddingValues(start = FocusGutter + GlowBleed, end = FocusGutter, top = FocusGutter, bottom = FocusGutter)
+
+private fun Modifier.glowBleed() = this
+    .layout { measurable, constraints ->
+        if (!constraints.hasBoundedWidth) return@layout measurable.measure(constraints).run { layout(width, height) { place(0, 0) } }
+        val bleed = GlowBleed.roundToPx()
+        val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + bleed, maxWidth = constraints.maxWidth + bleed))
+        layout(constraints.maxWidth, placeable.height) { placeable.place(-bleed, 0) }
+    }
+    // Fades what reaches the rail, the glow's tail as the cards scrolled away, instead of a sharp edge or cards over its icons.
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val bleed = GlowBleed.toPx()
+        drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = 0f, endX = bleed),
+            size = Size(bleed, size.height), blendMode = BlendMode.DstIn)
+    }
 
 fun kindLabel(kind: CatalogKind): Int = when (kind) {
     CatalogKind.MOVIES -> R.string.movies
@@ -120,7 +149,7 @@ fun HomeScreen(
             if (cards.isNotEmpty()) item("recent-${kind.value}") {
                 Column {
                     RailTitle(recentLabel(kind))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = RowFocusPadding) {
+                    LazyRow(Modifier.glowBleed(), horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = HomeRowPadding) {
                         items(cards, key = { it.id }) { card ->
                             MediaCard(card, model.api, Modifier.width(if (card.kind == "video") 232.dp else 132.dp), onPlay = { model.playCard(card) }) { model.openCard(card) }
                         }
@@ -193,7 +222,7 @@ private fun SearchRow(group: SearchGroup, model: CatalogViewModel, requestInitia
     val kind = group.catalogKind ?: return
     Column {
         RailTitle("${stringResource(kindLabel(kind))} · ${pluralStringResource(R.plurals.title_count, group.total, group.total)}")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = RowFocusPadding, verticalAlignment = Alignment.CenterVertically) {
+        LazyRow(Modifier.glowBleed(), horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = HomeRowPadding, verticalAlignment = Alignment.CenterVertically) {
             items(group.items, key = { it.id }) { card ->
                 MediaCard(card, model.api, Modifier.width(if (card.kind == "video") 232.dp else 132.dp)
                     .focusInitially(requestInitial && card == group.items.first()), onPlay = { model.playCard(card) }) { model.openCard(card) }
@@ -243,7 +272,7 @@ private fun KindTile(kind: CatalogKind, titles: CatalogCount?, libraries: Int, m
 private fun HomeRail(title: Int, entries: List<HomeItem>, model: CatalogViewModel, requestInitial: Boolean, modifier: Modifier = Modifier) {
     Column(modifier) {
         RailTitle(title)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = RowFocusPadding) {
+        LazyRow(Modifier.glowBleed(), horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = HomeRowPadding) {
             items(entries, key = { it.source.serverId + it.id }) { item ->
                 val episode = episodeCode(item.seasonNumber, item.episodeNumber)
                 val left = (item.durationSeconds - item.positionSeconds).takeIf { item.positionSeconds > 0 && item.durationSeconds > 0 }

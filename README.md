@@ -6,17 +6,21 @@ Plys is a self-hosted media library for your own movies, series and other videos
 
 - **Libraries** of movies, series and other videos, organized from the folder and file names.
 - **Metadata** from TMDB: posters, synopses, cast and ratings, with manual editing and custom posters.
-- **Search and filters** by genre, year, person, rating and more, plus a watchlist and resume where you stopped.
-- **Playback** in the browser, with audio and subtitle selection, and online subtitles from OpenSubtitles.
+- **Search and filters** by genre, year, person, rating and more.
+- **Watchlist**, next episodes and resume where you stopped.
+- **Playback** with audio and subtitle selection, and online subtitles from OpenSubtitles.
 - **Transcoding** on the CPU, or on an Intel or AMD GPU when there is one.
-- **Several users**, invited with a link, a PIN code or a QR code.
-- **Federation**: pair two Plys servers to browse and play each other's libraries.
-- **Android TV app**, which updates itself from the GitHub releases.
+- **Users**, can be invited.
+- **Federation**: pair with other Plys servers to play each other's shared libraries seamlessly.
+- **Android TV app**, with all the non admin features.
 - **Languages**: English, French and Brazilian Portuguese.
 
-When the GPU and driver support it, HDR-to-SDR conversion uses hardware HEVC decoding, VAAPI tone mapping
-when mastering metadata is available (otherwise Vulkan), and hardware H.264 encoding. Plys checks these
-capabilities at startup and falls back to software tone mapping if a GPU path fails validation.
+## What is better than other media libraries
+
+- **Decentralized**: pair with other Plys servers to share libraries without relying on a central server.
+- **Modern** technology stack with Go, Vue, Kotlin.
+- **Fully open source**, with all the code available on GitHub.
+- **Simple** to use, fixed categories, no bullshit suggestions and libraries mess, search always here.
 
 ## Installation
 
