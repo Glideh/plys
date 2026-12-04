@@ -2,6 +2,7 @@
 import { useI18n } from 'vue-i18n'
 import { type HomeItem } from '@/api/progress'
 import { formatClock } from '@/utils/player'
+import HorizontalRail from '@/components/HorizontalRail.vue'
 
 defineProps<{ title: string; empty: string; items: HomeItem[]; loading: boolean; resume?: boolean }>()
 const { t } = useI18n()
@@ -30,7 +31,7 @@ function subtitle(it: HomeItem, resume: boolean): string | null {
     <p v-else-if="items.length === 0" class="rounded-xl border border-dashed border-white/10 px-6 py-10 text-center text-sm text-slate-500">
       {{ empty }}
     </p>
-    <ul v-else class="-mx-4 -mt-2 flex gap-4 overflow-x-auto px-4 pt-2 pb-3 sm:-mx-8 sm:px-8">
+    <HorizontalRail v-else :label="title" list-class="-mx-4 -mt-2 px-4 pt-2 pb-3 sm:-mx-8 sm:px-8">
       <li v-for="it in items" :key="it.id" class="w-36 shrink-0 sm:w-40">
         <div class="block">
           <RouterLink
@@ -68,6 +69,6 @@ function subtitle(it: HomeItem, resume: boolean): string | null {
           </RouterLink>
         </div>
       </li>
-    </ul>
+    </HorizontalRail>
   </section>
 </template>

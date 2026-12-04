@@ -16,6 +16,8 @@ export default {
     close: 'Close',
     retry: 'Retry',
     actions: 'Actions',
+    previousItems: 'Previous items',
+    nextItems: 'Next items',
   },
   setup: {
     title: 'Welcome',

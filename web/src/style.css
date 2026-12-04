@@ -83,6 +83,14 @@ select:not([multiple], [size]):disabled {
   opacity: 0.6;
 }
 
+.horizontal-rail {
+  scrollbar-width: none;
+}
+
+.horizontal-rail::-webkit-scrollbar {
+  display: none;
+}
+
 /* Subtitles: Nunito's extra bold, sized and backed as chosen in the player (utils/subtitleStyle.ts). */
 video::cue {
   background: rgb(0 0 0 / 0.8);

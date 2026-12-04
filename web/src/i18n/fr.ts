@@ -14,6 +14,8 @@ export default {
     close: 'Fermer',
     retry: 'Réessayer',
     actions: 'Actions',
+    previousItems: 'Éléments précédents',
+    nextItems: 'Éléments suivants',
   },
   setup: {
     title: 'Bienvenue',

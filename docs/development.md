@@ -62,6 +62,8 @@ See the [Android TV README](../android-tv/README.md) for the emulator, installin
 - `docs/openapi.yaml`: the API contract shared by the web and Android clients.
 - `deploy/compose/compose.minimal.yaml` and `deploy/compose/compose.prod.yaml`: the two end-user compose files, embedded verbatim in the README as its first and second `yaml` blocks. Update the README when editing them: the release checks refuse to publish if they differ.
 
+Horizontal web lists use `HorizontalRail`: hidden scrollbars, native touchpad/touch and keyboard scrolling, and previous/next buttons overlaid at the left/right edges when content overflows, without adding a row. Only the buttons intercept pointer events; the rest of the overlay leaves cards and scrolling accessible. Buttons move by the number of whole cards that fit in the viewport and respect reduced-motion preferences. Vertical scrollbars remain unchanged.
+
 ## Releasing
 
 Commit messages follow `Area - Summary` (for example `Release - 0.7.4`).

@@ -15,6 +15,7 @@ import ItemEditDialog from '@/components/ItemEditDialog.vue'
 import ItemInfoDialog from '@/components/ItemInfoDialog.vue'
 import MatchDialog from '@/components/MatchDialog.vue'
 import PosterCard from '@/components/PosterCard.vue'
+import HorizontalRail from '@/components/HorizontalRail.vue'
 import { useErrorMessage } from '@/composables/useErrorMessage'
 import { useAuthStore } from '@/stores/auth'
 import { channelLayout, formatBytes, formatRuntime, languageName } from '@/utils/format'
@@ -592,7 +593,7 @@ async function onMatched(merged: boolean) {
               <span v-else class="text-slate-200">{{ p.name }}</span>
             </template>
           </p>
-          <ul class="-mx-1 -mt-1 flex gap-4 overflow-x-auto px-1 pt-1 pb-2">
+          <HorizontalRail :label="t('catalog.cast')" list-class="-mx-1 -mt-1 px-1 pt-1 pb-2">
             <li v-for="c in item.cast" :key="c.name + c.character" class="w-28 shrink-0 text-center">
               <component
                 :is="c.id ? RouterLink : 'div'"
@@ -606,7 +607,7 @@ async function onMatched(merged: boolean) {
                 <p v-if="c.character" class="truncate text-xs text-slate-500">{{ c.character }}</p>
               </component>
             </li>
-          </ul>
+          </HorizontalRail>
         </section>
 
         <section v-if="item.collection?.length">
