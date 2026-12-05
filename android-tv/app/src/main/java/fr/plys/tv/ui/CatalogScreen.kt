@@ -148,7 +148,7 @@ fun CatalogScreen(screen: Screen.Catalog, model: CatalogViewModel, libraries: Li
     }
 }
 
-const val CatalogColumns = 7
+const val CatalogColumns = 6
 
 /**
  * Where the grid scrolls to show the card at [cardIndex]: the header comes first, and stays shown while the card is on

@@ -37,10 +37,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
 import fr.plys.tv.data.HomeItem
 import fr.plys.tv.data.HomeResponse
 import fr.plys.tv.data.CatalogKind
+import fr.plys.tv.data.CatalogQuery
+import fr.plys.tv.data.ItemCard
+import fr.plys.tv.data.ItemPage
+import fr.plys.tv.data.Library
 import fr.plys.tv.data.ServerRef
+import fr.plys.tv.ui.CatalogApp
+import fr.plys.tv.ui.CatalogList
 import fr.plys.tv.ui.CatalogViewModel
 import fr.plys.tv.ui.CatalogState
 import fr.plys.tv.ui.HomeScreen
@@ -482,6 +489,29 @@ class CatalogJourneyTest {
             assertTrue(model.state.value.screen is Screen.Detail)
             rule.runOnIdle { model.logout() }
             rule.waitUntil(10000) { rule.onAllNodesWithText(text(R.string.sign_in)).fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
+    @Test fun catalogShowsSixCardsPerRow() {
+        val model = ViewModelProvider(rule.activity)[CatalogViewModel::class.java]
+        val query = CatalogQuery(CatalogKind.MOVIES)
+        val items = (1..7).map { ItemCard("feature-$it", "movie", "Feature $it") }
+        val page = ItemPage(items, items.size, 0, items.size)
+        val list = CatalogList(model.viewModelScope, model.api, query, page)
+        val screen = Screen.Catalog(Library("fixture", "Movies", "movies"), page, query, list)
+        try {
+            rule.runOnUiThread {
+                rule.activity.setContent { PlysTheme { CatalogApp(model, CatalogState(screen = screen)) } }
+            }
+            rule.waitUntil(10000) { rule.onAllNodesWithText("Feature 7").fetchSemanticsNodes().isNotEmpty() }
+            val first = rule.onNodeWithText("Feature 1").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val sixth = rule.onNodeWithText("Feature 6").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val seventh = rule.onNodeWithText("Feature 7").getUnclippedBoundsInRoot()
+            assertEquals(first.top, sixth.top)
+            assertTrue("The seventh card starts a new row", seventh.top > first.bottom)
+            assertEquals(first.left, seventh.left)
+        } finally {
+            list.close()
         }
     }
 
