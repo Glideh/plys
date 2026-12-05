@@ -12,8 +12,8 @@ android {
         applicationId = "fr.plys.tv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 24
-        versionName = "0.7.12"
+        versionCode = 25
+        versionName = "0.7.13"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["appLabel"] = "@string/app_name"
         // GitHub repository whose latest release the app offers as an update; empty disables the check.
