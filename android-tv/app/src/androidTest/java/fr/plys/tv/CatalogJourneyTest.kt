@@ -458,7 +458,7 @@ class CatalogJourneyTest {
             // Resuming adds a restart button: the actions stay on one line and the pickers below do not move.
             val resume = rule.activity.getString(R.string.resume, "1:02:05")
             open("started", resume)
-            rule.onNodeWithText("75%").assertIsDisplayed()
+            rule.onNodeWithText(String.format(Locale.getDefault(), "%.1f", 7.5)).assertIsDisplayed()
             screenshot("detail-started")
             val play = rule.onNodeWithText(resume).getUnclippedBoundsInRoot()
             assertEquals(freshPlay.top, play.top)
