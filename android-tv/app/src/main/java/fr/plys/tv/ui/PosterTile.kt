@@ -29,11 +29,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.painterResource
@@ -61,12 +64,13 @@ fun PosterTile(
     title: String, image: String?, api: PlysApi, modifier: Modifier = Modifier,
     subtitle: String? = null, rating: Double? = null, source: ServerRef? = null, landscape: Boolean = false,
     progress: Float? = null, watched: Boolean = false, unwatched: Int? = null, label: String? = null,
-    onPlay: (() -> Unit)? = null, onClick: () -> Unit,
+    onPlay: (() -> Unit)? = null, current: Boolean = false, onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) FOCUSED_SCALE else 1f, label = "posterFocus")
     val shape = Plys.Card
-    Column(modifier.fillMaxWidth().rememberedFocus().onFocusChanged { focused = it.hasFocus }.onPlayKey(onPlay).clickable(
+    // The title of the open page is not focusable, so the remote skips it, like the web leaves it out of the links.
+    Column(if (current) modifier.fillMaxWidth() else modifier.fillMaxWidth().rememberedFocus().onFocusChanged { focused = it.hasFocus }.onPlayKey(onPlay).clickable(
         interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick,
     )) {
         Box(Modifier.fillMaxWidth().aspectRatio(if (landscape) 16f / 9f else 2f / 3f)
@@ -74,8 +78,9 @@ fun PosterTile(
             .shadow(if (focused) 18.dp else 4.dp, shape, ambientColor = if (focused) Plys.Accent500 else Color.Black, spotColor = if (focused) Plys.Accent500 else Color.Black)
             .clip(shape)
             .border(if (focused) 3.dp else 1.dp, if (focused) Plys.Accent300 else Plys.Hairline, shape)) {
-            if (image != null) Poster(image, api, Modifier.fillMaxSize(), source)
-            else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Plys.Surface700, Plys.Surface900)))) {
+            if (image != null) Poster(image, api, Modifier.fillMaxSize().alpha(if (current) CURRENT_ALPHA else 1f), source,
+                colorFilter = if (current) Grayscale else null)
+            else Box(Modifier.fillMaxSize().alpha(if (current) CURRENT_ALPHA else 1f).background(Brush.linearGradient(listOf(Plys.Surface700, Plys.Surface900)))) {
                 Text(title.trim().take(1).uppercase().ifEmpty { "?" }, modifier = Modifier.align(Alignment.Center),
                     style = MaterialTheme.typography.displaySmall, color = Color.White.copy(alpha = 0.2f))
             }
@@ -94,7 +99,7 @@ fun PosterTile(
             }
         }
         Text(title, modifier = Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold, color = if (focused) Plys.TextStrong else Plys.Text,
+            fontWeight = FontWeight.SemiBold, color = if (focused) Plys.TextStrong else if (current) Plys.Muted else Plys.Text,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (!subtitle.isNullOrBlank() || rating != null && rating > 0) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -109,6 +114,9 @@ fun PosterTile(
         }
     }
 }
+
+private const val CURRENT_ALPHA = 0.4f
+private val Grayscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 
 @Composable
 fun TmdbRating(rating: Double, modifier: Modifier = Modifier) {

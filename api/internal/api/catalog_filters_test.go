@@ -29,7 +29,7 @@ func TestAdvancedCatalogFilters(t *testing.T) {
 	admin := setupAdmin(t, env.h).body["accessToken"].(string)
 	writeFiles(t, env.root, "films/Alien.1979.mkv", "films/Blade.Runner.1982.mkv")
 	library := env.createScannedLibrary(t, admin, "Films", "movies", "films", nil)
-	_, err := env.srv.Pool.Exec(context.Background(), `UPDATE items SET genre_ids = '{27,878}', actor_ids = '{10205}', creator_ids = '{578}', keyword_ids = '{123}', original_language = 'en', countries = '{GB,US}', vote_count = 5000, rating = 8.2, runtime_minutes = 117 WHERE library_id = $1 AND title = 'Alien'`, library)
+	_, err := env.srv.Pool.Exec(context.Background(), `UPDATE items SET genre_ids = '{27,878}', actor_ids = '{10205}', creator_ids = '{578}', keyword_ids = '{123}', original_language = 'en', countries = '{GB,US}', vote_count = 5000, rating = 8.2, runtime_minutes = 117, tmdb_collection_id = 8091 WHERE library_id = $1 AND title = 'Alien'`, library)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,6 +56,7 @@ func TestAdvancedCatalogFilters(t *testing.T) {
 		{`{"ratingMin":8,"votesMin":5001}`, 0}, {`{"runtimeMin":117,"runtimeMax":117}`, 1},
 		{`{"actors":[10205],"creators":[578],"keywords":[123],"languages":["en"],"countries":["GB"]}`, 1},
 		{`{"languages":["fr"]}`, 0},
+		{`{"tmdbCollections":[8091]}`, 1}, {`{"tmdbCollections":[1]}`, 0},
 	} {
 		for _, endpoint := range []string{"/api/v1/libraries/" + library + "/items", "/api/v1/kinds/movies/items"} {
 			t.Run(endpoint+test.filters, func(t *testing.T) {
@@ -71,6 +72,17 @@ func TestAdvancedCatalogFilters(t *testing.T) {
 	}
 	if result := do(t, env.h, http.MethodGet, "/api/v1/libraries/"+library+"/items?offset=100&filters="+url.QueryEscape(`{"genres":[27]}`), admin, nil); result.status != http.StatusOK || result.body["total"] != float64(1) || len(result.body["items"].([]any)) != 0 {
 		t.Fatalf("filtered offset total: %d %v", result.status, result.body)
+	}
+	// Release order, oldest first, falls back to the year when the date is unknown.
+	if _, err := env.srv.Pool.Exec(context.Background(), `UPDATE items SET release_date = CASE title WHEN 'Alien' THEN NULL ELSE '1975-06-01'::date END, year = CASE title WHEN 'Alien' THEN 1979 ELSE year END WHERE library_id = $1`, library); err != nil {
+		t.Fatal(err)
+	}
+	for _, endpoint := range []string{"/api/v1/libraries/" + library + "/items", "/api/v1/kinds/movies/items"} {
+		result := do(t, env.h, http.MethodGet, endpoint+"?sort=release", admin, nil)
+		items, _ := result.body["items"].([]any)
+		if result.status != http.StatusOK || len(items) != 2 || items[0].(map[string]any)["title"] != "Blade Runner" {
+			t.Fatalf("%s release order: %d %v", endpoint, result.status, result.body)
+		}
 	}
 }
 

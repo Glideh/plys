@@ -92,6 +92,7 @@ type Item struct {
 	ImdbRating        *float32
 	ImdbVotes         *int32
 	FankaiID          *int32
+	TmdbCollectionID  *int32
 }
 
 type Library struct {

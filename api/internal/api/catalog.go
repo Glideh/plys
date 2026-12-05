@@ -27,7 +27,8 @@ const (
 	maxPageSize = 1000
 )
 
-var itemSorts = []string{"title", "year", "added", "rating", "imdbRating", "watched"}
+// "release" orders by release date, oldest first; movie pages use it for TMDB sagas.
+var itemSorts = []string{"title", "year", "added", "rating", "imdbRating", "watched", "release"}
 
 func (s *Server) canAccessLibrary(r *http.Request, libraryID uuid.UUID) (bool, error) {
 	p, _ := auth.PrincipalFrom(r.Context())
@@ -193,7 +194,7 @@ func parseItemListParams(w http.ResponseWriter, r *http.Request, maxLimit int) (
 		p.sort = "title"
 	}
 	if !slices.Contains(itemSorts, p.sort) {
-		httpx.Error(w, http.StatusBadRequest, "validation", "sort must be one of: title, year, added, rating, imdbRating, watched")
+		httpx.Error(w, http.StatusBadRequest, "validation", "sort must be one of: title, year, added, rating, imdbRating, watched, release")
 		return p, false
 	}
 	limit, err := intParam(qs.Get("limit"), defaultPageSize, 1, maxLimit)
@@ -347,6 +348,8 @@ type itemDetailDTO struct {
 	SubtitleSearch bool `json:"subtitleSearch"`
 	// Folder is the deepest directory holding every file of the item and its children, only sent to local admins.
 	Folder string `json:"folder,omitempty"`
+	// TMDBCollectionID is the TMDB saga of a movie; clients list its other movies with the tmdbCollections filter.
+	TMDBCollectionID *int32 `json:"tmdbCollectionId"`
 	// Collection lists the other titles an administrator grouped with this movie or video that the caller can read.
 	Collection []itemCardDTO `json:"collection"`
 	// EditedFields lists the fields an administrator edited, which metadata refreshes keep; only sent to local admins.
@@ -384,7 +387,7 @@ func (s *Server) getItem(w http.ResponseWriter, r *http.Request) {
 		RuntimeMinutes: it.RuntimeMinutes, Rating: it.Rating, Genres: it.Genres,
 		IMDbID: it.ImdbID, IMDbRating: it.ImdbRating, IMDbVotes: it.ImdbVotes, Directors: it.Directors,
 		PosterURL: imageURL(it.PosterPath, "w500"), BackdropURL: imageURL(it.BackdropPath, "w1280"),
-		ThumbURL: imageURL(it.ThumbPath, "w500"), TMDBID: it.TmdbID, FanKaiID: it.FankaiID, MatchStatus: it.MatchStatus,
+		ThumbURL: imageURL(it.ThumbPath, "w500"), TMDBID: it.TmdbID, TMDBCollectionID: it.TmdbCollectionID, FanKaiID: it.FankaiID, MatchStatus: it.MatchStatus,
 		SeasonNumber: it.SeasonNumber, EpisodeNumber: it.EpisodeNumber, EpisodeNumberEnd: it.EpisodeNumberEnd,
 		Ancestors: []ancestorDTO{}, Cast: []castDTO{}, Sources: []cardSourceDTO{},
 	}

@@ -63,6 +63,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -333,18 +334,20 @@ private fun PhoneLogin(model: CatalogViewModel, login: DeviceLogin) {
 }
 
 @Composable
-fun MediaCard(item: ItemCard, api: PlysApi, modifier: Modifier, onPlay: (() -> Unit)? = null, onClick: () -> Unit) {
+fun MediaCard(item: ItemCard, api: PlysApi, modifier: Modifier, onPlay: (() -> Unit)? = null, current: Boolean = false, onClick: () -> Unit) {
     PosterTile(title = item.title, image = item.posterUrl, api = api, modifier = modifier,
         subtitle = listOfNotNull(item.year?.toString(), item.sources.firstOrNull()?.serverName?.takeIf { it.isNotBlank() }).joinToString(" · "),
-        landscape = item.kind == "video", watched = item.watched, onPlay = onPlay, onClick = onClick)
+        landscape = item.kind == "video", watched = item.watched, label = if (current) stringResource(R.string.this_movie) else null,
+        onPlay = onPlay, current = current, onClick = onClick)
 }
 
 @Composable
-fun Poster(path: String?, api: PlysApi, modifier: Modifier, source: ServerRef? = null, contentScale: ContentScale = ContentScale.Crop) {
+fun Poster(path: String?, api: PlysApi, modifier: Modifier, source: ServerRef? = null, contentScale: ContentScale = ContentScale.Crop,
+    colorFilter: ColorFilter? = null) {
     Box(modifier.background(Plys.Surface800)) {
         if (path != null) AsyncImage(
             model = api.posterUrl(path, source), contentDescription = null,
-            modifier = Modifier.fillMaxSize(), contentScale = contentScale,
+            modifier = Modifier.fillMaxSize(), contentScale = contentScale, colorFilter = colorFilter,
         )
     }
 }

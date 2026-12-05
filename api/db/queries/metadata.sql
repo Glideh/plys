@@ -5,7 +5,8 @@ WHERE i.library_id = @library_id AND i.kind IN ('movie', 'series', 'video')
   AND i.fankai_id IS NULL
   AND (
     i.match_status = 'pending'
-    OR (i.kind IN ('movie', 'series') AND i.match_status IN ('matched', 'manual') AND i.enrichment_version < 4)
+    -- Movies at version 4 predate the TMDB collection; series have nothing newer than version 4.
+    OR (i.match_status IN ('matched', 'manual') AND ((i.kind = 'movie' AND i.enrichment_version < 5) OR (i.kind = 'series' AND i.enrichment_version < 4)))
     OR (i.match_status IN ('matched', 'manual') AND i.metadata_language IS DISTINCT FROM @language::text)
     OR (i.kind = 'series' AND EXISTS (
         SELECT 1 FROM items s
@@ -20,14 +21,15 @@ SELECT * FROM items WHERE id = $1;
 
 -- name: ListLibrariesForFilterEnrichment :many
 SELECT l.* FROM libraries l WHERE EXISTS (
-    SELECT 1 FROM items i WHERE i.library_id = l.id AND i.kind IN ('movie', 'series')
-      AND i.match_status IN ('matched', 'manual') AND i.enrichment_version < 4
+    SELECT 1 FROM items i WHERE i.library_id = l.id AND i.fankai_id IS NULL
+      AND i.match_status IN ('matched', 'manual') AND ((i.kind = 'movie' AND i.enrichment_version < 5) OR (i.kind = 'series' AND i.enrichment_version < 4))
 );
 
 -- name: UpdateItemMetadata :exec
 -- Fields listed in locked_fields were edited by an administrator and keep their value.
 UPDATE items SET
     tmdb_id             = @tmdb_id,
+    tmdb_collection_id  = @tmdb_collection_id,
     fankai_id           = NULL,
     imdb_id             = @imdb_id,
     title               = CASE WHEN 'title' = ANY(locked_fields) THEN title ELSE coalesce(nullif(@title::text, ''), title) END,
@@ -59,6 +61,7 @@ WHERE id = @id;
 UPDATE items SET
     fankai_id           = @fankai_id,
     tmdb_id             = NULL,
+    tmdb_collection_id  = NULL,
     imdb_id             = NULL,
     title               = CASE WHEN 'title' = ANY(locked_fields) THEN title ELSE coalesce(nullif(@title::text, ''), title) END,
     sort_title          = CASE WHEN 'title' = ANY(locked_fields) THEN sort_title ELSE coalesce(nullif(@sort_title::text, ''), sort_title) END,
@@ -120,7 +123,7 @@ UPDATE items SET match_status = $2, metadata_updated_at = now() WHERE id = $1;
 UPDATE items SET genre_ids = @genre_ids::integer[], actor_ids = @actor_ids::integer[],
   creator_ids = @creator_ids::integer[], keyword_ids = @keyword_ids::integer[],
   original_language = @original_language, countries = @countries::text[], vote_count = @vote_count,
-  filter_labels = @filter_labels::jsonb, enrichment_version = 4
+  filter_labels = @filter_labels::jsonb, enrichment_version = 5
 WHERE id = @id;
 
 -- name: SetItemThumb :exec

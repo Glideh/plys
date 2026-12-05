@@ -167,6 +167,8 @@ export default {
     matchFanKaiHelp: 'O FanKai só será consultado depois que você iniciar esta busca explicitamente.',
     matchHelp: 'Escolha a entrada correta: essa escolha não será mais alterada automaticamente.',
     collection: 'Coleção',
+    tmdbCollection: 'Na mesma saga',
+    thisMovie: 'Este filme',
     collectionTitle: 'Coleção',
     collectionHelp: 'Os títulos vinculados a “{title}” formam uma coleção: cada um a exibe no final da sua página. Um título que já está em outra coleção sai dela para esta.',
     collectionLinked: 'Títulos vinculados',

@@ -16,6 +16,7 @@ import ItemInfoDialog from '@/components/ItemInfoDialog.vue'
 import MatchDialog from '@/components/MatchDialog.vue'
 import PosterCard from '@/components/PosterCard.vue'
 import HorizontalRail from '@/components/HorizontalRail.vue'
+import TmdbCollectionRail from '@/components/TmdbCollectionRail.vue'
 import { useErrorMessage } from '@/composables/useErrorMessage'
 import { useAuthStore } from '@/stores/auth'
 import { channelLayout, formatBytes, formatRuntime, languageName } from '@/utils/format'
@@ -593,7 +594,7 @@ async function onMatched(merged: boolean) {
               <span v-else class="text-slate-200">{{ p.name }}</span>
             </template>
           </p>
-          <HorizontalRail :label="t('catalog.cast')" list-class="-mx-1 -mt-1 px-1 pt-1 pb-2">
+          <HorizontalRail :label="t('catalog.cast')" list-class="-mx-4 -mt-1 px-4 pt-1 pb-2 sm:-mx-8 sm:px-8">
             <li v-for="c in item.cast" :key="c.name + c.character" class="w-28 shrink-0 text-center">
               <component
                 :is="c.id ? RouterLink : 'div'"
@@ -625,6 +626,8 @@ async function onMatched(merged: boolean) {
             </li>
           </ul>
         </section>
+
+        <TmdbCollectionRail v-if="item.kind === 'movie' && item.tmdbCollectionId" :collection-id="item.tmdbCollectionId" :item-id="item.id" />
       </div>
 
       <MatchDialog

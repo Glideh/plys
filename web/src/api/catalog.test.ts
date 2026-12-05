@@ -6,6 +6,20 @@ vi.mock('./client', () => ({ api: vi.fn() }))
 
 afterEach(() => vi.resetAllMocks())
 
+it('lists a TMDB saga across the federation in release order', async () => {
+  vi.mocked(api).mockResolvedValue({ items: [] })
+  const controller = new AbortController()
+
+  await catalogApi.tmdbCollection(8091, controller.signal)
+
+  const [path, options] = vi.mocked(api).mock.calls[0]
+  const url = new URL(path as string, 'http://plys')
+  expect(url.pathname).toBe('/kinds/movies/items')
+  expect(url.searchParams.get('sort')).toBe('release')
+  expect(JSON.parse(url.searchParams.get('filters')!)).toEqual({ tmdbCollections: [8091] })
+  expect(options).toEqual({ signal: controller.signal })
+})
+
 it.each([
   { kind: 'season', number: 'seasonNumber', numbers: [0, 1, 2, 10] },
   { kind: 'episode', number: 'episodeNumber', numbers: [1, 2, 10] },

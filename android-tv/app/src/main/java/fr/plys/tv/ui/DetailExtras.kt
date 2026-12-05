@@ -293,7 +293,7 @@ fun Choice(label: String, selected: Boolean, enabled: Boolean = true, onClick: (
 fun PeopleRow(title: Int, people: List<CastMember>, api: PlysApi, source: ServerRef?, open: (CastMember) -> Unit) {
     Column {
         RailTitle(title)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), contentPadding = RowFocusPadding) {
+        LazyRow(Modifier.detailRowBleed(), horizontalArrangement = Arrangement.spacedBy(4.dp), contentPadding = DetailRowPadding) {
             items(people) { person ->
                 var focused by remember { mutableStateOf(false) }
                 val interactions = remember { MutableInteractionSource() }

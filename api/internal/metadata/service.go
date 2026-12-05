@@ -310,10 +310,14 @@ func (s *Service) refreshMovie(ctx context.Context, c *TMDB, lang string, lib st
 	for _, country := range m.ProductionCountries {
 		countries = append(countries, country.Code)
 	}
+	var collection *int32
+	if m.BelongsToCollection != nil && m.BelongsToCollection.ID > 0 {
+		collection = ptr(int32(m.BelongsToCollection.ID))
+	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		err := q.UpdateItemMetadata(ctx, store.UpdateItemMetadataParams{
-			ID: it.ID, TmdbID: ptr(int32(id)), ImdbID: opt(m.ImdbID),
+			ID: it.ID, TmdbID: ptr(int32(id)), TmdbCollectionID: collection, ImdbID: opt(m.ImdbID),
 			Title: m.Title, SortTitle: scanner.SortTitle(m.Title), OriginalTitle: opt(m.OriginalTitle),
 			Year: optYear(m.ReleaseDate), Overview: opt(m.Overview), Tagline: opt(m.Tagline),
 			ReleaseDate: parseDate(m.ReleaseDate), RuntimeMinutes: optInt(m.Runtime), Rating: optRating(m.VoteAverage),

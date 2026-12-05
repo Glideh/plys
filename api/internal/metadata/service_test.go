@@ -61,6 +61,7 @@ func fakeTMDB(t *testing.T) *httptest.Server {
 			respond(w, map[string]any{
 				"id": 348, "title": title, "original_title": "Alien", "overview": overview,
 				"release_date": "1979-05-25", "runtime": 117, "vote_average": 8.2, "poster_path": "/alien.jpg",
+				"belongs_to_collection": map[string]any{"id": 8091, "name": "Alien - Saga"},
 				"images": map[string]any{"logos": []map[string]any{
 					{"file_path": "/alien-en.png", "iso_639_1": "en", "vote_average": 5.3},
 					{"file_path": "/alien-fr.svg", "iso_639_1": "fr", "vote_average": 5.5},
@@ -184,13 +185,16 @@ func TestFilterMetadataBackfillPreservesManualMatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if item.VoteCount == nil || *item.VoteCount != 5000 || len(item.KeywordIds) != 1 || item.KeywordIds[0] != 123 || item.OriginalLanguage == nil || *item.OriginalLanguage != "en" || len(item.Countries) != 1 || item.Countries[0] != "GB" || item.EnrichmentVersion != 4 {
+	if item.VoteCount == nil || *item.VoteCount != 5000 || len(item.KeywordIds) != 1 || item.KeywordIds[0] != 123 || item.OriginalLanguage == nil || *item.OriginalLanguage != "en" || len(item.Countries) != 1 || item.Countries[0] != "GB" || item.EnrichmentVersion != 5 {
 		t.Fatalf("missing enrichment: %+v", item)
+	}
+	if item.TmdbCollectionID == nil || *item.TmdbCollectionID != 8091 {
+		t.Fatalf("TMDB collection expected: %v", item.TmdbCollectionID)
 	}
 	if item.LogoPath == nil || *item.LogoPath != "/alien-fr.png" {
 		t.Fatalf("logo in the metadata language expected: %v", item.LogoPath)
 	}
-	if _, err := env.pool.Exec(context.Background(), `UPDATE items SET enrichment_version = 3, match_status = 'manual', keyword_ids = '{}', director_members = '[]', logo_path = NULL WHERE id = $1`, itemID); err != nil {
+	if _, err := env.pool.Exec(context.Background(), `UPDATE items SET enrichment_version = 4, tmdb_collection_id = NULL, match_status = 'manual', keyword_ids = '{}', director_members = '[]', logo_path = NULL WHERE id = $1`, itemID); err != nil {
 		t.Fatal(err)
 	}
 	env.svc.BackfillFilters(context.Background())
@@ -198,8 +202,12 @@ func TestFilterMetadataBackfillPreservesManualMatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if item.EnrichmentVersion != 4 || item.MatchStatus != "manual" || item.TmdbID == nil || *item.TmdbID != 348 || len(item.KeywordIds) != 1 {
+	if item.EnrichmentVersion != 5 || item.MatchStatus != "manual" || item.TmdbID == nil || *item.TmdbID != 348 || len(item.KeywordIds) != 1 {
 		t.Fatalf("backfill: %+v", item)
+	}
+	// Movies enriched before TMDB collections were kept get theirs on the next pass.
+	if item.TmdbCollectionID == nil || *item.TmdbCollectionID != 8091 {
+		t.Fatalf("TMDB collection not backfilled: %v", item.TmdbCollectionID)
 	}
 	// Titles enriched before logos (or SVG logos) were kept get one on the next pass.
 	if item.LogoPath == nil || *item.LogoPath != "/alien-fr.png" {

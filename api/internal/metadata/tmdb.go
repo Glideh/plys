@@ -203,6 +203,10 @@ type Movie struct {
 	BackdropPath  string  `json:"backdrop_path"`
 	ImdbID        string  `json:"imdb_id"`
 	Credits       Credits `json:"credits"`
+	// BelongsToCollection is the TMDB saga of the movie, absent when it has none.
+	BelongsToCollection *struct {
+		ID int `json:"id"`
+	} `json:"belongs_to_collection"`
 }
 
 type TVSeasonSummary struct {

@@ -74,6 +74,7 @@ erDiagram
         real imdb_rating
         integer imdb_votes
         uuid collection_id
+        integer tmdb_collection_id
         text match_status
         integer enrichment_version
     }
@@ -177,7 +178,7 @@ The catalogue tree. A single table represents movies, series, seasons, episodes,
 
 Selecting or manually refreshing a FanKai series imports metadata for its existing seasons and episodes by season/episode number, including season posters and episode thumbnails cached locally. Missing local episodes are not created. Only the root series stores `fankai_id`; automatic library scans do not query FanKai. Newly scanned episodes require a manual series refresh.
 
-Items with the same `collection_id` belong to the same collection; the identifier does not reference a separate table.
+Items with the same `collection_id` belong to the same collection; the identifier does not reference a separate table. This manual grouping is unrelated to `tmdb_collection_id`, the TMDB collection (saga) of a movie read from `belongs_to_collection` during enrichment (`enrichment_version` 5), which clients list as a separate section.
 
 This table also stores enriched metadata from TMDB, including identifiers, titles, overview, release data, runtime, rating, cast, crew, artwork paths, genres, and filter dimensions. `locked_fields` preserves administrator edits when metadata is refreshed. `enrichment_version` records the latest completed metadata migration for the item. `imdb_rating` and `imdb_votes` hold the IMDb public rating, refreshed daily from IMDb's free `title.ratings.tsv.gz` dataset through `imdb_id`.
 

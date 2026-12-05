@@ -32,6 +32,8 @@ type catalogFilters struct {
 	Keywords        []int32         `json:"keywords,omitempty"`
 	Languages       []string        `json:"languages,omitempty"`
 	Countries       []string        `json:"countries,omitempty"`
+	// TMDBCollections keeps the movies of these TMDB sagas, which movie pages list; not offered as a catalog filter.
+	TMDBCollections []int32 `json:"tmdbCollections,omitempty"`
 	YearMin         *int            `json:"yearMin,omitempty"`
 	YearMax         *int            `json:"yearMax,omitempty"`
 	RatingMin       *float64        `json:"ratingMin,omitempty"`
@@ -254,7 +256,7 @@ func parseCatalogFilters(raw string) (json.RawMessage, error) {
 	if filters.Audio != "" && !slices.Contains(filterAudioFormats, filters.Audio) {
 		return nil, fmt.Errorf("audio must be one of %s", strings.Join(filterAudioFormats, ", "))
 	}
-	for _, ids := range [][]int32{filters.Genres, filters.ExcludeGenres, filters.Actors, filters.Creators, filters.Keywords} {
+	for _, ids := range [][]int32{filters.Genres, filters.ExcludeGenres, filters.Actors, filters.Creators, filters.Keywords, filters.TMDBCollections} {
 		if len(ids) > 20 {
 			return nil, fmt.Errorf("at most 20 selections per filter")
 		}

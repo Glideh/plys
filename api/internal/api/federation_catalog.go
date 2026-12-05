@@ -44,6 +44,8 @@ type federatedCard struct {
 	WatchedOn *time.Time `json:"watchedOn,omitempty"`
 	// IMDbRating orders the "imdbRating" sort; peers released before it leave it out.
 	IMDbRating *float32 `json:"imdbRating,omitempty"`
+	// ReleaseDate orders the "release" sort; peers released before it leave it out.
+	ReleaseDate *time.Time `json:"releaseDate,omitempty"`
 }
 
 // sourcedCard is a catalogue entry together with the server that holds it.
@@ -91,7 +93,7 @@ func (s *Server) kindCards(ctx context.Context, userID uuid.UUID, isAdmin bool, 
 				Watched: row.Watched || (row.Kind == "series" && row.UnwatchedCount == 0), UnwatchedCount: row.UnwatchedCount,
 			},
 			TMDBID: row.TmdbID, SortTitle: row.SortTitle, AddedAt: row.CreatedAt, WatchedOn: row.WatchedOn,
-			IMDbRating: row.ImdbRating,
+			IMDbRating: row.ImdbRating, ReleaseDate: row.ReleaseDate,
 		})
 	}
 	return cards, total, nil
@@ -176,8 +178,8 @@ func (s *Server) fetchPeerCards(ctx context.Context, p store.Peer, userID uuid.U
 		return nil, err
 	}
 	// The origin sorts the merged cards itself, so a sort that older peers refuse is asked by title instead:
-	// the peer still reports watchedOn and imdbRating when it knows them.
-	if sort == "watched" || sort == "imdbRating" {
+	// the peer still reports watchedOn, imdbRating and releaseDate when it knows them.
+	if sort == "watched" || sort == "imdbRating" || sort == "release" {
 		sort = "title"
 	}
 	fetch := func(ctx context.Context, offset, limit int) (peerCardPage, error) {
@@ -273,6 +275,8 @@ func compareCards(a, b sourcedCard, sort string) int {
 		c = compareDescNullsLast(a.IMDbRating, b.IMDbRating)
 	case "watched":
 		c = compareTimesDescNullsLast(a.WatchedOn, b.WatchedOn)
+	case "release":
+		c = compareTimesAscNullsLast(releaseDay(a.federatedCard), releaseDay(b.federatedCard))
 	}
 	if c != 0 {
 		return c
@@ -307,6 +311,32 @@ func compareTimesDescNullsLast(a, b *time.Time) int {
 		return -1
 	}
 	return b.Compare(*a)
+}
+
+// compareTimesAscNullsLast orders earlier times first and missing times last.
+func compareTimesAscNullsLast(a, b *time.Time) int {
+	switch {
+	case a == nil && b == nil:
+		return 0
+	case a == nil:
+		return 1
+	case b == nil:
+		return -1
+	}
+	return a.Compare(*b)
+}
+
+// releaseDay is the release date of a card, or the last day of its year when only the year is known, as the
+// listing queries order it.
+func releaseDay(c federatedCard) *time.Time {
+	if c.ReleaseDate != nil {
+		return c.ReleaseDate
+	}
+	if c.Year == nil {
+		return nil
+	}
+	day := time.Date(int(*c.Year), time.December, 31, 0, 0, 0, 0, time.UTC)
+	return &day
 }
 
 // groupCards merges the versions of one TMDB title into a card; the first card in sort order is the primary.

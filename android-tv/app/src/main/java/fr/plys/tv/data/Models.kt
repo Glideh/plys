@@ -320,6 +320,8 @@ data class ItemDetail(
     val inWatchlist: Boolean = false,
     /** Groups the copies of a title held by several libraries or servers. */
     val tmdbId: Int? = null,
+    /** TMDB saga of a movie, listed by [PlysApi.tmdbCollection]; absent from older servers. */
+    val tmdbCollectionId: Int? = null,
     /** The copies of a top-level title across the servers, sent by the user's own server for its items only. */
     val sources: List<ServerRef> = emptyList(),
     /** Subtitles can be searched online for the versions of this item. */

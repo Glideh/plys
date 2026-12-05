@@ -319,6 +319,105 @@ class CatalogJourneyTest {
         }
     }
 
+    @Test fun tmdbSagaScrollsHorizontallyAndOnlyLoadsForMoviesInASaga() {
+        MockWebServer().use { server ->
+            val sagaCalls = AtomicInteger()
+            val opened = AtomicReference<String>()
+            val failSaga = AtomicBoolean(true)
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val url = request.requestUrl!!
+                    val path = url.encodedPath
+                    val saga = url.queryParameter("filters").orEmpty().let { Regex(""""tmdbCollections":\[(\d+)]""").find(it)?.groupValues?.get(1) }
+                    val body = when {
+                        path == "/api/v1/setup/status" -> """{"needsSetup":false}"""
+                        path == "/api/v1/auth/login" -> """{"accessToken":"saga-fixture","refreshToken":"saga-refresh","user":{"id":"viewer","username":"Viewer","locale":"en"}}"""
+                        path == "/api/v1/auth/logout" -> "{}"
+                        path == "/api/v1/server" -> """{"id":"local"}"""
+                        path == "/api/v1/libraries" -> """{"items":[]}"""
+                        path == "/api/v1/me/home" -> """{"continueWatching":[],"nextUp":[]}"""
+                        path == "/api/v1/kinds/movies/items" && saga != null -> {
+                            sagaCalls.incrementAndGet()
+                            if (failSaga.get()) return MockResponse().setResponseCode(500)
+                            // The movie of the page comes back first in its saga and stays in the row, set apart.
+                            val ids = if (saga == "9999") listOf("alone") else listOf("seed") + (1..16).map { "saga-$it" }
+                            val cards = ids.joinToString(",") { id ->
+                                """{"id":"$id","kind":"movie","title":"Saga ${id.removePrefix("saga-")}","sources":[{"serverId":"local","itemId":"$id"}]}"""
+                            }
+                            """{"items":[$cards],"total":${ids.size},"offset":0,"limit":100,"unavailableServers":1,"unavailableServerNames":["Offline peer"]}"""
+                        }
+                        path.startsWith("/api/v1/kinds/") -> """{"items":[],"sources":[],"total":0,"offset":0,"limit":1}"""
+                        path.startsWith("/api/v1/items/") -> {
+                            val id = path.substringAfterLast("/")
+                            opened.set(id)
+                            val kind = id.takeIf { it in listOf("series", "season", "episode", "video") } ?: "movie"
+                            val collection = when {
+                                id == "alone" -> "9999"
+                                id.startsWith("saga-") -> "null"
+                                else -> "8091"
+                            }
+                            """{"id":"$id","kind":"$kind","tmdbId":1,"tmdbCollectionId":$collection,"title":"Detail $id","versions":[{"id":"version","label":"1080p"}],"children":[]}"""
+                        }
+                        else -> return MockResponse().setResponseCode(404)
+                    }
+                    return MockResponse().setHeader("Content-Type", "application/json").setBody(body)
+                }
+            }
+            server.start()
+            val serverAddress = server.url("/").toString()
+            val model = ViewModelProvider(rule.activity)[CatalogViewModel::class.java]
+            rule.waitUntil(10000) { !model.state.value.loading }
+            rule.runOnIdle { model.login(serverAddress, "viewer", "fixture-password") }
+            rule.waitUntil(10000) { model.state.value.screen is Screen.Home && !model.state.value.loading }
+            rule.runOnIdle { model.openItem("seed") }
+            rule.waitUntil(10000) { sagaCalls.get() == 1 }
+            rule.onNodeWithText("Detail seed").assertIsDisplayed()
+            rule.waitUntil(10000) { rule.onAllNodesWithText(text(R.string.retry)).fetchSemanticsNodes().isNotEmpty() }
+            failSaga.set(false)
+            rule.onNodeWithText(text(R.string.retry)).activate()
+            rule.waitUntil(10000) { rule.onAllNodesWithText("Saga 1").fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(hasText("Saga seed") and hasClickAction()).assertDoesNotExist()
+            rule.onAllNodesWithText("Offline peer", substring = true).assertCountEquals(0)
+            rule.onNodeWithText(text(R.string.play)).performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+            rule.onNodeWithText(text(R.string.play)).performKeyInput { pressKey(Key.DirectionDown) }
+            rule.onNode(isFocused() and hasText("Saga ", substring = true)).assertExists()
+            rule.onNode(isFocused() and hasText("Saga seed")).assertDoesNotExist()
+            rule.onNodeWithText("Saga seed").assertIsDisplayed()
+            rule.onNodeWithText(text(R.string.this_movie)).assertIsDisplayed()
+            screenshot("detail-tmdb-saga-current")
+            rule.onNodeWithText("Saga 1").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+            // The remote skips the open movie: left of Saga 1 is the side rail, and coming back lands on Saga 1.
+            rule.onNodeWithText("Saga 1").performKeyInput { pressKey(Key.DirectionLeft) }
+            rule.waitForIdle()
+            rule.onNode(isFocused() and hasText("Saga ", substring = true)).assertDoesNotExist()
+            rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
+            rule.onNodeWithText("Saga 1").assertIsFocused()
+            repeat(9) {
+                rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
+            }
+            rule.onNodeWithText("Saga 10").assertIsFocused().assertIsDisplayed()
+            screenshot("detail-tmdb-saga")
+            rule.onNodeWithText("Saga 10").performKeyInput { pressKey(Key.DirectionCenter) }
+            rule.waitUntil(10000) { opened.get() == "saga-10" && !model.state.value.loading }
+            rule.onNodeWithText("Detail saga-10").assertIsDisplayed()
+            rule.onAllNodesWithText(text(R.string.tmdb_collection)).assertCountEquals(0)
+            val beforeAlone = sagaCalls.get()
+            rule.runOnIdle { model.openItem("alone") }
+            rule.waitUntil(10000) { sagaCalls.get() > beforeAlone }
+            rule.waitUntil(10000) { rule.onAllNodesWithText(text(R.string.tmdb_collection)).fetchSemanticsNodes().isEmpty() }
+            rule.onNodeWithText("Detail alone").assertIsDisplayed()
+            val calls = sagaCalls.get()
+            for (kind in listOf("series", "season", "episode", "video")) {
+                rule.runOnIdle { model.openItem(kind) }
+                rule.waitUntil(10000) { (model.state.value.screen as? Screen.Detail)?.item?.id == kind && !model.state.value.loading }
+                rule.onAllNodesWithText(text(R.string.tmdb_collection)).assertCountEquals(0)
+                assertEquals(calls, sagaCalls.get())
+            }
+            rule.runOnIdle { model.logout() }
+            rule.waitUntil(10000) { model.state.value.screen is Screen.Login }
+        }
+    }
+
     @Test fun startedTitleKeepsTheDetailLayout() {
         MockWebServer().use { server ->
             server.dispatcher = object : Dispatcher() {

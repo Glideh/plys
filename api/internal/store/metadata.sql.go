@@ -160,7 +160,7 @@ func (q *Queries) FindOtherItemByTmdb(ctx context.Context, arg FindOtherItemByTm
 }
 
 const getItem = `-- name: GetItem :one
-SELECT id, library_id, parent_id, kind, match_key, title, sort_title, year, season_number, episode_number, episode_number_end, created_at, updated_at, tmdb_id, imdb_id, original_title, overview, tagline, release_date, runtime_minutes, rating, genres, cast_members, directors, poster_path, backdrop_path, thumb_path, match_status, metadata_language, metadata_updated_at, genre_ids, actor_ids, creator_ids, keyword_ids, original_language, countries, vote_count, filter_labels, enrichment_version, director_members, logo_path, locked_fields, collection_id, imdb_rating, imdb_votes, fankai_id FROM items WHERE id = $1
+SELECT id, library_id, parent_id, kind, match_key, title, sort_title, year, season_number, episode_number, episode_number_end, created_at, updated_at, tmdb_id, imdb_id, original_title, overview, tagline, release_date, runtime_minutes, rating, genres, cast_members, directors, poster_path, backdrop_path, thumb_path, match_status, metadata_language, metadata_updated_at, genre_ids, actor_ids, creator_ids, keyword_ids, original_language, countries, vote_count, filter_labels, enrichment_version, director_members, logo_path, locked_fields, collection_id, imdb_rating, imdb_votes, fankai_id, tmdb_collection_id FROM items WHERE id = $1
 `
 
 func (q *Queries) GetItem(ctx context.Context, id uuid.UUID) (Item, error) {
@@ -213,6 +213,7 @@ func (q *Queries) GetItem(ctx context.Context, id uuid.UUID) (Item, error) {
 		&i.ImdbRating,
 		&i.ImdbVotes,
 		&i.FankaiID,
+		&i.TmdbCollectionID,
 	)
 	return i, err
 }
@@ -335,7 +336,8 @@ WHERE i.library_id = $1 AND i.kind IN ('movie', 'series', 'video')
   AND i.fankai_id IS NULL
   AND (
     i.match_status = 'pending'
-    OR (i.kind IN ('movie', 'series') AND i.match_status IN ('matched', 'manual') AND i.enrichment_version < 4)
+    -- Movies at version 4 predate the TMDB collection; series have nothing newer than version 4.
+    OR (i.match_status IN ('matched', 'manual') AND ((i.kind = 'movie' AND i.enrichment_version < 5) OR (i.kind = 'series' AND i.enrichment_version < 4)))
     OR (i.match_status IN ('matched', 'manual') AND i.metadata_language IS DISTINCT FROM $2::text)
     OR (i.kind = 'series' AND EXISTS (
         SELECT 1 FROM items s
@@ -390,8 +392,8 @@ func (q *Queries) ListItemsToMatch(ctx context.Context, arg ListItemsToMatchPara
 
 const listLibrariesForFilterEnrichment = `-- name: ListLibrariesForFilterEnrichment :many
 SELECT l.id, l.name, l.kind, l.created_at, l.updated_at, l.last_scanned_at, l.restricted, l.metadata_language FROM libraries l WHERE EXISTS (
-    SELECT 1 FROM items i WHERE i.library_id = l.id AND i.kind IN ('movie', 'series')
-      AND i.match_status IN ('matched', 'manual') AND i.enrichment_version < 4
+    SELECT 1 FROM items i WHERE i.library_id = l.id AND i.fankai_id IS NULL
+      AND i.match_status IN ('matched', 'manual') AND ((i.kind = 'movie' AND i.enrichment_version < 5) OR (i.kind = 'series' AND i.enrichment_version < 4))
 )
 `
 
@@ -496,6 +498,7 @@ const setFanKaiMetadata = `-- name: SetFanKaiMetadata :exec
 UPDATE items SET
     fankai_id           = $1,
     tmdb_id             = NULL,
+    tmdb_collection_id  = NULL,
     imdb_id             = NULL,
     title               = CASE WHEN 'title' = ANY(locked_fields) THEN title ELSE coalesce(nullif($2::text, ''), title) END,
     sort_title          = CASE WHEN 'title' = ANY(locked_fields) THEN sort_title ELSE coalesce(nullif($3::text, ''), sort_title) END,
@@ -608,7 +611,7 @@ const updateItemFilters = `-- name: UpdateItemFilters :exec
 UPDATE items SET genre_ids = $1::integer[], actor_ids = $2::integer[],
   creator_ids = $3::integer[], keyword_ids = $4::integer[],
   original_language = $5, countries = $6::text[], vote_count = $7,
-  filter_labels = $8::jsonb, enrichment_version = 4
+  filter_labels = $8::jsonb, enrichment_version = 5
 WHERE id = $9
 `
 
@@ -642,34 +645,36 @@ func (q *Queries) UpdateItemFilters(ctx context.Context, arg UpdateItemFiltersPa
 const updateItemMetadata = `-- name: UpdateItemMetadata :exec
 UPDATE items SET
     tmdb_id             = $1,
+    tmdb_collection_id  = $2,
     fankai_id           = NULL,
-    imdb_id             = $2,
-    title               = CASE WHEN 'title' = ANY(locked_fields) THEN title ELSE coalesce(nullif($3::text, ''), title) END,
-    sort_title          = CASE WHEN 'title' = ANY(locked_fields) THEN sort_title ELSE coalesce(nullif($4::text, ''), sort_title) END,
-    original_title      = CASE WHEN 'originalTitle' = ANY(locked_fields) THEN original_title ELSE $5 END,
-    year                = CASE WHEN 'releaseDate' = ANY(locked_fields) THEN year ELSE coalesce($6, year) END,
-    overview            = CASE WHEN 'overview' = ANY(locked_fields) THEN overview ELSE $7 END,
-    tagline             = CASE WHEN 'tagline' = ANY(locked_fields) THEN tagline ELSE $8 END,
-    release_date        = CASE WHEN 'releaseDate' = ANY(locked_fields) THEN release_date ELSE $9 END,
-    runtime_minutes     = $10,
-    rating              = $11,
-    genres              = coalesce($12::text[], '{}'),
-    cast_members        = CASE WHEN 'cast' = ANY(locked_fields) THEN cast_members ELSE coalesce($13::jsonb, '[]') END,
-    directors           = CASE WHEN 'directors' = ANY(locked_fields) THEN directors ELSE coalesce($14::text[], '{}') END,
-    director_members    = CASE WHEN 'directors' = ANY(locked_fields) THEN director_members ELSE coalesce($15::jsonb, '[]') END,
-    poster_path         = CASE WHEN 'poster' = ANY(locked_fields) THEN poster_path ELSE $16 END,
-    backdrop_path       = $17,
-    logo_path           = $18,
-    thumb_path          = coalesce($19, thumb_path),
-    match_status        = $20,
-    metadata_language   = $21,
+    imdb_id             = $3,
+    title               = CASE WHEN 'title' = ANY(locked_fields) THEN title ELSE coalesce(nullif($4::text, ''), title) END,
+    sort_title          = CASE WHEN 'title' = ANY(locked_fields) THEN sort_title ELSE coalesce(nullif($5::text, ''), sort_title) END,
+    original_title      = CASE WHEN 'originalTitle' = ANY(locked_fields) THEN original_title ELSE $6 END,
+    year                = CASE WHEN 'releaseDate' = ANY(locked_fields) THEN year ELSE coalesce($7, year) END,
+    overview            = CASE WHEN 'overview' = ANY(locked_fields) THEN overview ELSE $8 END,
+    tagline             = CASE WHEN 'tagline' = ANY(locked_fields) THEN tagline ELSE $9 END,
+    release_date        = CASE WHEN 'releaseDate' = ANY(locked_fields) THEN release_date ELSE $10 END,
+    runtime_minutes     = $11,
+    rating              = $12,
+    genres              = coalesce($13::text[], '{}'),
+    cast_members        = CASE WHEN 'cast' = ANY(locked_fields) THEN cast_members ELSE coalesce($14::jsonb, '[]') END,
+    directors           = CASE WHEN 'directors' = ANY(locked_fields) THEN directors ELSE coalesce($15::text[], '{}') END,
+    director_members    = CASE WHEN 'directors' = ANY(locked_fields) THEN director_members ELSE coalesce($16::jsonb, '[]') END,
+    poster_path         = CASE WHEN 'poster' = ANY(locked_fields) THEN poster_path ELSE $17 END,
+    backdrop_path       = $18,
+    logo_path           = $19,
+    thumb_path          = coalesce($20, thumb_path),
+    match_status        = $21,
+    metadata_language   = $22,
     metadata_updated_at = now(),
     updated_at          = now()
-WHERE id = $22
+WHERE id = $23
 `
 
 type UpdateItemMetadataParams struct {
 	TmdbID           *int32
+	TmdbCollectionID *int32
 	ImdbID           *string
 	Title            string
 	SortTitle        string
@@ -697,6 +702,7 @@ type UpdateItemMetadataParams struct {
 func (q *Queries) UpdateItemMetadata(ctx context.Context, arg UpdateItemMetadataParams) error {
 	_, err := q.db.Exec(ctx, updateItemMetadata,
 		arg.TmdbID,
+		arg.TmdbCollectionID,
 		arg.ImdbID,
 		arg.Title,
 		arg.SortTitle,

@@ -44,6 +44,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
@@ -65,15 +66,17 @@ val RowFocusPadding = PaddingValues(horizontal = FocusGutter, vertical = FocusGu
 
 // A row clips what overflows its scrolling axis, so the glow of its first card was cut at the rail. The home's rows extend
 // as far left as the vertical list lets its children overflow (15 dp, like the catalog's grid), and pad their cards as much.
-private val GlowBleed = 15.dp
+internal val GlowBleed = 15.dp
 private val HomeRowPadding = PaddingValues(start = FocusGutter + GlowBleed, end = FocusGutter, top = FocusGutter, bottom = FocusGutter)
 
-private fun Modifier.glowBleed() = this
+// A row inside a padded list (the detail page) also covers that padding, given as start and end, to reach the rail and the screen's edge.
+internal fun Modifier.glowBleed(start: Dp = 0.dp, end: Dp = 0.dp) = this
     .layout { measurable, constraints ->
         if (!constraints.hasBoundedWidth) return@layout measurable.measure(constraints).run { layout(width, height) { place(0, 0) } }
-        val bleed = GlowBleed.roundToPx()
-        val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + bleed, maxWidth = constraints.maxWidth + bleed))
-        layout(constraints.maxWidth, placeable.height) { placeable.place(-bleed, 0) }
+        val left = GlowBleed.roundToPx() + start.roundToPx()
+        val width = constraints.maxWidth + left + end.roundToPx()
+        val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+        layout(constraints.maxWidth, placeable.height) { placeable.place(-left, 0) }
     }
     // Fades what reaches the rail, the glow's tail as the cards scrolled away, instead of a sharp edge or cards over its icons.
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }

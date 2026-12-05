@@ -725,7 +725,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/CatalogFilters"
         - { name: query, in: query, required: false, schema: { type: string }, description: Substring of the title or original title, ignoring case and accents }
-        - { name: sort, in: query, required: false, schema: { type: string, enum: [title, year, added, rating, imdbRating, watched], default: title }, description: "rating: TMDB rating; imdbRating: IMDb public rating, unrated last; watched: most recently played first (the title or an episode), never played last" }
+        - { name: sort, in: query, required: false, schema: { type: string, enum: [title, year, added, rating, imdbRating, watched, release], default: title }, description: "rating: TMDB rating; imdbRating: IMDb public rating, unrated last; watched: most recently played first (the title or an episode), never played last; release: oldest release date first (December 31 of the year when the date is unknown), undated last. Peers are asked for title order and the origin sorts their entries by releaseDate" }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 1000, default: 60 } }
       responses:
@@ -754,7 +754,7 @@ paths:
         - $ref: "#/components/parameters/CatalogFilters"
         - { name: library, in: query, required: false, schema: { type: string, format: uuid }, description: Restrict to one library of this kind }
         - { name: query, in: query, required: false, schema: { type: string }, description: Substring of the title or original title, ignoring case and accents }
-        - { name: sort, in: query, required: false, schema: { type: string, enum: [title, year, added, rating, imdbRating, watched], default: title }, description: "rating: TMDB rating; imdbRating: IMDb public rating, unrated last; watched: most recently played first (the title or an episode), never played last" }
+        - { name: sort, in: query, required: false, schema: { type: string, enum: [title, year, added, rating, imdbRating, watched, release], default: title }, description: "rating: TMDB rating; imdbRating: IMDb public rating, unrated last; watched: most recently played first (the title or an episode), never played last; release: oldest release date first (December 31 of the year when the date is unknown), undated last. Peers are asked for title order and the origin sorts their entries by releaseDate" }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 1000, default: 60 } }
       responses:
@@ -866,6 +866,7 @@ paths:
                             addedAt: { type: string, format: date-time }
                             watchedOn: { type: string, format: date-time, description: Last time the user played the title or one of its episodes; absent when never played }
                             imdbRating: { type: number, description: IMDb public rating (0–10), used by the imdbRating sort; absent when unrated }
+                            releaseDate: { type: string, format: date-time, description: Used by the origin's release sort; absent when unknown and from older peers }
                   total: { type: integer }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
@@ -1959,6 +1960,7 @@ components:
         actors: { $ref: "#/components/schemas/TMDBFilterIDs" }
         creators: { $ref: "#/components/schemas/TMDBFilterIDs", description: Movie directors or series creators }
         keywords: { $ref: "#/components/schemas/TMDBFilterIDs" }
+        tmdbCollections: { $ref: "#/components/schemas/TMDBFilterIDs", description: "TMDB collections (sagas) of movies, see ItemDetail.tmdbCollectionId. Peers up to 0.7.12 reject this key with 400 and are then reported unavailable" }
         languages: { type: array, maxItems: 20, items: { type: string, pattern: "^[a-zA-Z]{2}$" }, description: "Original language, normalized to lowercase" }
         countries: { type: array, maxItems: 20, items: { type: string, pattern: "^[a-zA-Z]{2}$" }, description: "Movie production countries or series countries of origin, normalized to uppercase" }
         yearMin: { type: integer, minimum: 1800, maximum: 9999 }
@@ -2366,6 +2368,7 @@ components:
           description: TMDB title logo (PNG with transparency), shown by the players while paused. Seasons and episodes carry the logo of their series. Absent from older servers.
         thumbUrl: { type: [string, "null"] }
         tmdbId: { type: [integer, "null"] }
+        tmdbCollectionId: { type: [integer, "null"], description: "TMDB collection (saga) of a movie, independent of the manual `collection`. Clients list its other movies with `listKindItems` (kind movies, `tmdbCollections` filter, release sort). Absent from older servers." }
         fankaiId: { type: [integer, "null"], description: FanKai series identity; never used as a TMDB ID }
         matchStatus: { type: string, enum: [pending, matched, unmatched, manual, skipped] }
         seasonNumber: { type: integer }

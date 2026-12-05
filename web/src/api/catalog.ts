@@ -176,6 +176,8 @@ export interface ItemDetail {
   logoUrl?: string | null
   thumbUrl: string | null
   tmdbId: number | null
+  /** TMDB saga of a movie, listed by catalogApi.tmdbCollection; absent on older servers. */
+  tmdbCollectionId?: number | null
   /** FanKai identity is separate from TMDB; absent on older servers. */
   fankaiId?: number | null
   matchStatus: MatchStatus
@@ -268,6 +270,11 @@ export const catalogApi = {
     if (category) params.set('category', category)
     if (selected.length) params.set('selected', selected.join(','))
     return api<FilterOptionsPage>(`/kinds/${kind}/filters?${params}`)
+  },
+  /** Movies of a TMDB saga across the federation, oldest first; peers that do not know sagas are left out. */
+  tmdbCollection: (collectionId: number, signal?: AbortSignal) => {
+    const qs = new URLSearchParams({ sort: 'release', limit: '100', filters: JSON.stringify({ tmdbCollections: [collectionId] }) })
+    return api<ItemPage>(`/kinds/movies/items?${qs}`, { signal })
   },
   /** The servers holding a title, and whether any copy of it is in the user's watchlist. */
   titleSources: (kind: ItemKind, tmdbId: number) =>

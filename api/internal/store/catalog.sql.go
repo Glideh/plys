@@ -372,7 +372,7 @@ last_seen AS (
     GROUP BY 1
 )
 SELECT i.id, i.kind, i.title, i.sort_title, i.year, i.poster_path, i.thumb_path, i.rating, i.imdb_rating, i.match_status,
-       i.tmdb_id, i.created_at, ls.at AS watched_on,
+       i.tmdb_id, i.release_date, i.created_at, ls.at AS watched_on,
        (SELECT count(*) FROM items e JOIN items s ON e.parent_id = s.id WHERE s.parent_id = i.id)::int AS episode_count,
        COALESCE(u.n, 0)::int AS unwatched_count,
        COALESCE(pw.watched, false) AS watched,
@@ -397,6 +397,7 @@ WHERE i.parent_id IS NULL
   AND (coalesce(jsonb_array_length($3::jsonb->'keywords'), 0) = 0 OR i.keyword_ids && ARRAY(SELECT value::integer FROM jsonb_array_elements_text($3::jsonb->'keywords')))
   AND (coalesce(jsonb_array_length($3::jsonb->'languages'), 0) = 0 OR i.original_language = ANY(ARRAY(SELECT value FROM jsonb_array_elements_text($3::jsonb->'languages'))))
   AND (coalesce(jsonb_array_length($3::jsonb->'countries'), 0) = 0 OR i.countries && ARRAY(SELECT value FROM jsonb_array_elements_text($3::jsonb->'countries')))
+  AND (coalesce(jsonb_array_length($3::jsonb->'tmdbCollections'), 0) = 0 OR i.tmdb_collection_id = ANY(ARRAY(SELECT value::integer FROM jsonb_array_elements_text($3::jsonb->'tmdbCollections'))))
   AND i.id IN (SELECT root_id FROM visible)
 ORDER BY
     CASE WHEN $4::text = 'year' THEN i.year END DESC NULLS LAST,
@@ -404,6 +405,7 @@ ORDER BY
     CASE WHEN $4::text = 'rating' THEN i.rating END DESC NULLS LAST,
     CASE WHEN $4::text = 'imdbRating' THEN i.imdb_rating END DESC NULLS LAST,
     CASE WHEN $4::text = 'watched' THEN ls.at END DESC NULLS LAST,
+    CASE WHEN $4::text = 'release' THEN coalesce(i.release_date, make_date(i.year, 12, 31)) END ASC NULLS LAST,
     i.sort_title, i.id
 LIMIT $6 OFFSET $5
 `
@@ -432,6 +434,7 @@ type ListKindItemsRow struct {
 	ImdbRating     *float32
 	MatchStatus    string
 	TmdbID         *int32
+	ReleaseDate    *time.Time
 	CreatedAt      time.Time
 	WatchedOn      *time.Time
 	EpisodeCount   int32
@@ -473,6 +476,7 @@ func (q *Queries) ListKindItems(ctx context.Context, arg ListKindItemsParams) ([
 			&i.ImdbRating,
 			&i.MatchStatus,
 			&i.TmdbID,
+			&i.ReleaseDate,
 			&i.CreatedAt,
 			&i.WatchedOn,
 			&i.EpisodeCount,
@@ -565,6 +569,7 @@ WHERE i.library_id = $2 AND i.parent_id IS NULL
   AND (coalesce(jsonb_array_length($4::jsonb->'keywords'), 0) = 0 OR i.keyword_ids && ARRAY(SELECT value::integer FROM jsonb_array_elements_text($4::jsonb->'keywords')))
   AND (coalesce(jsonb_array_length($4::jsonb->'languages'), 0) = 0 OR i.original_language = ANY(ARRAY(SELECT value FROM jsonb_array_elements_text($4::jsonb->'languages'))))
   AND (coalesce(jsonb_array_length($4::jsonb->'countries'), 0) = 0 OR i.countries && ARRAY(SELECT value FROM jsonb_array_elements_text($4::jsonb->'countries')))
+  AND (coalesce(jsonb_array_length($4::jsonb->'tmdbCollections'), 0) = 0 OR i.tmdb_collection_id = ANY(ARRAY(SELECT value::integer FROM jsonb_array_elements_text($4::jsonb->'tmdbCollections'))))
   AND i.id IN (SELECT root_id FROM visible)
 ORDER BY
     CASE WHEN $5::text = 'year' THEN i.year END DESC NULLS LAST,
@@ -572,6 +577,7 @@ ORDER BY
     CASE WHEN $5::text = 'rating' THEN i.rating END DESC NULLS LAST,
     CASE WHEN $5::text = 'imdbRating' THEN i.imdb_rating END DESC NULLS LAST,
     CASE WHEN $5::text = 'watched' THEN ls.at END DESC NULLS LAST,
+    CASE WHEN $5::text = 'release' THEN coalesce(i.release_date, make_date(i.year, 12, 31)) END ASC NULLS LAST,
     i.sort_title, i.id
 LIMIT $7 OFFSET $6
 `

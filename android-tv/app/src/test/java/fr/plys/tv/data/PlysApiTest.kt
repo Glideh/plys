@@ -78,6 +78,24 @@ class PlysApiTest {
         assertEquals(StoredSession(server.url("/").toString(), "refresh-1"), store.value)
     }
 
+    @Test fun `a TMDB saga is listed oldest first across servers with local sources normalized`() = runBlocking {
+        login()
+        json("""{"id":"local","name":"Local"}""")
+        json("""{"items":[
+            {"id":"a","kind":"movie","title":"Local movie","sources":[{"serverId":"local","serverUrl":"https://advertised.test","itemId":"a"}]},
+            {"id":"b","kind":"movie","title":"Remote movie","sources":[{"serverId":"peer","serverUrl":"https://peer.test","itemId":"b"}]}
+        ],"total":2,"offset":0,"limit":100,"unavailableServers":1,"unavailableServerNames":["Offline"]}""")
+
+        val cards = api.tmdbCollection(8091)
+        assertEquals("/api/v1/server", server.takeRequest().path)
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("/api/v1/kinds/movies/items", url.encodedPath)
+        assertEquals("release", url.queryParameter("sort"))
+        assertEquals("""{"tmdbCollections":[8091]}""", url.queryParameter("filters"))
+        assertNull(cards[0].sources.first().serverUrl)
+        assertEquals("https://peer.test", cards[1].sources.first().serverUrl)
+    }
+
     @Test fun `phone sign-in polls until approved, then keeps the session`() = runBlocking {
         json("""{"needsSetup":false}""")
         json("""{"deviceCode":"secret","userCode":"BCDF-GHJK","verificationUrl":"","expiresAt":"2030-01-01T00:00:00Z","interval":5}""", 201)

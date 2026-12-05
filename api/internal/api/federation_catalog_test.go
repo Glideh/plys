@@ -186,3 +186,18 @@ func TestCompareCardsByIMDbRatingPutsUnratedLast(t *testing.T) {
 		t.Fatalf("expected Casablanca, Brazil, Alien, got %s, %s, %s", cards[0].Title, cards[1].Title, cards[2].Title)
 	}
 }
+
+func TestCompareCardsByReleasePutsOldestFirstAndUndatedLast(t *testing.T) {
+	s := uuid.New()
+	alien3 := time.Date(1992, time.May, 22, 0, 0, 0, 0, time.UTC)
+	year := int32(1986)
+	a := sourced("movie", nil, "Alien 3", s)
+	b := sourced("movie", nil, "Aliens", s)
+	c := sourced("movie", nil, "Alien: Romulus", s)
+	a.ReleaseDate, b.Year = &alien3, &year
+	cards := []sourcedCard{c, a, b}
+	slices.SortStableFunc(cards, func(x, y sourcedCard) int { return compareCards(x, y, "release") })
+	if cards[0].Title != "Aliens" || cards[1].Title != "Alien 3" || cards[2].Title != "Alien: Romulus" {
+		t.Fatalf("expected Aliens, Alien 3, Alien: Romulus, got %s, %s, %s", cards[0].Title, cards[1].Title, cards[2].Title)
+	}
+}
