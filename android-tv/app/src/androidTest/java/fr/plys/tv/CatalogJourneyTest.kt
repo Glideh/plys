@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -399,6 +400,24 @@ class CatalogJourneyTest {
             rule.onNode(isFocused() and hasText("Saga ", substring = true)).assertDoesNotExist()
             rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
             rule.onNodeWithText("Saga 1").assertIsFocused()
+            // The focused card, which grows, stays whole: right of the text's edge, left of the page margin, above the bottom.
+            val screen = rule.onRoot().getBoundsInRoot()
+            val titleStart = rule.onNodeWithText(text(R.string.tmdb_collection)).getBoundsInRoot().left
+            fun assertFocusedCardWhole() {
+                val card = rule.onNode(isFocused()).getBoundsInRoot()
+                assertTrue("card starts at ${card.left}, text at $titleStart", card.left >= titleStart - 1.dp)
+                assertTrue("card ends at ${card.right} of ${screen.right}", card.right <= screen.right - 24.dp)
+                assertTrue("card bottom at ${card.bottom} of ${screen.bottom}", card.bottom <= screen.bottom - 32.dp)
+            }
+            assertFocusedCardWhole()
+            repeat(15) { rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) } }
+            rule.onNodeWithText("Saga 16").assertIsFocused()
+            assertFocusedCardWhole()
+            screenshot("detail-tmdb-saga-last")
+            repeat(15) { rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionLeft) } }
+            rule.onNodeWithText("Saga 1").assertIsFocused()
+            assertFocusedCardWhole()
+            screenshot("detail-tmdb-saga-back-to-first")
             repeat(9) {
                 rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
             }

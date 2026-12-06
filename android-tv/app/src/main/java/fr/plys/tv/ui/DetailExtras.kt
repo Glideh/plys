@@ -291,30 +291,27 @@ fun Choice(label: String, selected: Boolean, enabled: Boolean = true, onClick: (
 /** Cast, directors or creators, each in a disc with the name below on one line; a person with a TMDB ID opens their titles. */
 @Composable
 fun PeopleRow(title: Int, people: List<CastMember>, api: PlysApi, source: ServerRef?, open: (CastMember) -> Unit) {
-    Column {
-        RailTitle(title)
-        LazyRow(Modifier.detailRowBleed(), horizontalArrangement = Arrangement.spacedBy(4.dp), contentPadding = DetailRowPadding) {
-            items(people) { person ->
-                var focused by remember { mutableStateOf(false) }
-                val interactions = remember { MutableInteractionSource() }
-                val action = Modifier.width(128.dp).rememberedFocus().onFocusChanged { focused = it.hasFocus }
-                Column(if (person.id != null) action.clickable(interactionSource = interactions, indication = null, role = Role.Button) { open(person) }
-                    else action.focusable(),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.size(100.dp).clip(CircleShape)
-                        .border(if (focused) 3.dp else 1.dp, if (focused) Plys.Accent300 else Plys.Hairline, CircleShape)) {
-                        // Pictures are portraits: crop them to fill the disc.
-                        if (person.photoUrl != null) coil.compose.AsyncImage(model = api.posterUrl(person.photoUrl, source), contentDescription = null,
-                            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                        else Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant)) {
-                            Text(person.name.take(1), modifier = Modifier.align(Alignment.Center), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+    DetailRow(title, spacing = 4.dp) {
+        items(people) { person ->
+            var focused by remember { mutableStateOf(false) }
+            val interactions = remember { MutableInteractionSource() }
+            val action = Modifier.width(128.dp).rememberedFocus().onFocusChanged { focused = it.hasFocus }
+            Column(if (person.id != null) action.clickable(interactionSource = interactions, indication = null, role = Role.Button) { open(person) }
+                else action.focusable(),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.size(100.dp).clip(CircleShape)
+                    .border(if (focused) 3.dp else 1.dp, if (focused) Plys.Accent300 else Plys.Hairline, CircleShape)) {
+                    // Pictures are portraits: crop them to fill the disc.
+                    if (person.photoUrl != null) coil.compose.AsyncImage(model = api.posterUrl(person.photoUrl, source), contentDescription = null,
+                        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                    else Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant)) {
+                        Text(person.name.take(1), modifier = Modifier.align(Alignment.Center), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(person.name, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
-                    if (person.character.isNotBlank()) Text(person.character, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                Text(person.name, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
+                if (person.character.isNotBlank()) Text(person.character, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

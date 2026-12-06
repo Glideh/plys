@@ -45,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
@@ -70,13 +71,16 @@ internal val GlowBleed = 15.dp
 private val HomeRowPadding = PaddingValues(start = FocusGutter + GlowBleed, end = FocusGutter, top = FocusGutter, bottom = FocusGutter)
 
 // A row inside a padded list (the detail page) also covers that padding, given as start and end, to reach the rail and the screen's edge.
+// The faded layer also overflows above and below, without taking room, so it does not cut the bottom of the focused card's shadow.
+private val GlowFall = 32.dp
 internal fun Modifier.glowBleed(start: Dp = 0.dp, end: Dp = 0.dp) = this
     .layout { measurable, constraints ->
         if (!constraints.hasBoundedWidth) return@layout measurable.measure(constraints).run { layout(width, height) { place(0, 0) } }
         val left = GlowBleed.roundToPx() + start.roundToPx()
+        val vertical = GlowFall.roundToPx()
         val width = constraints.maxWidth + left + end.roundToPx()
-        val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-        layout(constraints.maxWidth, placeable.height) { placeable.place(-left, 0) }
+        val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width).offset(vertical = 2 * vertical))
+        layout(constraints.maxWidth, placeable.height - 2 * vertical) { placeable.place(-left, -vertical) }
     }
     // Fades what reaches the rail, the glow's tail as the cards scrolled away, instead of a sharp edge or cards over its icons.
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -86,6 +90,7 @@ internal fun Modifier.glowBleed(start: Dp = 0.dp, end: Dp = 0.dp) = this
         drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = 0f, endX = bleed),
             size = Size(bleed, size.height), blendMode = BlendMode.DstIn)
     }
+    .padding(vertical = GlowFall)
 
 fun kindLabel(kind: CatalogKind): Int = when (kind) {
     CatalogKind.MOVIES -> R.string.movies

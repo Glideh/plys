@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -48,6 +49,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,10 +92,11 @@ fun DetailScreen(screen: Screen.Detail, model: CatalogViewModel) {
     // The play key plays the title wherever the focus is on the page, except on a season or episode tile, which plays that one.
     Box(Modifier.fillMaxSize().onPlayKey(if (canPlay) ({ model.play(item) }) else null)) {
         Backdrop(item.backdropUrl ?: item.thumbUrl, model, screen)
-        CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalScroll) {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides rememberMarginScroll(DetailScrollTop, DetailScrollBottom)) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(start = RailWidth + DetailStart - FocusGutter, end = DetailEnd - FocusGutter, top = 36.dp, bottom = 48.dp)) {
-                item("header") {
+                // The header's actions, the tracks' dialogs and the episodes keep the plain minimal scroll.
+                item("header") { CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalScroll) {
                     Row(Modifier.padding(horizontal = FocusGutter).then(showTop), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                         Poster(item.posterUrl ?: item.thumbUrl, model.api,
                             Modifier.width(172.dp).height(if (item.posterUrl == null && item.thumbUrl != null) 97.dp else 258.dp)
@@ -123,11 +126,13 @@ fun DetailScreen(screen: Screen.Detail, model: CatalogViewModel) {
                             }
                         }
                     }
-                }
-                item("tracks") { Box(Modifier.fillMaxWidth().padding(start = 172.dp + 32.dp).then(showTop)) { PlaybackSelectionControls(screen, model) } }
-                if (item.children.isNotEmpty()) item("children") {
+                } }
+                item("tracks") { CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalScroll) {
+                    Box(Modifier.fillMaxWidth().padding(start = 172.dp + 32.dp).then(showTop)) { PlaybackSelectionControls(screen, model) }
+                } }
+                if (item.children.isNotEmpty()) item("children") { CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalScroll) {
                     ChildrenRow(item, model, source, focusFirst = !canPlay)
-                }
+                } }
                 if (item.cast.isNotEmpty()) item("cast") {
                     PeopleRow(R.string.cast, item.cast, model.api, source) { model.openPerson(item, "actors", it) }
                 }
@@ -164,16 +169,12 @@ private fun TmdbCollectionRow(collectionId: Int, itemId: String, model: CatalogV
     val data = cards
     val failure = error
     if (failure == null && data.isNullOrEmpty()) return
-    Column {
+    if (failure != null) Column {
         RailTitle(R.string.tmdb_collection)
-        if (failure != null) {
-            ErrorBanner(LocalContext.current.errorMessage(failure), { attempt++ }, Modifier.padding(horizontal = FocusGutter))
-        } else if (data != null) {
-            LazyRow(Modifier.detailRowBleed(), horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = DetailRowPadding) {
-                items(data, key = { it.id }) { card ->
-                    MediaCard(card, model.api, Modifier.width(132.dp), onPlay = { model.playCard(card) }, current = isCurrent(card, itemId)) { model.openCard(card) }
-                }
-            }
+        ErrorBanner(LocalContext.current.errorMessage(failure), { attempt++ }, Modifier.padding(horizontal = FocusGutter))
+    } else if (data != null) DetailRow(R.string.tmdb_collection) {
+        items(data, key = { it.id }) { card ->
+            MediaCard(card, model.api, Modifier.width(132.dp), onPlay = { model.playCard(card) }, current = isCurrent(card, itemId)) { model.openCard(card) }
         }
     }
 }
@@ -282,18 +283,15 @@ private fun ChildrenRow(item: ItemDetail, model: CatalogViewModel, source: Serve
 /** The other titles of the movie's or video's collection, like the web's section at the bottom of the page. */
 @Composable
 private fun CollectionRow(item: ItemDetail, model: CatalogViewModel, source: ServerRef?) {
-    Column {
-        RailTitle(R.string.collection)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = RowFocusPadding) {
-            items(item.collection, key = { it.id }) { card ->
-                val landscape = card.kind == "video"
-                PosterTile(
-                    title = card.title, image = card.posterUrl, api = model.api, source = source,
-                    modifier = Modifier.width(if (landscape) 248.dp else 132.dp), landscape = landscape,
-                    subtitle = card.year?.toString(), watched = card.watched,
-                    onPlay = { model.playItem(card.id, source) },
-                ) { model.openItem(card.id, source) }
-            }
+    DetailRow(R.string.collection) {
+        items(item.collection, key = { it.id }) { card ->
+            val landscape = card.kind == "video"
+            PosterTile(
+                title = card.title, image = card.posterUrl, api = model.api, source = source,
+                modifier = Modifier.width(if (landscape) 248.dp else 132.dp), landscape = landscape,
+                subtitle = card.year?.toString(), watched = card.watched,
+                onPlay = { model.playItem(card.id, source) },
+            ) { model.openItem(card.id, source) }
         }
     }
 }
@@ -314,18 +312,59 @@ private val MinimalScroll = object : BringIntoViewSpec {
     }
 }
 
+/** Like [MinimalScroll], but keeps the element [lead] from the start and [trail] from the end of the container. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun rememberMarginScroll(lead: Dp, trail: Dp): BringIntoViewSpec {
+    val density = LocalDensity.current
+    return remember(density, lead, trail) {
+        val before = with(density) { lead.toPx() }
+        val after = with(density) { trail.toPx() }
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val end = offset + size
+                val last = containerSize - after
+                return when {
+                    offset >= before && end <= last -> 0f
+                    offset < before || size > last - before -> offset - before
+                    else -> end - last
+                }
+            }
+        }
+    }
+}
+
+// The page's text starts DetailStart after the rail and ends DetailEnd before the screen's edge.
+private val DetailStart = 24.dp
+private val DetailEnd = 40.dp
+// Going up, the focused row keeps its title in view; going down, the page keeps a margin below it.
+private val DetailScrollTop = 64.dp
+private val DetailScrollBottom = 48.dp
+
+// Like the home's rows, a scrolling row reaches the rail and the screen's edge, its first and last cards aligned with the text.
+private fun Modifier.detailRowBleed() = glowBleed(start = DetailStart - FocusGutter, end = DetailEnd - FocusGutter)
+private val DetailRowStart = DetailStart + GlowBleed
+private val DetailRowPadding = PaddingValues(start = DetailRowStart, end = DetailEnd, top = FocusGutter, bottom = FocusGutter)
+
+/**
+ * A titled row of the detail page. Scrolling keeps the focused card between the text's left edge and the page's right
+ * margin, instead of under the rail or against the screen's edge where its focus border was cut.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun DetailRow(title: Int, spacing: Dp = 20.dp, content: LazyListScope.() -> Unit) {
+    Column {
+        RailTitle(title)
+        CompositionLocalProvider(LocalBringIntoViewSpec provides rememberMarginScroll(DetailRowStart, DetailEnd)) {
+            LazyRow(Modifier.detailRowBleed(), horizontalArrangement = Arrangement.spacedBy(spacing), contentPadding = DetailRowPadding, content = content)
+        }
+    }
+}
+
 /**
  * Widens the element by [gutter] on both sides without taking more room, so a scrolling row, which clips its
  * content at its edges, leaves space for the slightly enlarged focused button at either end.
  */
-// The page's text starts DetailStart after the rail and ends DetailEnd before the screen's edge.
-private val DetailStart = 24.dp
-private val DetailEnd = 40.dp
-
-// Like the home's rows, a scrolling row reaches the rail and the screen's edge, its first card aligned with the text.
-internal fun Modifier.detailRowBleed() = glowBleed(start = DetailStart - FocusGutter, end = DetailEnd - FocusGutter)
-internal val DetailRowPadding = PaddingValues(start = DetailStart + GlowBleed, end = FocusGutter, top = FocusGutter, bottom = FocusGutter)
-
 private fun Modifier.outdent(gutter: Dp) = layout { measurable, constraints ->
     val extra = gutter.roundToPx()
     val placeable = measurable.measure(constraints.offset(horizontal = 2 * extra))
