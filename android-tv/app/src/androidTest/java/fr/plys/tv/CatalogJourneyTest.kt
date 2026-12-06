@@ -364,7 +364,10 @@ class CatalogJourneyTest {
                                 id.startsWith("saga-") -> "null"
                                 else -> "8091"
                             }
-                            """{"id":"$id","kind":"$kind","tmdbId":1,"tmdbCollectionId":$collection,"title":"Detail $id","versions":[{"id":"version","label":"1080p"}],"children":[]}"""
+                            val children = if (id == "series") (1..16).joinToString(",", "[", "]") { season ->
+                                """{"id":"season-$season","kind":"season","title":"Season $season","seasonNumber":$season}"""
+                            } else "[]"
+                            """{"id":"$id","kind":"$kind","tmdbId":1,"tmdbCollectionId":$collection,"title":"Detail $id","versions":[{"id":"version","label":"1080p"}],"children":$children}"""
                         }
                         else -> return MockResponse().setResponseCode(404)
                     }
@@ -438,6 +441,28 @@ class CatalogJourneyTest {
                 rule.waitUntil(10000) { (model.state.value.screen as? Screen.Detail)?.item?.id == kind && !model.state.value.loading }
                 rule.onAllNodesWithText(text(R.string.tmdb_collection)).assertCountEquals(0)
                 assertEquals(calls, sagaCalls.get())
+                if (kind == "series") {
+                    rule.onNodeWithText(text(R.string.seasons)).assertIsDisplayed()
+                    val screen = rule.onRoot().getBoundsInRoot()
+                    val titleStart = rule.onNodeWithText(text(R.string.seasons)).getBoundsInRoot().left
+                    fun assertFocusedSeasonWhole() {
+                        val card = rule.onNode(isFocused()).getBoundsInRoot()
+                        assertTrue("season starts at ${card.left}, title at $titleStart", card.left >= titleStart - 1.dp)
+                        assertTrue("season ends at ${card.right} of ${screen.right}", card.right <= screen.right - 24.dp)
+                        assertTrue("season bottom at ${card.bottom} of ${screen.bottom}", card.bottom <= screen.bottom - 32.dp)
+                    }
+                    rule.onNodeWithText("Season 1").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+                    assertFocusedSeasonWhole()
+                    screenshot("detail-seasons-first")
+                    repeat(15) { rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) } }
+                    rule.onNodeWithText("Season 16").assertIsFocused()
+                    assertFocusedSeasonWhole()
+                    screenshot("detail-seasons-last")
+                    repeat(15) { rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionLeft) } }
+                    rule.onNodeWithText("Season 1").assertIsFocused()
+                    assertFocusedSeasonWhole()
+                    screenshot("detail-seasons-back-to-first")
+                }
             }
             rule.runOnIdle { model.logout() }
             rule.waitUntil(10000) { model.state.value.screen is Screen.Login }

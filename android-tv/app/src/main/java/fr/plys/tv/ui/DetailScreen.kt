@@ -130,9 +130,9 @@ fun DetailScreen(screen: Screen.Detail, model: CatalogViewModel) {
                 item("tracks") { CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalScroll) {
                     Box(Modifier.fillMaxWidth().padding(start = 172.dp + 32.dp).then(showTop)) { PlaybackSelectionControls(screen, model) }
                 } }
-                if (item.children.isNotEmpty()) item("children") { CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalScroll) {
+                if (item.children.isNotEmpty()) item("children") {
                     ChildrenRow(item, model, source, focusFirst = !canPlay)
-                } }
+                }
                 if (item.cast.isNotEmpty()) item("cast") {
                     PeopleRow(R.string.cast, item.cast, model.api, source) { model.openPerson(item, "actors", it) }
                 }
@@ -248,33 +248,30 @@ private fun playLabel(item: ItemDetail, playable: ItemDetail, position: Double):
 @Composable
 private fun ChildrenRow(item: ItemDetail, model: CatalogViewModel, source: ServerRef?, focusFirst: Boolean) {
     val title = if (item.kind == "series") R.string.seasons else R.string.episodes
-    Column {
-        RailTitle(title)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = RowFocusPadding) {
-            items(item.children, key = { it.id }) { child ->
-                val modifier = Modifier.focusInitially(focusFirst && child == item.children.first())
-                if (child.kind == "season") PosterTile(
-                    title = childLabel(child), image = child.posterUrl, api = model.api, source = source,
-                    modifier = modifier.width(132.dp), watched = child.watched, unwatched = child.unwatchedCount,
+    DetailRow(title) {
+        items(item.children, key = { it.id }) { child ->
+            val modifier = Modifier.focusInitially(focusFirst && child == item.children.first())
+            if (child.kind == "season") PosterTile(
+                title = childLabel(child), image = child.posterUrl, api = model.api, source = source,
+                modifier = modifier.width(132.dp), watched = child.watched, unwatched = child.unwatchedCount,
+                onPlay = { model.playItem(child.id, source) },
+            ) { model.openItem(child.id, source) }
+            else {
+                val runtime = child.runtimeMinutes?.takeIf { it > 0 }
+                PosterTile(
+                    title = child.title.ifBlank { childLabel(child) }, image = child.thumbUrl ?: child.posterUrl, api = model.api, source = source,
+                    modifier = modifier.width(248.dp), landscape = true, watched = child.watched,
+                    label = when (child.kind) {
+                        "episode" -> child.episodeNumber?.let { "E$it" }
+                        else -> null
+                    },
+                    subtitle = listOfNotNull(
+                        runtime?.let { durationLabel(it * 60.0) },
+                        child.overview?.takeIf { it.isNotBlank() },
+                    ).joinToString(" · "),
+                    progress = runtime?.let { (child.positionSeconds / (it * 60.0)).toFloat() }?.takeIf { child.positionSeconds > 0 },
                     onPlay = { model.playItem(child.id, source) },
                 ) { model.openItem(child.id, source) }
-                else {
-                    val runtime = child.runtimeMinutes?.takeIf { it > 0 }
-                    PosterTile(
-                        title = child.title.ifBlank { childLabel(child) }, image = child.thumbUrl ?: child.posterUrl, api = model.api, source = source,
-                        modifier = modifier.width(248.dp), landscape = true, watched = child.watched,
-                        label = when (child.kind) {
-                            "episode" -> child.episodeNumber?.let { "E$it" }
-                            else -> null
-                        },
-                        subtitle = listOfNotNull(
-                            runtime?.let { durationLabel(it * 60.0) },
-                            child.overview?.takeIf { it.isNotBlank() },
-                        ).joinToString(" · "),
-                        progress = runtime?.let { (child.positionSeconds / (it * 60.0)).toFloat() }?.takeIf { child.positionSeconds > 0 },
-                        onPlay = { model.playItem(child.id, source) },
-                    ) { model.openItem(child.id, source) }
-                }
             }
         }
     }
