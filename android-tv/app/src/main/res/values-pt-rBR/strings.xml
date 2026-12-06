@@ -7,6 +7,7 @@
     <string name="subtitles">Legendas</string>
     <string name="no_subtitles">Desativadas</string>
     <string name="none">Nenhum</string>
+    <string name="original_version">original</string>
     <string name="forced">forçada</string>
     <string name="cast">Elenco</string>
     <string name="error_home_unavailable">Este servidor não oferece a API da tela inicial. Verifique o endereço e atualize o Plys Server. Os catálogos continuam disponíveis.</string>

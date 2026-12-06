@@ -61,3 +61,15 @@ RETURNING *;
 
 -- name: SetUserAlias :one
 UPDATE users SET alias = @alias, updated_at = now() WHERE id = @id RETURNING *;
+
+-- name: MergeUserTrackPreferences :one
+-- Merges each rule set key by key in one statement, so that devices learning at the same time keep each other's
+-- rules; a null value removes the rule.
+UPDATE users
+SET track_preferences = jsonb_strip_nulls(jsonb_build_object(
+        'audio', coalesce(track_preferences->'audio', '{}') || coalesce(@patch::jsonb->'audio', '{}'),
+        'subtitles', coalesce(track_preferences->'subtitles', '{}') || coalesce(@patch::jsonb->'subtitles', '{}')
+    )),
+    updated_at = now()
+WHERE id = @id
+RETURNING *;

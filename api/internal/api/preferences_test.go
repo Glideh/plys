@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 )
@@ -29,6 +30,46 @@ func TestAutoplayPreference(t *testing.T) {
 	}
 	if r := do(t, e.h, http.MethodPatch, "/api/v1/me", "", map[string]any{"autoplayNext": true}); r.status != http.StatusUnauthorized {
 		t.Errorf("preferences need authentication: %d", r.status)
+	}
+}
+
+func TestTrackPreferences(t *testing.T) {
+	e := newTestEnv(t)
+	admin := setupAdmin(t, e.h).body["accessToken"].(string)
+	rules := func(body map[string]any) map[string]any { return body["trackPreferences"].(map[string]any) }
+
+	if me := e.get(t, admin, "/api/v1/me"); fmt.Sprint(rules(me)) != "map[audio:map[] subtitles:map[]]" {
+		t.Fatalf("no rule by default: %v", me["trackPreferences"])
+	}
+	r := do(t, e.h, http.MethodPatch, "/api/v1/me", admin, map[string]any{"trackPreferences": map[string]any{"audio": map[string]any{"en": "original", "ja": "fr"}, "subtitles": map[string]any{"en": "en"}}})
+	if r.status != http.StatusOK || fmt.Sprint(rules(r.body)) != "map[audio:map[en:original ja:fr] subtitles:map[en:en]]" {
+		t.Fatalf("set rules: %d %v", r.status, r.body)
+	}
+	// Another device learning a rule keeps the others; null removes one.
+	r = do(t, e.h, http.MethodPatch, "/api/v1/me", admin, map[string]any{"trackPreferences": map[string]any{"audio": map[string]any{"ja": nil, "ko": "fr"}, "subtitles": map[string]any{"fr": "off"}}})
+	if r.status != http.StatusOK || fmt.Sprint(rules(r.body)) != "map[audio:map[en:original ko:fr] subtitles:map[en:en fr:off]]" {
+		t.Fatalf("merge rules: %d %v", r.status, r.body)
+	}
+	if me := e.get(t, admin, "/api/v1/me"); fmt.Sprint(rules(me)) != "map[audio:map[en:original ko:fr] subtitles:map[en:en fr:off]]" {
+		t.Errorf("the rules must persist: %v", me["trackPreferences"])
+	}
+	if r := do(t, e.h, http.MethodPatch, "/api/v1/me", admin, map[string]any{"autoplayNext": true}); fmt.Sprint(rules(r.body)) != "map[audio:map[en:original ko:fr] subtitles:map[en:en fr:off]]" {
+		t.Errorf("other preferences must not touch the rules: %v", r.body["trackPreferences"])
+	}
+
+	for _, invalid := range []map[string]any{
+		{"audio": map[string]any{"EN": "fr"}},
+		{"audio": map[string]any{"en": "off"}},
+		{"subtitles": map[string]any{"en": "original"}},
+		{"subtitles": map[string]any{"en": "french"}},
+	} {
+		if r := do(t, e.h, http.MethodPatch, "/api/v1/me", admin, map[string]any{"trackPreferences": invalid}); r.status != http.StatusBadRequest {
+			t.Errorf("invalid rules must be rejected: %v → %d", invalid, r.status)
+		}
+	}
+
+	if r := do(t, e.h, http.MethodPost, "/api/v1/users", admin, map[string]any{"username": "alice", "password": "password123"}); r.status != http.StatusCreated || r.body["trackPreferences"] != nil {
+		t.Errorf("the rules of a user are only sent to themselves: %d %v", r.status, r.body)
 	}
 }
 

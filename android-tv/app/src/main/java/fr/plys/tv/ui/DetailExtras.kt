@@ -194,6 +194,13 @@ fun versionChoiceLabel(choice: VersionChoice, withServer: Boolean): String {
 @Composable
 fun MediaTrack.subtitleLabel(): String = if (forced) "${trackLabel()} (${stringResource(R.string.forced)})" else trackLabel()
 
+/** An audio track's label, marked when it is in the original language of [item]. */
+@Composable
+fun MediaTrack.audioLabel(item: ItemDetail): String {
+    val original = languageKey(language)?.takeIf { it == originalLanguageKey(item.originalLanguage) }
+    return if (original != null) "${trackLabel()} (${stringResource(R.string.original_version)})" else trackLabel()
+}
+
 /**
  * The version, audio and subtitle of the detail screen, one per line like on the web's item page: each line is always
  * shown, as a button opening its choices when there are several, as plain text otherwise. Versions gather every server
@@ -210,10 +217,11 @@ fun PlaybackSelectionControls(screen: Screen.Detail, model: CatalogViewModel) {
     val withServer = choices.distinctBy { it.copy.source?.serverId }.size > 1
     val audio = version?.audio.orEmpty()
     val subtitles = version?.subtitles.orEmpty()
+    val downloaded = version?.externalSubtitles.orEmpty()
     var menu by remember { mutableStateOf("") }
     val current = choices.firstOrNull { it.copy.source?.serverId == screen.source?.serverId && it.copy.item.id == item.id && it.version.id == version?.id }
     // Once one line holds a button, every line takes its height so the values line up; without any, the lines are compact.
-    val selectable = servers.isNotEmpty() || choices.size > 1 || audio.size > 1 || subtitles.isNotEmpty()
+    val selectable = servers.isNotEmpty() || choices.size > 1 || audio.size > 1 || subtitles.isNotEmpty() || downloaded.isNotEmpty()
     val context = androidx.compose.ui.platform.LocalContext.current
     val none = stringResource(R.string.none)
     Column(Modifier.fillMaxWidth().padding(FocusGutter), verticalArrangement = Arrangement.spacedBy(if (selectable) 8.dp else 4.dp)) {
@@ -224,10 +232,12 @@ fun PlaybackSelectionControls(screen: Screen.Detail, model: CatalogViewModel) {
                 version.size.takeIf { it > 0 }?.let { android.text.format.Formatter.formatFileSize(context, it) },
             ).joinToString(" · ")
             SelectionLine(stringResource(R.string.version), versionLabel, selectable, onClick = if (choices.size > 1) ({ menu = "version" }) else null)
-            SelectionLine(stringResource(R.string.audio), audio.firstOrNull { it.index == chosen.audioIndex }?.trackLabel() ?: audio.firstOrNull()?.trackLabel() ?: none,
+            SelectionLine(stringResource(R.string.audio), (audio.firstOrNull { it.index == chosen.audioIndex } ?: audio.firstOrNull())?.audioLabel(item) ?: none,
                 selectable, onClick = if (audio.size > 1) ({ menu = "audio" }) else null)
-            SelectionLine(stringResource(R.string.subtitles), subtitles.firstOrNull { it.index == chosen.subtitleIndex }?.subtitleLabel() ?: none,
-                selectable, onClick = if (subtitles.isNotEmpty()) ({ menu = "subtitles" }) else null)
+            SelectionLine(stringResource(R.string.subtitles),
+                subtitles.firstOrNull { it.index == chosen.subtitleIndex }?.subtitleLabel()
+                    ?: downloaded.firstOrNull { it.id == chosen.externalSubtitleId }?.label() ?: none,
+                selectable, onClick = if (subtitles.isNotEmpty() || downloaded.isNotEmpty()) ({ menu = "subtitles" }) else null)
         }
     }
     when (menu) {
@@ -245,13 +255,21 @@ fun PlaybackSelectionControls(screen: Screen.Detail, model: CatalogViewModel) {
         }
         "audio" -> ChoiceDialog(stringResource(R.string.audio), { menu = "" }) {
             items(audio, key = { it.index }) { track ->
-                Choice(track.trackLabel(), track.index == chosen.audioIndex) { model.selectPlayback(chosen.copy(audioIndex = track.index)); menu = "" }
+                Choice(track.audioLabel(item), track.index == chosen.audioIndex) { model.selectPlayback(chosen.copy(audioIndex = track.index)); menu = "" }
             }
         }
         "subtitles" -> ChoiceDialog(stringResource(R.string.subtitles), { menu = "" }) {
-            item { Choice(none, chosen.subtitleIndex == null) { model.selectPlayback(chosen.copy(subtitleIndex = null)); menu = "" } }
+            val off = chosen.subtitleIndex == null && chosen.externalSubtitleId == null
+            item { Choice(none, off) { model.selectPlayback(chosen.copy(subtitleIndex = null, externalSubtitleId = null)); menu = "" } }
             items(subtitles, key = { it.index }) { track ->
-                Choice(track.subtitleLabel(), track.index == chosen.subtitleIndex) { model.selectPlayback(chosen.copy(subtitleIndex = track.index)); menu = "" }
+                Choice(track.subtitleLabel(), track.index == chosen.subtitleIndex) {
+                    model.selectPlayback(chosen.copy(subtitleIndex = track.index, externalSubtitleId = null)); menu = ""
+                }
+            }
+            items(downloaded, key = { it.id }) { subtitle ->
+                Choice(subtitle.label(), subtitle.id == chosen.externalSubtitleId) {
+                    model.selectPlayback(chosen.copy(subtitleIndex = null, externalSubtitleId = subtitle.id)); menu = ""
+                }
             }
         }
     }

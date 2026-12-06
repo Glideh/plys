@@ -79,7 +79,6 @@ class PlayerController(
     initialSelection: PlaybackSelection = PlaybackSelection(),
 ) {
     private var selection = initialSelection.normalized(item)
-    private val trackLanguages = TrackLanguageStore(application)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val toneMap = AtomicReference<ToneMapRequest?>(null)
     val player = ExoPlayer.Builder(application, ToneMappingRenderersFactory(application) { toneMap.get() }).build().apply {
@@ -218,14 +217,16 @@ class PlayerController(
     }
 
     /**
-     * Switches the audio or subtitle track: the server session is reopened at the current position. The picked track
-     * also becomes the language preferred for the next titles.
+     * Switches the audio or subtitle track: the server session is reopened at the current position. The pick also
+     * teaches the rules the next titles open with, and new audio brings the subtitles these rules want with it.
      */
     fun select(choice: PlaybackSelection) {
         if (closing || disposing) return
-        val next = choice.normalized(mutableState.value.item)
-        if (next == selection) return
-        trackLanguages.remember(mutableState.value.item, selection, next)
+        val item = mutableState.value.item
+        val picked = choice.normalized(item)
+        if (picked == selection) return
+        learnedRules(item, selection, picked)?.let(api::learnTrackRules)
+        val next = api.trackPreferences.afterPick(item, selection, picked)
         selection = next
         mutableState.value = mutableState.value.copy(selection = next)
         if (!mutableState.value.loading && !mutableState.value.ended) updatePosition()

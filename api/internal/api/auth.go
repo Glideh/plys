@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -204,12 +205,13 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		httpx.InternalError(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, toUserDTO(user))
+	httpx.JSON(w, http.StatusOK, toMeDTO(user))
 }
 
 type updatePreferencesRequest struct {
-	AutoplayNext *bool   `json:"autoplayNext"`
-	Locale       *string `json:"locale"`
+	AutoplayNext     *bool                  `json:"autoplayNext"`
+	Locale           *string                `json:"locale"`
+	TrackPreferences *trackPreferencesPatch `json:"trackPreferences"`
 }
 
 // updateMe changes the caller's own preferences.
@@ -226,8 +228,23 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 		}
 		req.Locale = &locale
 	}
+	var patch []byte
+	if req.TrackPreferences != nil {
+		if err := req.TrackPreferences.validate(); err != nil {
+			httpx.Error(w, http.StatusBadRequest, "validation", err.Error())
+			return
+		}
+		var err error
+		if patch, err = json.Marshal(req.TrackPreferences); err != nil {
+			httpx.InternalError(w, r, err)
+			return
+		}
+	}
 	p, _ := auth.PrincipalFrom(r.Context())
 	user, err := s.q.UpdateUserPreferences(r.Context(), store.UpdateUserPreferencesParams{ID: p.UserID, AutoplayNext: req.AutoplayNext, Locale: req.Locale})
+	if err == nil && patch != nil {
+		user, err = s.q.MergeUserTrackPreferences(r.Context(), store.MergeUserTrackPreferencesParams{ID: p.UserID, Patch: patch})
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, http.StatusUnauthorized, "unauthorized", "user no longer exists")
 		return
@@ -236,5 +253,5 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 		httpx.InternalError(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, toUserDTO(user))
+	httpx.JSON(w, http.StatusOK, toMeDTO(user))
 }

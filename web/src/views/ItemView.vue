@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Check, Ellipsis, Heart, Info, RotateCcw } from '@lucide/vue'
-import { catalogApi, type CardSource, type ChildItem, type ItemDetail, type Track, type Version } from '@/api/catalog'
+import { catalogApi, type CardSource, type ChildItem, type ExternalSubtitle, type ItemDetail, type Track, type Version } from '@/api/catalog'
 import { personCatalogRoute } from '@/api/catalogFilters'
 import { loadLocalServer, localServerId, serverApi, serverFromQuery, serverQuery, type ServerRef } from '@/api/federation'
 import { watchlistApi } from '@/api/watchlist'
@@ -19,9 +19,16 @@ import HorizontalRail from '@/components/HorizontalRail.vue'
 import TmdbCollectionRail from '@/components/TmdbCollectionRail.vue'
 import { useErrorMessage } from '@/composables/useErrorMessage'
 import { useAuthStore } from '@/stores/auth'
-import { channelLayout, formatBytes, formatRuntime, languageName } from '@/utils/format'
+import { channelLayout, formatBytes, formatRuntime, languageKey, languageName } from '@/utils/format'
 import { formatClock } from '@/utils/player'
-import { loadTrackLanguages, preferredTrack, rememberAudio, rememberSubtitle } from '@/utils/trackLanguages'
+import {
+  audioRule,
+  defaultAudio,
+  originalLanguageKey,
+  preferredAudio,
+  preferredSubtitles,
+  subtitleRule,
+} from '@/utils/trackPreferences'
 
 const props = defineProps<{ id: string }>()
 const { t, d, locale } = useI18n()
@@ -134,27 +141,44 @@ onUnmounted(() => {
 const selected = computed(() => choices.value.find((c) => c.version.id === versionId.value) ?? null)
 const version = computed(() => selected.value?.version ?? null)
 
-// Tracks the player opens with, reset when the version changes: the first ones in the languages last picked,
-// otherwise the default audio track and no subtitles.
+// Tracks the player opens with, reset when the version changes: those the learnt rules ask for, otherwise the
+// interface language, then the original version. Subtitles are keyed "i<index>" for the file's, "e<id>" for those
+// downloaded online, "" for none.
 const audioIndex = ref<number | null>(null)
-const subtitleIndex = ref<number | null>(null)
+const subtitleChoice = ref('')
+const originalLanguage = computed(() => originalLanguageKey(item.value?.originalLanguage))
+const interfaceLanguage = computed(() => languageKey(locale.value))
+const audioLanguage = computed(() => languageKey(version.value?.audio.find((a) => a.index === audioIndex.value)?.language))
+
+function presetSubtitles() {
+  const v = version.value
+  const pick = preferredSubtitles(v?.subtitles ?? [], v?.externalSubtitles ?? [], audioLanguage.value, auth.trackPreferences, interfaceLanguage.value)
+  subtitleChoice.value = pick.subtitleIndex !== null ? `i${pick.subtitleIndex}` : pick.externalSubtitleId ? `e${pick.externalSubtitleId}` : ''
+}
 watch(
   version,
   (v) => {
-    const languages = loadTrackLanguages()
-    audioIndex.value = (preferredTrack(v?.audio ?? [], languages.audio) ?? v?.audio.find((a) => a.default) ?? v?.audio[0])?.index ?? null
-    subtitleIndex.value = preferredTrack(v?.subtitles ?? [], languages.subtitle)?.index ?? null
+    const audio = preferredAudio(v?.audio ?? [], originalLanguage.value, auth.trackPreferences, interfaceLanguage.value) ?? defaultAudio(v?.audio ?? [])
+    audioIndex.value = audio?.index ?? null
+    presetSubtitles()
   },
   { immediate: true },
 )
 
-/** A track picked here becomes the language preferred for the next titles. */
+/** A track picked here teaches a rule for the next titles; the subtitles follow the rule of the new audio language. */
 function onAudioPicked() {
-  rememberAudio(version.value?.audio.find((a) => a.index === audioIndex.value)?.language)
+  auth.learnTrackRules(audioRule(version.value?.audio.find((a) => a.index === audioIndex.value)?.language, originalLanguage.value))
+  presetSubtitles()
 }
 function onSubtitlePicked() {
-  const index = subtitleIndex.value
-  rememberSubtitle(index === null ? null : version.value?.subtitles.find((s) => s.index === index)?.language)
+  const v = version.value
+  const choice = subtitleChoice.value
+  const language = choice.startsWith('i')
+    ? v?.subtitles.find((s) => `i${s.index}` === choice)?.language
+    : choice.startsWith('e')
+      ? v?.externalSubtitles?.find((s) => `e${s.id}` === choice)?.language
+      : null
+  auth.learnTrackRules(subtitleRule(audioLanguage.value, language))
 }
 
 const selectClass =
@@ -163,7 +187,11 @@ const selectClass =
 // Once one row shows a selector, plain-text rows get the same box (transparent border,
 // same padding) so every row has the same height and the values line up.
 const hasSelector = computed(
-  () => choices.value.length > 1 || (version.value?.audio.length ?? 0) > 1 || (version.value?.subtitles.length ?? 0) > 0,
+  () =>
+    choices.value.length > 1 ||
+    (version.value?.audio.length ?? 0) > 1 ||
+    (version.value?.subtitles.length ?? 0) > 0 ||
+    (version.value?.externalSubtitles?.length ?? 0) > 0,
 )
 const readonlyClass = computed(() =>
   hasSelector.value ? 'block max-w-md truncate border border-transparent px-3 py-1.5' : undefined,
@@ -175,6 +203,11 @@ function versionLabel(c: VersionChoice): string {
 
 function subtitleLabel(s: Track): string {
   return trackLabel(s) + (s.forced ? ` (${t('catalog.forced')})` : '')
+}
+function externalLabel(s: ExternalSubtitle): string {
+  return [languageName(s.language, locale.value) ?? s.language, s.hearingImpaired ? t('subtitleSearch.hearingImpairedShort') : null, s.release]
+    .filter(Boolean)
+    .join(' · ')
 }
 /** File locations of this server's copy, only sent to admins. */
 const paths = computed(() => (server ? [] : (item.value?.versions.map((v) => v.path).filter((p): p is string => !!p) ?? [])))
@@ -226,8 +259,9 @@ function childTitle(c: ChildItem): string {
   return itemTitle(c)
 }
 
-function trackLabel(tr: { language?: string; title?: string; codec: string; channels?: number }): string {
-  return [languageName(tr.language, locale.value) ?? tr.title ?? '?', tr.codec.toUpperCase(), channelLayout(tr.channels)]
+function trackLabel(tr: { language?: string; title?: string; codec: string; channels?: number }, audio = false): string {
+  const original = audio && !!originalLanguage.value && languageKey(tr.language) === originalLanguage.value
+  return [languageName(tr.language, locale.value) ?? tr.title ?? '?', original ? t('catalog.originalVersion') : null, tr.codec.toUpperCase(), channelLayout(tr.channels)]
     .filter(Boolean)
     .join(' · ')
 }
@@ -236,6 +270,7 @@ function play(fromStart = false) {
   const c = selected.value
   if (!c) return
   const resumeAt = fromStart ? 0 : c.positionSeconds
+  const subtitles = subtitleChoice.value
   void router.push({
     name: 'watch',
     params: { id: c.itemId },
@@ -244,7 +279,8 @@ function play(fromStart = false) {
       v: c.version.id,
       ...(resumeAt ? { t: Math.floor(resumeAt) } : {}),
       ...(audioIndex.value !== null ? { a: audioIndex.value } : {}),
-      ...(subtitleIndex.value !== null ? { s: subtitleIndex.value } : {}),
+      // "off" keeps the player from choosing subtitles again.
+      ...(subtitles.startsWith('e') ? { e: subtitles.slice(1) } : { s: subtitles ? subtitles.slice(1) : 'off' }),
     },
   })
 }
@@ -508,15 +544,22 @@ async function onMatched(merged: boolean) {
               <dt id="item-audio" class="text-slate-500">{{ t('catalog.audio') }}</dt>
               <dd class="min-w-0 text-slate-300">
                 <select v-if="version.audio.length > 1" v-model="audioIndex" aria-labelledby="item-audio" @change="onAudioPicked" :class="selectClass">
-                  <option v-for="a in version.audio" :key="a.index" :value="a.index">{{ trackLabel(a) }}</option>
+                  <option v-for="a in version.audio" :key="a.index" :value="a.index">{{ trackLabel(a, true) }}</option>
                 </select>
-                <span v-else :class="readonlyClass">{{ version.audio[0] ? trackLabel(version.audio[0]) : t('catalog.none') }}</span>
+                <span v-else :class="readonlyClass">{{ version.audio[0] ? trackLabel(version.audio[0], true) : t('catalog.none') }}</span>
               </dd>
               <dt id="item-subtitles" class="text-slate-500">{{ t('catalog.subtitles') }}</dt>
               <dd class="min-w-0 text-slate-300">
-                <select v-if="version.subtitles.length" v-model="subtitleIndex" aria-labelledby="item-subtitles" @change="onSubtitlePicked" :class="selectClass">
-                  <option :value="null">{{ t('catalog.none') }}</option>
-                  <option v-for="s in version.subtitles" :key="s.index" :value="s.index">{{ subtitleLabel(s) }}</option>
+                <select
+                  v-if="version.subtitles.length || version.externalSubtitles?.length"
+                  v-model="subtitleChoice"
+                  aria-labelledby="item-subtitles"
+                  @change="onSubtitlePicked"
+                  :class="selectClass"
+                >
+                  <option value="">{{ t('catalog.none') }}</option>
+                  <option v-for="s in version.subtitles" :key="s.index" :value="`i${s.index}`">{{ subtitleLabel(s) }}</option>
+                  <option v-for="s in version.externalSubtitles ?? []" :key="s.id" :value="`e${s.id}`">{{ externalLabel(s) }}</option>
                 </select>
                 <span v-else :class="readonlyClass">{{ t('catalog.none') }}</span>
               </dd>

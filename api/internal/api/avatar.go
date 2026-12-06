@@ -96,7 +96,7 @@ func (s *Server) writeAvatarResult(w http.ResponseWriter, r *http.Request, user 
 		httpx.InternalError(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, toUserDTO(user))
+	httpx.JSON(w, http.StatusOK, toMeDTO(user))
 }
 
 // userAvatar serves an avatar by user ID. It is public like other images; the UUID is not guessable.

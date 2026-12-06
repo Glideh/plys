@@ -32,6 +32,7 @@ erDiagram
         text role
         text locale
         boolean autoplay_next
+        jsonb track_preferences
         uuid origin_peer_id FK
         text alias
     }
@@ -154,7 +155,7 @@ erDiagram
 
 ### `users`
 
-Stores local accounts and shadow accounts mirrored from paired servers. A local username is unique among local users, while a federated username is unique within its origin peer. The `role` controls administration rights, `autoplay_next` stores the playback preference, and `alias` changes the displayed name. Deleting a peer cascades to all of its shadow users.
+Stores local accounts and shadow accounts mirrored from paired servers. A local username is unique among local users, while a federated username is unique within its origin peer. The `role` controls administration rights, `autoplay_next` stores the playback preference, `track_preferences` holds the audio and subtitle rules learnt from the user's track choices (audio by original language of the title, subtitles by language of the audio), and `alias` changes the displayed name. Deleting a peer cascades to all of its shadow users.
 
 ### `refresh_tokens`
 

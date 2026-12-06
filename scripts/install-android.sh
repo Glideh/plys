@@ -30,6 +30,7 @@ if [[ "$device" != *:* && -d /dev/bus/usb ]]; then
   done
 fi
 
+# HOME points at the android-home volume so that the ADB key, once authorized on the TV, is reused by later runs.
 docker compose --profile android run --rm "${usb_args[@]}" \
-  --user "$(id -u):$(id -g)" --entrypoint /bin/bash android-build \
+  --user "$(id -u):$(id -g)" -e HOME=/root --entrypoint /bin/bash android-build \
   /workspace/docker/adb-install.sh "$device" "$apk"

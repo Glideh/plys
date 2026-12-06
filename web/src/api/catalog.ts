@@ -155,6 +155,8 @@ export interface ItemDetail {
   libraryId: string
   title: string
   originalTitle: string | null
+  /** TMDB language the title was made in, the series' for seasons and episodes; absent from older servers. */
+  originalLanguage?: string | null
   year: number | null
   overview: string | null
   tagline: string | null

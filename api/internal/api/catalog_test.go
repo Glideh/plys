@@ -376,13 +376,13 @@ func TestItemLogoInheritedByEpisodes(t *testing.T) {
 	writeFiles(t, e.root, "films/Alien.1979.mkv", "series/Show.S01E01.mkv")
 	films := e.createScannedLibrary(t, admin, "Films", "movies", "films", nil)
 	series := e.createScannedLibrary(t, admin, "Séries", "series", "series", nil)
-	if _, err := e.srv.Pool.Exec(context.Background(), `UPDATE items SET logo_path = '/show-logo.png' WHERE library_id = $1 AND kind = 'series'`, series); err != nil {
+	if _, err := e.srv.Pool.Exec(context.Background(), `UPDATE items SET logo_path = '/show-logo.png', original_language = 'ja' WHERE library_id = $1 AND kind = 'series'`, series); err != nil {
 		t.Fatal(err)
 	}
 
 	alien := do(t, e.h, http.MethodGet, "/api/v1/libraries/"+films+"/items", admin, nil).body["items"].([]any)[0].(map[string]any)
-	if r := do(t, e.h, http.MethodGet, "/api/v1/items/"+alien["id"].(string), admin, nil); r.status != http.StatusOK || r.body["logoUrl"] != nil {
-		t.Errorf("a title without logo answers null: %d %v", r.status, r.body["logoUrl"])
+	if r := do(t, e.h, http.MethodGet, "/api/v1/items/"+alien["id"].(string), admin, nil); r.status != http.StatusOK || r.body["logoUrl"] != nil || r.body["originalLanguage"] != nil {
+		t.Errorf("a title without logo nor original language answers null: %d %v %v", r.status, r.body["logoUrl"], r.body["originalLanguage"])
 	}
 
 	const want = "/api/v1/images/tmdb/w500/show-logo.png"
@@ -395,6 +395,9 @@ func TestItemLogoInheritedByEpisodes(t *testing.T) {
 	episode := do(t, e.h, http.MethodGet, "/api/v1/items/"+season["children"].([]any)[0].(map[string]any)["id"].(string), admin, nil).body
 	if season["logoUrl"] != want || episode["logoUrl"] != want {
 		t.Errorf("seasons and episodes show their series' logo: %v %v", season["logoUrl"], episode["logoUrl"])
+	}
+	if detail["originalLanguage"] != "ja" || season["originalLanguage"] != "ja" || episode["originalLanguage"] != "ja" {
+		t.Errorf("seasons and episodes share their series' original language: %v %v %v", detail["originalLanguage"], season["originalLanguage"], episode["originalLanguage"])
 	}
 	if known, err := e.srv.q.IsImagePathReferenced(context.Background(), "/show-logo.png"); err != nil || !known {
 		t.Errorf("logos must be referenced images: %v %v", known, err)

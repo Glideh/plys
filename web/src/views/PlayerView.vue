@@ -11,7 +11,7 @@ import SubtitleSearchDialog from '@/components/SubtitleSearchDialog.vue'
 import { useErrorMessage } from '@/composables/useErrorMessage'
 import { usePlayback } from '@/composables/usePlayback'
 import { useAuthStore } from '@/stores/auth'
-import { channelLayout, languageName } from '@/utils/format'
+import { channelLayout, languageKey, languageName } from '@/utils/format'
 import { formatClock } from '@/utils/player'
 import {
   loadSubtitleStyle,
@@ -21,7 +21,14 @@ import {
   subtitleClasses,
   type SubtitleStyle,
 } from '@/utils/subtitleStyle'
-import { loadTrackLanguages, preferredTrack, rememberAudio, rememberSubtitle } from '@/utils/trackLanguages'
+import {
+  audioRule,
+  defaultAudio,
+  originalLanguageKey,
+  preferredAudio,
+  preferredSubtitles,
+  subtitleRule,
+} from '@/utils/trackPreferences'
 
 const props = defineProps<{ id: string }>()
 const { t, locale } = useI18n()
@@ -47,15 +54,24 @@ onMounted(async () => {
     loadError.value = t('player.unavailable')
     return
   }
-  // Opened without tracks (from the home, a series or the previous episode): the languages last picked, when found.
-  const languages = loadTrackLanguages()
-  if (route.query.a === undefined) audioIndex.value = preferredTrack(v.audio, languages.audio)?.index ?? null
-  if (route.query.s === undefined) subtitleIndex.value = preferredTrack(v.subtitles, languages.subtitle)?.index ?? null
+  // Opened without tracks (from the home, a series or the previous episode): those the learnt rules ask for.
+  const prefs = auth.trackPreferences
+  const interfaceLanguage = languageKey(locale.value)
+  if (route.query.a === undefined) audioIndex.value = preferredAudio(v.audio, originalLanguage.value, prefs, interfaceLanguage)?.index ?? null
   // Tracks from the URL that this version does not have fall back to the server's choice.
   if (!v.audio.some((a) => a.index === audioIndex.value)) audioIndex.value = null
+  if (route.query.s === undefined && route.query.e === undefined) {
+    const audio = v.audio.find((a) => a.index === audioIndex.value) ?? defaultAudio(v.audio)
+    const pick = preferredSubtitles(v.subtitles, v.externalSubtitles ?? [], languageKey(audio?.language), prefs, interfaceLanguage)
+    subtitleIndex.value = pick.subtitleIndex
+    externalSubtitleId.value = pick.externalSubtitleId
+  }
   if (!v.subtitles.some((s) => s.index === subtitleIndex.value)) subtitleIndex.value = null
+  if (!v.externalSubtitles?.some((s) => s.id === externalSubtitleId.value)) externalSubtitleId.value = null
   player.init()
 })
+
+const originalLanguage = computed(() => originalLanguageKey(item.value?.originalLanguage))
 
 const version = computed(() => {
   const wanted = typeof route.query.v === 'string' ? route.query.v : ''
@@ -99,7 +115,12 @@ const controlsFooter = useTemplateRef<HTMLElement>('controlsFooter')
 
 const player = usePlayback(videoEl, {
   versionId: () => version.value?.id ?? '',
-  initial: { start: startAt, audioIndex: queryIndex(route.query.a), subtitleIndex: queryIndex(route.query.s) },
+  initial: {
+    start: startAt,
+    audioIndex: queryIndex(route.query.a),
+    subtitleIndex: queryIndex(route.query.s),
+    externalSubtitleId: typeof route.query.e === 'string' && route.query.e ? route.query.e : null,
+  },
   onEnded: finish,
   transport: playbackTransport(server),
 })
@@ -297,11 +318,24 @@ function leave() {
 
 // --- labels ---------------------------------------------------------------------------------------
 
-function trackLabel(tr: Track): string {
-  return [languageName(tr.language, locale.value) ?? tr.title ?? '?', tr.codec.toUpperCase(), channelLayout(tr.channels), tr.forced ? t('catalog.forced') : null]
+function trackLabel(tr: Track, audio = false): string {
+  const original = audio && !!originalLanguage.value && languageKey(tr.language) === originalLanguage.value
+  return [
+    languageName(tr.language, locale.value) ?? tr.title ?? '?',
+    original ? t('catalog.originalVersion') : null,
+    tr.codec.toUpperCase(),
+    channelLayout(tr.channels),
+    tr.forced ? t('catalog.forced') : null,
+  ]
     .filter(Boolean)
     .join(' · ')
 }
+
+/** The language of the audio being played: the server picks the default track when none was asked for. */
+const playedAudioLanguage = computed(() => {
+  const audio = version.value?.audio ?? []
+  return languageKey((audio.find((a) => a.index === audioIndex.value) ?? defaultAudio(audio))?.language)
+})
 
 // Assumes playback goes on from now at normal speed, including while paused.
 const endsAt = computed(() => {
@@ -348,7 +382,7 @@ function onSubtitleDownloaded(sub: ExternalSubtitle) {
   const v = version.value
   // A peer running an older version sends no externalSubtitles.
   if (v && !v.externalSubtitles?.some((s) => s.id === sub.id)) v.externalSubtitles = [...(v.externalSubtitles ?? []), sub]
-  rememberSubtitle(sub.language)
+  auth.learnTrackRules(subtitleRule(playedAudioLanguage.value, sub.language))
   player.setExternalSubtitle(sub.id)
 }
 
@@ -377,22 +411,29 @@ function setSubtitleStyle(patch: Partial<SubtitleStyle>) {
   saveSubtitleStyle(subtitleStyle.value)
 }
 
-/** A track picked here becomes the language preferred for the next titles. */
+/** A track picked here teaches a rule for the next titles; the subtitles follow the rule of the new audio language. */
 function pick(kind: 'audio' | 'subtitles', index: number | null) {
   menu.value = null
   const v = version.value
   if (kind === 'audio') {
-    rememberAudio(v?.audio.find((a) => a.index === index)?.language)
+    const language = v?.audio.find((a) => a.index === index)?.language
+    auth.learnTrackRules(audioRule(language, originalLanguage.value))
+    if (v && index !== audioIndex.value) {
+      const subtitles = preferredSubtitles(v.subtitles, v.externalSubtitles ?? [], languageKey(language), auth.trackPreferences, languageKey(locale.value))
+      // Set before the audio, so that a single new stream serves both.
+      subtitleIndex.value = subtitles.subtitleIndex
+      externalSubtitleId.value = subtitles.externalSubtitleId
+    }
     player.setAudio(index as number)
   } else {
-    rememberSubtitle(index === null ? null : v?.subtitles.find((s) => s.index === index)?.language)
+    auth.learnTrackRules(subtitleRule(playedAudioLanguage.value, index === null ? null : v?.subtitles.find((s) => s.index === index)?.language))
     player.setSubtitle(index)
   }
 }
 
 function pickExternal(sub: ExternalSubtitle) {
   menu.value = null
-  rememberSubtitle(sub.language)
+  auth.learnTrackRules(subtitleRule(playedAudioLanguage.value, sub.language))
   player.setExternalSubtitle(sub.id)
 }
 </script>
@@ -526,7 +567,7 @@ function pickExternal(sub: ExternalSubtitle) {
             <ul v-if="menu === 'audio'" class="absolute right-0 bottom-full mb-2 max-h-80 w-72 overflow-y-auto rounded-xl bg-surface-900/95 p-1 shadow-2xl ring-1 ring-white/10 backdrop-blur" role="menu">
               <li v-for="a in version.audio" :key="a.index" role="none">
                 <button type="button" role="menuitemradio" :aria-checked="a.index === audioIndex" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-white/10" @click="pick('audio', a.index)">
-                  <span class="w-4 text-accent-400">{{ a.index === audioIndex ? '✓' : '' }}</span>{{ trackLabel(a) }}
+                  <span class="w-4 text-accent-400">{{ a.index === audioIndex ? '✓' : '' }}</span>{{ trackLabel(a, true) }}
                 </button>
               </li>
             </ul>

@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api, onSessionExpired, refreshSession, setAccessToken, type Session, type User } from '@/api/client'
 import { setLocale, type Locale } from '@/i18n'
+import { emptyTrackPreferences, mergeTrackRules, type TrackRulesPatch } from '@/utils/trackPreferences'
 
 const DEVICE_NAME = 'Web'
 
@@ -82,6 +83,31 @@ export const useAuthStore = defineStore('auth', () => {
     setLocale(updated.locale)
   }
 
+  const trackPreferences = computed(() => user.value?.trackPreferences ?? emptyTrackPreferences())
+
+  /**
+   * Applies track rules at once, then saves them in the background: playback never waits for them, and the server
+   * merges them with what other devices learnt.
+   */
+  function learnTrackRules(patch: TrackRulesPatch | null) {
+    if (!patch || !user.value) return
+    user.value = { ...user.value, trackPreferences: mergeTrackRules(trackPreferences.value, patch) }
+    void api<User>('/me', { method: 'PATCH', body: { trackPreferences: patch } }).catch(() => undefined)
+  }
+
+  /** Forgets every learnt track rule. */
+  async function resetTrackRules() {
+    const current = trackPreferences.value
+    const none = (rules: Record<string, string>) => Object.fromEntries(Object.keys(rules).map((k) => [k, null]))
+    const updated = await api<User>('/me', { method: 'PATCH', body: { trackPreferences: { audio: none(current.audio), subtitles: none(current.subtitles) } } })
+    user.value = updated
+  }
+
+  /** Forgets one learnt track rule. */
+  async function removeTrackRule(kind: 'audio' | 'subtitles', language: string) {
+    user.value = await api<User>('/me', { method: 'PATCH', body: { trackPreferences: { [kind]: { [language]: null } } } })
+  }
+
   /** Uploads a JPEG or PNG avatar for the signed-in user. */
   async function setAvatar(file: Blob) {
     user.value = await api<User>('/me/avatar', { method: 'PUT', body: file })
@@ -91,5 +117,8 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = await api<User>('/me/avatar', { method: 'DELETE' })
   }
 
-  return { user, needsSetup, isAdmin, init, setupAdmin, login, acceptInvitation, logout, updatePreferences, setAvatar, removeAvatar }
+  return {
+    user, needsSetup, isAdmin, trackPreferences, init, setupAdmin, login, acceptInvitation, logout, updatePreferences,
+    learnTrackRules, resetTrackRules, removeTrackRule, setAvatar, removeAvatar,
+  }
 })

@@ -305,12 +305,25 @@ paths:
               properties:
                 autoplayNext: { type: boolean, description: Start the next episode when one ends }
                 locale: { $ref: "#/components/schemas/Locale" }
+                trackPreferences:
+                  type: object
+                  description: >-
+                    Track rules to set, merged into the stored ones key by key; null removes a rule and the rules left
+                    out are kept.
+                  properties:
+                    audio:
+                      type: object
+                      additionalProperties: { type: [string, "null"], pattern: "^(original|[a-z]{2,3})$" }
+                    subtitles:
+                      type: object
+                      additionalProperties: { type: [string, "null"], pattern: "^(off|[a-z]{2,3})$" }
       responses:
         "200":
           description: Updated user
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
 
   /me/avatar:
@@ -2218,7 +2231,24 @@ components:
         autoplayNext: { type: boolean, default: false }
         avatarUpdatedAt: { type: string, format: date-time, description: Present only when the user has an avatar; used as cache-buster }
         createdAt: { type: string, format: date-time }
-    Invitation:
+        trackPreferences: { $ref: "#/components/schemas/TrackPreferences" }
+    TrackPreferences:
+      type: object
+      description: >-
+        Track rules learnt from the user's choices, only sent by /me. Languages are ISO 639-1 codes (ISO 639-2 when a
+        language has none).
+      required: [audio, subtitles]
+      properties:
+        audio:
+          type: object
+          description: Original language of a title → the audio wanted, "original" or a language.
+          additionalProperties: { type: string }
+          example: { en: original, ja: fr }
+        subtitles:
+          type: object
+          description: Language of the audio played → the subtitles wanted, "off" or a language.
+          additionalProperties: { type: string }
+          example: { en: en, fr: "off" }
       type: object
       required: [id, locale, createdAt, expiresAt]
       properties:
@@ -2328,6 +2358,7 @@ components:
         libraryId: { type: string, format: uuid }
         title: { type: string, description: Empty for episodes without metadata }
         originalTitle: { type: [string, "null"] }
+        originalLanguage: { type: [string, "null"], description: TMDB language the title was made in; seasons and episodes give their series' }
         year: { type: [integer, "null"] }
         overview: { type: [string, "null"] }
         tagline: { type: [string, "null"] }

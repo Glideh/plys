@@ -12,7 +12,29 @@ data class User(
     val locale: String,
     /** Starts the next episode when one ends; shared with the web player. */
     val autoplayNext: Boolean = false,
+    /** Track rules learnt from the user's choices, on any device; absent from older servers. */
+    val trackPreferences: TrackPreferences = TrackPreferences(),
 )
+
+/**
+ * Audio by original language of the title ("original" or a language) and subtitles by language of the audio played
+ * ("off" or a language), keyed by ISO 639-1 codes.
+ */
+@Serializable
+data class TrackPreferences(val audio: Map<String, String> = emptyMap(), val subtitles: Map<String, String> = emptyMap()) {
+    /** These rules once [patch] is applied; a null value forgets a rule. */
+    fun merge(patch: TrackRulesPatch): TrackPreferences = TrackPreferences(merged(audio, patch.audio), merged(subtitles, patch.subtitles))
+
+    private fun merged(rules: Map<String, String>, patch: Map<String, String?>): Map<String, String> =
+        (rules + patch.filterValues { it != null }.mapValues { it.value!! }) - patch.filterValues { it == null }.keys
+}
+
+/** Rules to add or, with a null value, to forget; the server keeps the others. */
+@Serializable
+data class TrackRulesPatch(val audio: Map<String, String?> = emptyMap(), val subtitles: Map<String, String?> = emptyMap())
+
+@Serializable
+data class TrackPreferencesRequest(val trackPreferences: TrackRulesPatch)
 
 @Serializable
 data class Session(val accessToken: String, val refreshToken: String, val user: User)
@@ -301,6 +323,8 @@ data class ItemDetail(
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
     val originalTitle: String? = null,
+    /** TMDB code of the original language; episodes carry their series'. Absent from older servers. */
+    val originalLanguage: String? = null,
     val tagline: String? = null,
     val runtimeMinutes: Int? = null,
     val rating: Double? = null,

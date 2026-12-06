@@ -372,7 +372,7 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
     if (version != null) when (menu) {
         "audio" -> ChoiceDialog(stringResource(R.string.audio), { menu = "" }) {
             items(version.audio, key = { it.index }) { track ->
-                Choice(track.trackLabel(), track.index == state.selection.audioIndex) { model.select(state.selection.copy(audioIndex = track.index)); menu = "" }
+                Choice(track.audioLabel(state.item), track.index == state.selection.audioIndex) { model.select(state.selection.copy(audioIndex = track.index)); menu = "" }
             }
         }
         "subtitles" -> ChoiceDialog(stringResource(R.string.subtitles), { menu = "" }) {

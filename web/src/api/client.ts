@@ -1,4 +1,5 @@
 import type { Locale } from '@/i18n'
+import type { TrackPreferences } from '@/utils/trackPreferences'
 
 export type ApiErrorCode =
   | 'validation'
@@ -58,6 +59,8 @@ export interface User {
   role: 'admin' | 'user'
   locale: Locale
   autoplayNext: boolean
+  /** Track rules learnt from the user's choices; only on the signed-in user, absent from older servers. */
+  trackPreferences?: TrackPreferences
   createdAt: string
   /** Present only when the user has an avatar; used as a cache-busting version. */
   avatarUpdatedAt?: string

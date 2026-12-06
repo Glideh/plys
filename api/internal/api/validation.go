@@ -1,7 +1,9 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -43,6 +45,68 @@ type userDTO struct {
 	CreatedAt    time.Time `json:"createdAt"`
 	// AvatarUpdatedAt is set when an avatar exists; the client uses it as a cache-busting version.
 	AvatarUpdatedAt *time.Time `json:"avatarUpdatedAt,omitempty"`
+	// TrackPreferences holds the track rules learnt from the user's choices; only sent to the user themselves.
+	TrackPreferences *trackPreferencesDTO `json:"trackPreferences,omitempty"`
+}
+
+// trackPreferencesDTO maps the original language of a title to the audio wanted ("original" or a language), and the
+// language of the audio played to the subtitles wanted ("off" or a language). Languages are ISO 639-1 codes.
+type trackPreferencesDTO struct {
+	Audio     map[string]string `json:"audio"`
+	Subtitles map[string]string `json:"subtitles"`
+}
+
+// trackPreferencesPatch sets or, with null, removes rules; the rules it leaves out are kept.
+type trackPreferencesPatch struct {
+	Audio     map[string]*string `json:"audio"`
+	Subtitles map[string]*string `json:"subtitles"`
+}
+
+const maxTrackRulesPerPatch = 100
+
+var trackLanguageRe = regexp.MustCompile(`^[a-z]{2,3}$`)
+
+func (p trackPreferencesPatch) validate() error {
+	if len(p.Audio)+len(p.Subtitles) > maxTrackRulesPerPatch {
+		return fmt.Errorf("at most %d track rules per update", maxTrackRulesPerPatch)
+	}
+	check := func(rules map[string]*string, special string) error {
+		for key, value := range rules {
+			if !trackLanguageRe.MatchString(key) {
+				return fmt.Errorf("invalid language %q", key)
+			}
+			// "off" would pass as a three-letter language.
+			if value != nil && *value != special && (*value == "off" || !trackLanguageRe.MatchString(*value)) {
+				return fmt.Errorf("invalid track rule %q: a language or %q", *value, special)
+			}
+		}
+		return nil
+	}
+	if err := check(p.Audio, "original"); err != nil {
+		return err
+	}
+	return check(p.Subtitles, "off")
+}
+
+func toTrackPreferencesDTO(raw []byte) trackPreferencesDTO {
+	out := trackPreferencesDTO{Audio: map[string]string{}, Subtitles: map[string]string{}}
+	// A malformed value reads as no rule: the clients then fall back to their defaults.
+	_ = json.Unmarshal(raw, &out)
+	if out.Audio == nil {
+		out.Audio = map[string]string{}
+	}
+	if out.Subtitles == nil {
+		out.Subtitles = map[string]string{}
+	}
+	return out
+}
+
+// toMeDTO is the user as they see themselves, with their own preferences.
+func toMeDTO(u store.User) userDTO {
+	dto := toUserDTO(u)
+	prefs := toTrackPreferencesDTO(u.TrackPreferences)
+	dto.TrackPreferences = &prefs
+	return dto
 }
 
 func toUserDTO(u store.User) userDTO {

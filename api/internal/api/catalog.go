@@ -306,6 +306,7 @@ type itemDetailDTO struct {
 	LibraryID        uuid.UUID     `json:"libraryId"`
 	Title            string        `json:"title"`
 	OriginalTitle    *string       `json:"originalTitle"`
+	OriginalLanguage *string       `json:"originalLanguage"`
 	Year             *int32        `json:"year"`
 	Overview         *string       `json:"overview"`
 	Tagline          *string       `json:"tagline"`
@@ -400,13 +401,14 @@ func (s *Server) getItem(w http.ResponseWriter, r *http.Request) {
 		httpx.InternalError(w, r, err)
 		return
 	}
-	// Seasons and episodes show the logo of their series.
-	var logoPath *string
-	if dto.Ancestors, logoPath, err = s.ancestors(r, it); err != nil {
+	// Seasons and episodes show the logo and original language of their series.
+	var top store.Item
+	if dto.Ancestors, top, err = s.ancestors(r, it); err != nil {
 		httpx.InternalError(w, r, err)
 		return
 	}
-	dto.LogoURL = imageURL(logoPath, "w500")
+	dto.LogoURL = imageURL(top.LogoPath, "w500")
+	dto.OriginalLanguage = top.OriginalLanguage
 	if dto.Versions, err = s.versions(r, it.ID); err != nil {
 		httpx.InternalError(w, r, err)
 		return
@@ -457,21 +459,21 @@ func (s *Server) getItem(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, dto)
 }
 
-// ancestors returns the chain from the top-level item down to the parent (series, season), and the logo of the
-// top-level item.
-func (s *Server) ancestors(r *http.Request, it store.Item) ([]ancestorDTO, *string, error) {
+// ancestors returns the chain from the top-level item down to the parent (series, season), and the top-level item
+// itself, which holds the logo and original language of the whole title.
+func (s *Server) ancestors(r *http.Request, it store.Item) ([]ancestorDTO, store.Item, error) {
 	out := []ancestorDTO{}
-	logo := it.LogoPath
+	top := it
 	for parent := it.ParentID; parent != nil; {
 		p, err := s.q.GetItem(r.Context(), *parent)
 		if err != nil {
-			return nil, nil, err
+			return nil, store.Item{}, err
 		}
 		out = append([]ancestorDTO{{ID: p.ID, Kind: p.Kind, Title: p.Title, SeasonNumber: p.SeasonNumber}}, out...)
-		logo = p.LogoPath
+		top = p
 		parent = p.ParentID
 	}
-	return out, logo, nil
+	return out, top, nil
 }
 
 func (s *Server) children(r *http.Request, id uuid.UUID) ([]childDTO, error) {

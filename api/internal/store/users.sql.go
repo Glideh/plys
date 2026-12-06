@@ -37,7 +37,7 @@ func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (username, password_hash, role, locale)
 VALUES ($1, $2, $3, $4)
-RETURNING id, username, password_hash, role, locale, created_at, updated_at, autoplay_next, avatar_updated_at, origin_peer_id, alias
+RETURNING id, username, password_hash, role, locale, created_at, updated_at, autoplay_next, avatar_updated_at, origin_peer_id, alias, track_preferences
 `
 
 type CreateUserParams struct {
@@ -67,6 +67,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.AvatarUpdatedAt,
 		&i.OriginPeerID,
 		&i.Alias,
+		&i.TrackPreferences,
 	)
 	return i, err
 }
@@ -81,7 +82,7 @@ func (q *Queries) DeleteUser(ctx context.Context, id uuid.UUID) error {
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, username, password_hash, role, locale, created_at, updated_at, autoplay_next, avatar_updated_at, origin_peer_id, alias FROM users WHERE id = $1
+SELECT id, username, password_hash, role, locale, created_at, updated_at, autoplay_next, avatar_updated_at, origin_peer_id, alias, track_preferences FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
@@ -99,12 +100,13 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.AvatarUpdatedAt,
 		&i.OriginPeerID,
 		&i.Alias,
+		&i.TrackPreferences,
 	)
 	return i, err
 }
 
 const getUserByUsername = `-- name: GetUserByUsername :one
-SELECT id, username, password_hash, role, locale, created_at, updated_at, autoplay_next, avatar_updated_at, origin_peer_id, alias FROM users WHERE lower(username) = lower($1) AND origin_peer_id IS NULL
+SELECT id, username, password_hash, role, locale, created_at, updated_at, autoplay_next, avatar_updated_at, origin_peer_id, alias, track_preferences FROM users WHERE lower(username) = lower($1) AND origin_peer_id IS NULL
 `
 
 // Shadow users of paired peers never log in here.
@@ -123,6 +125,7 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User,
 		&i.AvatarUpdatedAt,
 		&i.OriginPeerID,
 		&i.Alias,
+		&i.TrackPreferences,
 	)
 	return i, err
 }
@@ -218,7 +221,7 @@ func (q *Queries) ListRemoteUserIDs(ctx context.Context, originPeerID *uuid.UUID
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, username, password_hash, role, locale, created_at, updated_at, autoplay_next, avatar_updated_at, origin_peer_id, alias FROM users ORDER BY lower(coalesce(alias, username))
+SELECT id, username, password_hash, role, locale, created_at, updated_at, autoplay_next, avatar_updated_at, origin_peer_id, alias, track_preferences FROM users ORDER BY lower(coalesce(alias, username))
 `
 
 func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
@@ -242,6 +245,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.AvatarUpdatedAt,
 			&i.OriginPeerID,
 			&i.Alias,
+			&i.TrackPreferences,
 		); err != nil {
 			return nil, err
 		}
@@ -263,8 +267,46 @@ func (q *Queries) LockUsers(ctx context.Context) error {
 	return err
 }
 
+const mergeUserTrackPreferences = `-- name: MergeUserTrackPreferences :one
+UPDATE users
+SET track_preferences = jsonb_strip_nulls(jsonb_build_object(
+        'audio', coalesce(track_preferences->'audio', '{}') || coalesce($1::jsonb->'audio', '{}'),
+        'subtitles', coalesce(track_preferences->'subtitles', '{}') || coalesce($1::jsonb->'subtitles', '{}')
+    )),
+    updated_at = now()
+WHERE id = $2
+RETURNING id, username, password_hash, role, locale, created_at, updated_at, autoplay_next, avatar_updated_at, origin_peer_id, alias, track_preferences
+`
+
+type MergeUserTrackPreferencesParams struct {
+	Patch []byte
+	ID    uuid.UUID
+}
+
+// Merges each rule set key by key in one statement, so that devices learning at the same time keep each other's
+// rules; a null value removes the rule.
+func (q *Queries) MergeUserTrackPreferences(ctx context.Context, arg MergeUserTrackPreferencesParams) (User, error) {
+	row := q.db.QueryRow(ctx, mergeUserTrackPreferences, arg.Patch, arg.ID)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.PasswordHash,
+		&i.Role,
+		&i.Locale,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.AutoplayNext,
+		&i.AvatarUpdatedAt,
+		&i.OriginPeerID,
+		&i.Alias,
+		&i.TrackPreferences,
+	)
+	return i, err
+}
+
 const setUserAlias = `-- name: SetUserAlias :one
-UPDATE users SET alias = $1, updated_at = now() WHERE id = $2 RETURNING id, username, password_hash, role, locale, created_at, updated_at, autoplay_next, avatar_updated_at, origin_peer_id, alias
+UPDATE users SET alias = $1, updated_at = now() WHERE id = $2 RETURNING id, username, password_hash, role, locale, created_at, updated_at, autoplay_next, avatar_updated_at, origin_peer_id, alias, track_preferences
 `
 
 type SetUserAliasParams struct {
@@ -287,6 +329,7 @@ func (q *Queries) SetUserAlias(ctx context.Context, arg SetUserAliasParams) (Use
 		&i.AvatarUpdatedAt,
 		&i.OriginPeerID,
 		&i.Alias,
+		&i.TrackPreferences,
 	)
 	return i, err
 }
@@ -298,7 +341,7 @@ SET role          = coalesce($1, role),
     password_hash = coalesce($3, password_hash),
     updated_at    = now()
 WHERE id = $4
-RETURNING id, username, password_hash, role, locale, created_at, updated_at, autoplay_next, avatar_updated_at, origin_peer_id, alias
+RETURNING id, username, password_hash, role, locale, created_at, updated_at, autoplay_next, avatar_updated_at, origin_peer_id, alias, track_preferences
 `
 
 type UpdateUserParams struct {
@@ -328,6 +371,7 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 		&i.AvatarUpdatedAt,
 		&i.OriginPeerID,
 		&i.Alias,
+		&i.TrackPreferences,
 	)
 	return i, err
 }
@@ -338,7 +382,7 @@ SET autoplay_next = coalesce($1, autoplay_next),
     locale        = coalesce($2, locale),
     updated_at    = now()
 WHERE id = $3
-RETURNING id, username, password_hash, role, locale, created_at, updated_at, autoplay_next, avatar_updated_at, origin_peer_id, alias
+RETURNING id, username, password_hash, role, locale, created_at, updated_at, autoplay_next, avatar_updated_at, origin_peer_id, alias, track_preferences
 `
 
 type UpdateUserPreferencesParams struct {
@@ -362,6 +406,7 @@ func (q *Queries) UpdateUserPreferences(ctx context.Context, arg UpdateUserPrefe
 		&i.AvatarUpdatedAt,
 		&i.OriginPeerID,
 		&i.Alias,
+		&i.TrackPreferences,
 	)
 	return i, err
 }

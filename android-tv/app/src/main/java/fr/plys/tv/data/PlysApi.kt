@@ -3,7 +3,11 @@ package fr.plys.tv.data
 import fr.plys.tv.BuildConfig
 import java.io.IOException
 import java.time.Instant
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -84,6 +88,9 @@ class PlysApi(
         encodeDefaults = true
     }
     private val mutex = Mutex()
+    // Outlives the screens that start its work, so that leaving the player does not cancel a save.
+    // Saves nobody waits for: an unexpected failure only loses the save instead of crashing the app.
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> })
     private var base: HttpUrl? = null
     private var session: Session? = null
     private var localServerId: String? = null
@@ -94,6 +101,8 @@ class PlysApi(
     val savedServer: String get() = store.server()
     /** The signed-in user's preference, as the server last returned it. */
     val autoplayNext: Boolean get() = session?.user?.autoplayNext ?: false
+    /** The track rules of the signed-in user, with those learnt on this device not yet saved. */
+    val trackPreferences: TrackPreferences get() = session?.user?.trackPreferences ?: TrackPreferences()
 
     // Rotation is serialized with all API calls; a refresh token must never be submitted twice.
     private suspend fun <T> locked(action: suspend () -> T): T = withContext(Dispatchers.IO) {
@@ -177,6 +186,25 @@ class PlysApi(
         val user = decode<User>(request("me", "PATCH", json.encodeToString(AutoplayRequest(enabled))))
         session = session?.copy(user = user)
         user.autoplayNext
+    }
+
+    /**
+     * Applies track rules learnt from the user's choices at once, then saves them on the server in the background, which
+     * merges them with the rules learnt on other devices. A failed save only loses these rules.
+     */
+    fun learnTrackRules(patch: TrackRulesPatch) {
+        val current = session ?: return
+        session = current.copy(user = current.user.copy(trackPreferences = current.user.trackPreferences.merge(patch)))
+        background.launch {
+            try {
+                locked {
+                    val user = decode<User>(request("me", "PATCH", json.encodeToString(TrackPreferencesRequest(patch))))
+                    session = session?.copy(user = user)
+                }
+            } catch (_: ClientException) {
+            } catch (_: IOException) {
+            }
+        }
     }
 
     /** Public identity of the signed-in server, shown at the bottom of the side rail. */

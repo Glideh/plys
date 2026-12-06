@@ -87,7 +87,7 @@ func (s *Server) writeSession(w http.ResponseWriter, status int, sess session, d
 		AccessToken: sess.accessToken,
 		TokenType:   "Bearer",
 		ExpiresAt:   sess.expiresAt,
-		User:        toUserDTO(sess.user),
+		User:        toMeDTO(sess.user),
 	}
 	if delivery == deliveryCookie {
 		http.SetCookie(w, s.refreshCookie(sess.refreshToken, int(refreshTTL.Seconds())))

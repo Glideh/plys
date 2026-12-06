@@ -195,17 +195,18 @@ type Setting struct {
 }
 
 type User struct {
-	ID              uuid.UUID
-	Username        string
-	PasswordHash    string
-	Role            string
-	Locale          string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	AutoplayNext    bool
-	AvatarUpdatedAt *time.Time
-	OriginPeerID    *uuid.UUID
-	Alias           *string
+	ID               uuid.UUID
+	Username         string
+	PasswordHash     string
+	Role             string
+	Locale           string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	AutoplayNext     bool
+	AvatarUpdatedAt  *time.Time
+	OriginPeerID     *uuid.UUID
+	Alias            *string
+	TrackPreferences []byte
 }
 
 type UserAvatar struct {

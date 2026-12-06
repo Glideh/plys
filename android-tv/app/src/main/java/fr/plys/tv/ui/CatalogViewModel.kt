@@ -109,7 +109,6 @@ private const val SEARCH_DEBOUNCE_MS = 350L
 class CatalogViewModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
     val api = (application as PlysApplication).api
     val updater = (application as PlysApplication).updater
-    private val trackLanguages = TrackLanguageStore(application)
     private val mutableState = MutableStateFlow(CatalogState())
     val state = mutableState.asStateFlow()
     private val history = mutableListOf<Screen>()
@@ -366,7 +365,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
         val shown = shownCopy(item, source, copies)
         val shownItem = withTitleWatchlist(shown.item, shown.source)
         val target = playTarget(shownItem, shown.source)
-        navigate(Screen.Detail(shownItem, shown.source, grouped, trackLanguages.read().selection(target ?: shownItem), target, copies))
+        navigate(Screen.Detail(shownItem, shown.source, grouped, api.trackPreferences.selection(target ?: shownItem), target, copies))
     }
 
     /**
@@ -402,7 +401,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
             playback = playable,
             playbackPosition = shown.item.playTarget?.positionSeconds ?: playable.positionSeconds,
             playbackSource = shown.source,
-            playbackSelection = trackLanguages.read().selection(playable),
+            playbackSelection = api.trackPreferences.selection(playable),
         )
     }
 
@@ -437,7 +436,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
         val screen = mutableState.value.screen as? Screen.Detail ?: return@perform
         val item = withTitleWatchlist(api.item(source.itemId, source), source)
         val target = playTarget(item, source)
-        mutableState.value = mutableState.value.copy(screen = screen.copy(item = item, source = source, selection = trackLanguages.read().selection(target ?: item), target = target))
+        mutableState.value = mutableState.value.copy(screen = screen.copy(item = item, source = source, selection = api.trackPreferences.selection(target ?: item), target = target))
     }
 
     /** Picks a version; one held by another server shows that server's copy, with its own progress and watched state. */
@@ -451,7 +450,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
                 // Keeps what was loaded for the copy left, so coming back to it shows its latest state.
                 copies = screen.copies.map { if (screen.isShown(it)) TitleCopy(screen.source, screen.item) else it },
             )
-        mutableState.value = mutableState.value.copy(screen = next.copy(selection = trackLanguages.read().selection(next.playable, choice.version.id)))
+        mutableState.value = mutableState.value.copy(screen = next.copy(selection = api.trackPreferences.selection(next.playable, choice.version.id)))
     }
 
     /** The episode a series or season would play; null for playable items or when it cannot be loaded. */
@@ -468,16 +467,18 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
             target == null -> screen.selection.normalized(item)
             screen.target?.id == target.id -> screen.selection.normalized(target)
             screen.target != null -> screen.selection.forNext(screen.target, target)
-            else -> trackLanguages.read().selection(target)
+            else -> api.trackPreferences.selection(target)
         }
         return screen.copy(item = item, target = target, selection = selection)
     }
 
-    /** A track picked on the detail page also becomes the language preferred for the next titles. */
+    /** A track picked on the detail page also teaches the rules the next titles open with. */
     fun selectPlayback(selection: PlaybackSelection) {
         val screen = mutableState.value.screen as? Screen.Detail ?: return
-        val next = selection.normalized(screen.playable)
-        trackLanguages.remember(screen.playable, screen.selection.normalized(screen.playable), next)
+        val previous = screen.selection.normalized(screen.playable)
+        val picked = selection.normalized(screen.playable)
+        learnedRules(screen.playable, previous, picked)?.let(api::learnTrackRules)
+        val next = api.trackPreferences.afterPick(screen.playable, previous, picked)
         mutableState.value = mutableState.value.copy(screen = screen.copy(selection = next))
     }
 
@@ -504,7 +505,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
         val chosenFor = screen?.playable ?: item
         val playable = if (target == null) item
             else screen?.target?.takeIf { it.id == target.id } ?: api.item(target.id, source)
-        val selection = screen?.selection ?: trackLanguages.read().selection(chosenFor)
+        val selection = screen?.selection ?: api.trackPreferences.selection(chosenFor)
         if (playable.playableVersion == null) {
             throw ClientException(fr.plys.tv.data.Failure.NOT_FOUND)
         }

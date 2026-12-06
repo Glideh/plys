@@ -2,7 +2,9 @@ package fr.plys.tv.data
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
@@ -144,6 +146,20 @@ class PlysApiTest {
         assertEquals("""{"autoplayNext":true}""", request.body.readUtf8())
         assertEquals("Bearer access-1", request.getHeader("Authorization"))
         assertTrue(api.autoplayNext)
+    }
+
+    @Test fun `learnt track rules apply at once and are merged on the server`() = runBlocking {
+        login()
+        json("""{"id":"u","username":"viewer","locale":"fr","trackPreferences":{"audio":{"en":"original","ja":"fr"},"subtitles":{}}}""")
+        api.learnTrackRules(TrackRulesPatch(audio = mapOf("en" to "original")))
+        assertEquals(TrackPreferences(audio = mapOf("en" to "original")), api.trackPreferences)
+        val request = server.takeRequest()
+        assertEquals("PATCH", request.method)
+        assertEquals("/api/v1/me", request.path)
+        assertEquals("""{"trackPreferences":{"audio":{"en":"original"},"subtitles":{}}}""", request.body.readUtf8())
+        // The server's answer holds the rules learnt on other devices too.
+        withTimeout(5_000) { while (api.trackPreferences.audio.size < 2) delay(10) }
+        assertEquals(mapOf("en" to "original", "ja" to "fr"), api.trackPreferences.audio)
     }
 
     @Test fun `first run requires setup in web client`() = runBlocking {
