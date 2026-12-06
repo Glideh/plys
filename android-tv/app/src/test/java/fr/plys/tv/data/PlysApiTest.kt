@@ -527,7 +527,7 @@ class PlysApiTest {
         assertEquals(9, item.versions.single().subtitles.single().index)
     }
 
-    @Test fun `version changes discard invalid tracks and next episode preserves languages`() {
+    @Test fun `version changes discard invalid tracks`() {
         val item = ItemDetail("film", "movie", "Film", versions = listOf(
             Version("first", "1080p", audio = listOf(MediaTrack(1, "en", default = true), MediaTrack(7, "fr")), subtitles = listOf(MediaTrack(9, "fr"))),
             Version("second", "720p", audio = listOf(MediaTrack(3, "en", default = true)), subtitles = listOf(MediaTrack(5, "en"))),
@@ -535,12 +535,9 @@ class PlysApiTest {
         val french = PlaybackSelection("first", 7, 9).normalized(item)
         assertEquals(PlaybackSelection("first", 7, 9), french)
         assertEquals(PlaybackSelection("second", 3, null), PlaybackSelection("second", 7, 9).normalized(item))
-        val next = item.copy(id = "next", versions = listOf(Version("next-version", "1080p", audio = listOf(MediaTrack(12, "en", default = true), MediaTrack(14, "fr")), subtitles = listOf(MediaTrack(17, "fr")))))
-        assertEquals(PlaybackSelection("next-version", 14, 17), french.forNext(item, next))
-        assertNull(french.copy(subtitleIndex = null).forNext(item, next).subtitleIndex)
     }
 
-    @Test fun `downloaded subtitles are kept across versions and episodes by language`() {
+    @Test fun `downloaded subtitles are kept only when valid for the selected version`() {
         val item = ItemDetail("film", "movie", "Film", versions = listOf(
             Version("first", "1080p", subtitles = listOf(MediaTrack(9, "fre")), externalSubtitles = listOf(ExternalSubtitle("ext-fr", "fr"))),
             Version("second", "720p"),
@@ -549,8 +546,6 @@ class PlysApiTest {
         assertEquals("ext-fr", external.externalSubtitleId)
         assertNull(PlaybackSelection("first", null, 9, "ext-fr").normalized(item).externalSubtitleId)
         assertNull(PlaybackSelection("second", null, null, "ext-fr").normalized(item).externalSubtitleId)
-        val next = item.copy(id = "next", versions = listOf(Version("next-version", "1080p", externalSubtitles = listOf(ExternalSubtitle("ext-en", "en"), ExternalSubtitle("ext-fr-2", "fr")))))
-        assertEquals("ext-fr-2", external.forNext(item, next).externalSubtitleId)
     }
 
     @Test fun `online subtitle search and download use API contracts`() = runBlocking {

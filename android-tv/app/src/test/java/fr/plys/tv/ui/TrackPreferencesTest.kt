@@ -50,6 +50,24 @@ class TrackPreferencesTest {
         assertEquals(PlaybackSelection("v", audioIndex = 1), quiet.selection(english, ui = "fr"))
     }
 
+    @Test fun `next title selection follows its rules instead of the previous track language`() {
+        val next = ItemDetail(
+            "next", "episode", "Episode",
+            versions = listOf(Version(
+                "next-version", "1080p",
+                audio = listOf(MediaTrack(10, "ja", default = true), MediaTrack(11, "fr")),
+                subtitles = listOf(MediaTrack(12, "en"), MediaTrack(13, "fr")),
+            )),
+            children = emptyList(),
+            originalLanguage = "ja",
+        )
+        val rules = TrackPreferences(audio = mapOf("ja" to ORIGINAL), subtitles = mapOf("ja" to "en"))
+        assertEquals(
+            PlaybackSelection("next-version", audioIndex = 10, subtitleIndex = 12),
+            rules.selection(next, ui = "fr"),
+        )
+    }
+
     @Test fun `without an original language the interface language still applies`() {
         assertEquals(PlaybackSelection("v", audioIndex = 2), none.selection(english.copy(originalLanguage = null), ui = "fr"))
         assertEquals(PlaybackSelection("v", audioIndex = 1), none.selection(english.copy(originalLanguage = null), ui = "de"))

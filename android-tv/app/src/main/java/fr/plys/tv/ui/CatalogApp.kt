@@ -154,7 +154,7 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
                     }
                     when (val screen = state.screen) {
                         Screen.Splash, Screen.Login -> Unit
-                        is Screen.Home -> key("home") { HomeScreen(screen.data, model, state.libraries, state.catalogCounts, state.recent, state.search) }
+                        is Screen.Home -> key(screen.navigation) { HomeScreen(screen.data, model, state.libraries, state.catalogCounts, state.recent, state.search, screen.navigation) }
                         Screen.Search -> key("search") { SearchScreen(state.search, model, state.searchFocusRequested) }
                         is Screen.Libraries -> key("libraries") {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

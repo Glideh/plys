@@ -68,6 +68,10 @@ not create them). Do not run builds and instrumented tests concurrently on the s
 Instrumented tests use fixture data. Also check real-media playback, resume and
 background/foreground transitions on the target device.
 
+Returning from a detail page with the remote's Back button restores the home
+screen's vertical scroll, each row's horizontal scroll and the focused card.
+Refreshing the home data on return does not reset this navigation state.
+
 ## Run on a TV
 
 Enable ADB debugging on the device, then run from the repository root:

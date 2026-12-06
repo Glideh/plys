@@ -295,7 +295,7 @@ class PlayerController(
                     attempt(notify = true) { report(ended = mutableState.value.ended) }
                     stopSession()
                     val nextItem = api.item(next.id, source)
-                    selection = selection.forNext(mutableState.value.item, nextItem)
+                    selection = api.trackPreferences.selection(nextItem)
                     mutableState.value = PlayerState(
                         nextItem, next.positionSeconds, nextItem.playableVersion?.durationSeconds ?: 0.0, selection = selection,
                     )

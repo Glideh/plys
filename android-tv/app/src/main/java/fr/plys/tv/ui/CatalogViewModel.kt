@@ -39,7 +39,7 @@ sealed interface Screen {
     data object Splash : Screen
     data object Login : Screen
     data class Libraries(val items: List<Library>) : Screen
-    data class Home(val data: HomeResponse) : Screen
+    data class Home(val data: HomeResponse, val navigation: HomeNavigation = HomeNavigation()) : Screen
     data class Watchlist(val data: WatchlistResponse) : Screen
     /** The global search, opened from the rail: empty at first, back returns to where it was opened from. */
     data object Search : Screen
@@ -195,16 +195,17 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
         clearCatalogState()
     }
 
-    private suspend fun loadHome() {
+    private suspend fun loadHome(previous: Screen.Home? = null) {
         countsJob?.cancel()
         mutableState.value = mutableState.value.copy(libraries = api.libraries())
-        mutableState.value = mutableState.value.copy(screen = Screen.Home(HomeResponse()))
+        if (previous == null) mutableState.value = mutableState.value.copy(screen = Screen.Home(HomeResponse()))
         try {
-            mutableState.value = mutableState.value.copy(screen = Screen.Home(api.home()))
+            val data = api.home()
+            mutableState.value = mutableState.value.copy(screen = previous?.copy(data = data) ?: Screen.Home(data))
         } catch (error: ClientException) {
             if (!api.signedIn) throw error
             mutableState.value = mutableState.value.copy(error = error, canRetry = true)
-            retryAction = { loadHome() }
+            retryAction = { loadHome(previous) }
         }
         refreshCatalogCounts()
         refreshServerVersion()
@@ -462,11 +463,10 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
     private suspend fun refreshed(screen: Screen.Detail): Screen.Detail {
         val item = withTitleWatchlist(api.item(screen.item.id, screen.source), screen.source)
         val target = playTarget(item, screen.source)
-        // Keep the chosen tracks while the same episode stays next; a new episode follows them by language.
+        // Keep the selection while the same episode stays next; a new episode follows the user's rules.
         val selection = when {
             target == null -> screen.selection.normalized(item)
             screen.target?.id == target.id -> screen.selection.normalized(target)
-            screen.target != null -> screen.selection.forNext(screen.target, target)
             else -> api.trackPreferences.selection(target)
         }
         return screen.copy(item = item, target = target, selection = selection)
@@ -513,7 +513,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
             playback = playable,
             playbackPosition = if (restart) 0.0 else target?.positionSeconds ?: playable.positionSeconds,
             playbackSource = source,
-            playbackSelection = if (playable.id == chosenFor.id) selection.normalized(playable) else selection.forNext(chosenFor, playable),
+            playbackSelection = if (playable.id == chosenFor.id) selection.normalized(playable) else api.trackPreferences.selection(playable),
         )
     }
 
@@ -547,7 +547,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
         perform {
             val refreshed = when (screen) {
                 Screen.Splash, Screen.Login, Screen.Search -> screen
-                is Screen.Home -> { loadHome(); mutableState.value.screen }
+                is Screen.Home -> { loadHome(screen); mutableState.value.screen }
                 is Screen.Libraries -> Screen.Libraries(api.libraries())
                 is Screen.Watchlist -> Screen.Watchlist(api.watchlist())
                 is Screen.Catalog -> screen

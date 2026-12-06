@@ -262,20 +262,6 @@ data class PlaybackSelection(
         val external = externalSubtitleId?.takeIf { id -> subtitle == null && selected.externalSubtitles.any { it.id == id } }
         return PlaybackSelection(selected.id, audio?.index, subtitle, external)
     }
-
-    fun forNext(previous: ItemDetail, next: ItemDetail): PlaybackSelection {
-        val current = version(previous)
-        val selected = next.playableVersion ?: return PlaybackSelection()
-        val audioLanguage = current?.audio?.firstOrNull { it.index == audioIndex }?.language?.takeIf { it.isNotBlank() }
-        val subtitleLanguage = current?.subtitles?.firstOrNull { it.index == subtitleIndex }?.language?.takeIf { it.isNotBlank() }
-        val externalLanguage = current?.externalSubtitles?.firstOrNull { it.id == externalSubtitleId }?.language
-        return PlaybackSelection(selected.id,
-            selected.audio.firstOrNull { audioLanguage != null && it.language == audioLanguage }?.index,
-            selected.subtitles.firstOrNull { subtitleLanguage != null && it.language == subtitleLanguage }?.index,
-            // A subtitle downloaded for the previous episode keeps its language when the next one has one too.
-            selected.externalSubtitles.firstOrNull { externalLanguage != null && it.language == externalLanguage }?.id,
-        ).normalized(next)
-    }
 }
 
 @Serializable

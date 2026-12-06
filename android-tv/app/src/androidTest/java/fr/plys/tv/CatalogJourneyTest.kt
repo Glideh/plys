@@ -93,6 +93,86 @@ class CatalogJourneyTest {
         screenshot("home-rows")
     }
 
+    @Test fun homeBackRestoresBothScrollAxesAndFocusAfterRefresh() {
+        val homeRequests = AtomicInteger()
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val path = request.requestUrl!!.encodedPath
+                    val body = when {
+                        path == "/api/v1/setup/status" -> """{"needsSetup":false}"""
+                        path == "/api/v1/auth/login" -> """{"accessToken":"home-back","refreshToken":"home-back-refresh","user":{"id":"viewer","username":"Viewer","locale":"en"}}"""
+                        path == "/api/v1/auth/logout" -> "{}"
+                        path == "/api/v1/server" -> """{"id":"local"}"""
+                        path == "/api/v1/libraries" -> """{"items":[]}"""
+                        path == "/api/v1/me/home" -> {
+                            val revision = homeRequests.incrementAndGet()
+                            """{"continueWatching":[{"id":"resume","kind":"movie","title":"Resume $revision","source":{"serverId":"local"}}],"nextUp":[{"id":"next","kind":"episode","title":"Next episode","source":{"serverId":"local"}}]}"""
+                        }
+                        path == "/api/v1/kinds/movies/items" -> {
+                            val items = JSONArray()
+                            repeat(20) { index ->
+                                items.put(JSONObject().put("id", "recent-$index").put("kind", "movie").put("title", "Recent movie $index"))
+                            }
+                            JSONObject().put("items", items).put("total", 20).put("offset", 0).put("limit", 20).toString()
+                        }
+                        path.startsWith("/api/v1/kinds/") -> """{"items":[],"total":0,"offset":0,"limit":20}"""
+                        path.startsWith("/api/v1/items/recent-") -> {
+                            val index = path.substringAfterLast("-").toInt()
+                            """{"id":"recent-$index","kind":"movie","title":"Recent movie $index","versions":[{"id":"version","label":"1080p"}],"children":[]}"""
+                        }
+                        else -> return MockResponse().setResponseCode(404)
+                    }
+                    return MockResponse().setHeader("Content-Type", "application/json").setBody(body)
+                }
+            }
+            server.start()
+            val serverAddress = server.url("/").toString()
+            val model = ViewModelProvider(rule.activity)[CatalogViewModel::class.java]
+            rule.waitUntil(10000) { !model.state.value.loading }
+            rule.runOnIdle { model.login(serverAddress, "viewer", "fixture-password") }
+            rule.waitUntil(10000) { !model.state.value.loading && model.state.value.recent[CatalogKind.MOVIES]?.size == 20 }
+            rule.onNodeWithText("Resume 1").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+            rule.onNodeWithText("Next episode").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+            rule.onNodeWithText(text(R.string.movies)).assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+            rule.onNodeWithText("Recent movie 0").assertIsFocused()
+            repeat(19) { rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) } }
+
+            for (index in listOf(19, 18)) {
+                val card = rule.onNodeWithText("Recent movie $index")
+                card.assertIsFocused().assertIsDisplayed()
+                val bounds = card.getUnclippedBoundsInRoot()
+                val navigation = (model.state.value.screen as Screen.Home).navigation
+                val columnIndex = navigation.column.firstVisibleItemIndex
+                val columnOffset = navigation.column.firstVisibleItemScrollOffset
+                val row = navigation.row("recent-movies")
+                val rowIndex = row.firstVisibleItemIndex
+                val rowOffset = row.firstVisibleItemScrollOffset
+                assertTrue(columnIndex > 0 || columnOffset > 0)
+                assertTrue(rowIndex > 0)
+                card.performKeyInput { pressKey(Key.DirectionCenter) }
+                rule.waitUntil(10000) { model.state.value.screen is Screen.Detail && !model.state.value.loading }
+                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                rule.waitUntil(10000) { model.state.value.screen is Screen.Home && !model.state.value.loading }
+
+                card.assertIsFocused().assertIsDisplayed()
+                val restoredBounds = card.getUnclippedBoundsInRoot()
+                assertEquals(bounds.left.value, restoredBounds.left.value, 1f)
+                assertEquals(bounds.top.value, restoredBounds.top.value, 1f)
+                assertEquals(columnIndex, navigation.column.firstVisibleItemIndex)
+                assertEquals(columnOffset, navigation.column.firstVisibleItemScrollOffset)
+                assertEquals(rowIndex, row.firstVisibleItemIndex)
+                assertEquals(rowOffset, row.firstVisibleItemScrollOffset)
+                val home = model.state.value.screen as Screen.Home
+                assertTrue(home.navigation === navigation)
+                assertEquals("Resume ${homeRequests.get()}", home.data.continueWatching.single().title)
+                card.performKeyInput { pressKey(Key.DirectionLeft) }
+            }
+            rule.runOnIdle { model.logout() }
+            rule.waitUntil(10000) { !model.state.value.loading }
+        }
+    }
+
     @Test fun missingHomeStillShowsCatalogCounts() {
         MockWebServer().use { server ->
             server.dispatcher = object : Dispatcher() {
@@ -556,6 +636,82 @@ class CatalogJourneyTest {
             assertEquals(first.left, seventh.left)
         } finally {
             list.close()
+        }
+    }
+
+    @Test fun globalSearchFromHomeAndSideRail() {
+        val queries = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val url = request.requestUrl!!
+                    val body = when (url.encodedPath) {
+                        "/api/v1/setup/status" -> """{"needsSetup":false}"""
+                        "/api/v1/auth/login" -> """{"accessToken":"global-search","refreshToken":"global-search-refresh","user":{"id":"viewer","username":"Viewer","locale":"en"}}"""
+                        "/api/v1/auth/logout" -> "{}"
+                        "/api/v1/server" -> """{"id":"local"}"""
+                        "/api/v1/libraries" -> """{"items":[]}"""
+                        "/api/v1/me/home" -> "{}"
+                        "/api/v1/search" -> {
+                            val query = checkNotNull(url.queryParameter("query"))
+                            queries.add(query)
+                            """{"groups":[{"kind":"movies","items":[{"id":"first","kind":"movie","title":"$query movie 1"},{"id":"second","kind":"movie","title":"$query movie 2"}],"total":2},{"kind":"series","items":[{"id":"series","kind":"series","title":"$query series"}],"total":1}]}"""
+                        }
+                        "/api/v1/items/second" -> """{"id":"second","kind":"movie","title":"Home movie 2","versions":[{"id":"version","label":"1080p"}],"children":[]}"""
+                        else -> if (url.encodedPath.startsWith("/api/v1/kinds/")) """{"items":[],"total":0,"offset":0,"limit":20}"""
+                            else return MockResponse().setResponseCode(404)
+                    }
+                    return MockResponse().setHeader("Content-Type", "application/json").setBody(body)
+                }
+            }
+            server.start()
+            val address = server.url("/").toString()
+            val model = ViewModelProvider(rule.activity)[CatalogViewModel::class.java]
+            rule.waitUntil(10000) { !model.state.value.loading }
+            rule.runOnIdle { model.login(address, "viewer", "fixture-password") }
+            try {
+                rule.waitUntil(10000) { model.state.value.screen is Screen.Home && !model.state.value.loading }
+                val globalSearch = hasContentDescription(text(R.string.search_everything))
+                val field = rule.onNode(globalSearch)
+                val input = rule.onNode(hasSetTextAction() and hasAnyAncestor(globalSearch), useUnmergedTree = true)
+                rule.onNodeWithText(text(R.string.movies)).assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
+                field.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+                for (query in listOf("Home", "Rail")) {
+                    input.assertIsFocused().performTextReplacement(query)
+                    rule.waitUntil(5000) { model.state.value.search.result?.groups?.firstOrNull()?.items?.firstOrNull()?.title == "$query movie 1" }
+                    input.assertIsFocused()
+                    rule.onNodeWithText("$query movie 1").assertIsDisplayed()
+                    rule.onNodeWithText("$query series").assertExists()
+                    input.performImeAction()
+                    field.assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+                    rule.onNode(hasText("$query movie 1").or(hasText("$query movie 2")) and isFocused()).assertExists()
+                    if (rule.onAllNodes(hasText("$query movie 1") and isFocused()).fetchSemanticsNodes().isNotEmpty()) {
+                        rule.onNodeWithText("$query movie 1").performKeyInput { pressKey(Key.DirectionRight) }
+                    }
+                    val second = rule.onNodeWithText("$query movie 2").assertIsFocused()
+                    if (query == "Home") {
+                        second.performKeyInput { pressKey(Key.DirectionCenter) }
+                        rule.waitUntil(10000) { model.state.value.screen is Screen.Detail && !model.state.value.loading }
+                        rule.waitForIdle()
+                        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                        rule.waitUntil(10000) { model.state.value.screen is Screen.Home && !model.state.value.loading }
+                        second.assertIsFocused()
+                        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                        rule.waitUntil(5000) { model.state.value.search.query.isEmpty() }
+                        val railSearch = text(R.string.search)
+                        rule.onNode((hasContentDescription(railSearch) or hasText(railSearch)) and hasClickAction()).activate()
+                        rule.waitUntil(5000) { model.state.value.screen == Screen.Search }
+                    }
+                }
+                assertEquals(listOf("Home", "Rail"), queries.toList())
+                rule.waitForIdle()
+                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                rule.waitUntil(10000) { model.state.value.screen is Screen.Home && !model.state.value.loading }
+                assertEquals("", model.state.value.search.query)
+            } finally {
+                rule.runOnIdle { model.logout() }
+                rule.waitUntil(10000) { model.state.value.screen == Screen.Login && !model.state.value.loading }
+            }
         }
     }
 
