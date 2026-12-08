@@ -88,7 +88,9 @@ to build and install the signed release variant. Updating an existing installati
 requires the same signing key.
 
 Initialize the server and create an account through the web client first. Sign in
-on the TV with the server's root URL. For the development API, use
+on the TV with the server's root URL. After entering the URL, choose **Phone** to
+sign in by scanning a QR code instead of typing your credentials on the TV.
+For the development API, use
 `http://<LAN-IP>:8080` on a TV or `http://10.0.2.2:8080` on the Android emulator.
 `localhost` refers to the device itself. Use HTTP only on a trusted local network;
 HTTPS certificates must be trusted by Android.

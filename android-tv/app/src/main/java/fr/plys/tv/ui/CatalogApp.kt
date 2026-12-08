@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -82,6 +83,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
@@ -236,18 +238,19 @@ private fun Login(model: CatalogViewModel, state: CatalogState) {
                 Icon(Icons.Outlined.Lock, contentDescription = null, tint = Plys.Subtle, modifier = Modifier.size(16.dp))
                 Text(stringResource(R.string.http_warning), style = MaterialTheme.typography.bodySmall, color = Plys.Subtle)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = {
-                    model.login(server, username.trim(), password)
-                    password = ""
-                }, primary = true,
-                    enabled = !loading && server.isNotBlank() && username.isNotBlank() && password.isNotEmpty()) {
-                    Text(stringResource(R.string.sign_in), color = LocalContentColor.current, maxLines = 1, softWrap = false)
-                }
+            Row(Modifier.align(Alignment.End).width(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = { model.loginWithPhone(server) }, modifier = Modifier.weight(1f), enabled = !loading && server.isNotBlank()) {
                     Icon(Icons.Outlined.QrCode2, contentDescription = null, modifier = Modifier.size(20.dp), tint = LocalContentColor.current)
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.sign_in_with_phone), color = LocalContentColor.current, maxLines = 1, softWrap = false)
+                }
+                Button(onClick = {
+                    model.login(server, username.trim(), password)
+                    password = ""
+                }, modifier = Modifier.weight(1f), primary = true,
+                    enabled = !loading && server.isNotBlank() && username.isNotBlank() && password.isNotEmpty()) {
+                    Text(stringResource(R.string.sign_in), modifier = Modifier.fillMaxWidth(),
+                        color = LocalContentColor.current, textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
                 }
             }
         }

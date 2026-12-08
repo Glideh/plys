@@ -12,6 +12,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -313,7 +314,8 @@ class CatalogJourneyTest {
         val signIn = rule.onNodeWithText(text(R.string.sign_in)).getUnclippedBoundsInRoot()
         val phone = rule.onNodeWithText(text(R.string.sign_in_with_phone)).getUnclippedBoundsInRoot()
         assertEquals(signIn.top, phone.top)
-        assertTrue(phone.left > signIn.right)
+        assertTrue(signIn.left > phone.right)
+        assertEquals(field(R.string.password).getUnclippedBoundsInRoot().right, signIn.right)
 
         field(R.string.username).performSemanticsAction(SemanticsActions.RequestFocus) { it() }
         field(R.string.username).performKeyInput { pressKey(Key.DirectionCenter) }
@@ -327,12 +329,12 @@ class CatalogJourneyTest {
         assertEquals(Plys.Surface950, signInTextColor())
         field(R.string.password).performKeyInput { pressKey(Key.DirectionDown) }
         rule.onNodeWithText(text(R.string.sign_in_with_phone)).assertIsFocused()
-            .performKeyInput { pressKey(Key.DirectionLeft) }
+            .performKeyInput { pressKey(Key.DirectionRight) }
         signInButton.assertIsFocused()
         assertEquals(Plys.Surface950, signInTextColor())
     }
 
-    @Test fun loginLabelsFitOnOneLine() {
+    @Test fun loginButtonsShareAWidthAndLabelsFitOnOneLine() {
         val model = ViewModelProvider(rule.activity)[CatalogViewModel::class.java]
         for (locale in listOf(Locale.ENGLISH, Locale.FRENCH, Locale.forLanguageTag("pt-BR"))) {
             val configuration = Configuration(rule.activity.resources.configuration).apply { setLocale(locale) }
@@ -344,6 +346,9 @@ class CatalogJourneyTest {
                     }
                 }
             }
+            val signIn = rule.onNodeWithText(context.getString(R.string.sign_in)).getUnclippedBoundsInRoot()
+            val phone = rule.onNodeWithText(context.getString(R.string.sign_in_with_phone)).getUnclippedBoundsInRoot()
+            assertEquals("Login button widths differ for $locale", signIn.width, phone.width)
             for (resource in listOf(R.string.sign_in, R.string.sign_in_with_phone, R.string.http_warning)) {
                 val label = context.getString(resource)
                 val layouts = mutableListOf<TextLayoutResult>()
