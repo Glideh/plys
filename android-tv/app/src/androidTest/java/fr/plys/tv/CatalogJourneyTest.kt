@@ -84,7 +84,7 @@ class CatalogJourneyTest {
         )
         rule.runOnUiThread {
             val model = ViewModelProvider(rule.activity)[CatalogViewModel::class.java]
-            rule.activity.setContent { PlysTheme { HomeScreen(data, model, emptyList(), emptyMap()) } }
+            rule.activity.setContent { PlysTheme { HomeScreen(data, model, emptyMap()) } }
         }
         val continued = rule.onNodeWithText(text(R.string.continue_watching)).getUnclippedBoundsInRoot()
         val next = rule.onNodeWithText(text(R.string.next_up)).getUnclippedBoundsInRoot()
@@ -859,7 +859,6 @@ class CatalogJourneyTest {
             rule.waitUntil(10000) { rule.onAllNodesWithText(titleCount(65)).fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText(titleCount(0)).assertIsDisplayed()
             rule.waitUntil(10000) { rule.onAllNodesWithText("≥ ${titleCount(2)}").fetchSemanticsNodes().isNotEmpty() }
-            rule.onNodeWithText(rule.activity.resources.getQuantityString(R.plurals.library_count, 1, 1)).assertIsDisplayed()
             screenshot("home")
             // The latest additions follow the libraries.
             homeList.performScrollToNode(hasText(text(R.string.recent_movies)))

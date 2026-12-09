@@ -19,10 +19,6 @@
         <item quantity="one">%1$d/%2$d title</item>
         <item quantity="other">%1$d/%2$d titles</item>
     </plurals>
-    <plurals name="library_count">
-        <item quantity="one">%1$d library</item>
-        <item quantity="other">%1$d libraries</item>
-    </plurals>
     <string name="catalog_count">Titles: %1$d</string>
     <string name="search">Search</string>
     <string name="search_everything">Search movies, TV shows and videos</string>

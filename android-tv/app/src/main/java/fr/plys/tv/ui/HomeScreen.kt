@@ -59,7 +59,6 @@ import fr.plys.tv.data.CatalogKind
 import fr.plys.tv.data.HomeItem
 import fr.plys.tv.data.HomeResponse
 import fr.plys.tv.data.ItemCard
-import fr.plys.tv.data.Library
 import fr.plys.tv.data.MIN_SEARCH_LENGTH
 import fr.plys.tv.data.SearchGroup
 
@@ -139,7 +138,7 @@ private fun Modifier.homeFocus(navigation: HomeNavigation?, row: String, item: S
  */
 @Composable
 fun HomeScreen(
-    data: HomeResponse, model: CatalogViewModel, libraries: List<Library>, catalogCounts: Map<CatalogKind, CatalogCount>,
+    data: HomeResponse, model: CatalogViewModel, catalogCounts: Map<CatalogKind, CatalogCount>,
     recent: Map<CatalogKind, List<ItemCard>> = emptyMap(), search: SearchState = SearchState(),
     navigation: HomeNavigation = remember { HomeNavigation() },
 ) {
@@ -167,7 +166,7 @@ fun HomeScreen(
                 RailTitle(R.string.libraries)
                 Row(Modifier.padding(horizontal = FocusGutter, vertical = FocusGutter), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     CatalogKind.entries.forEach { kind ->
-                        KindTile(kind, catalogCounts[kind], libraries.count { it.kind == kind.value },
+                        KindTile(kind, catalogCounts[kind],
                             Modifier.homeFocus(navigation, "libraries", kind.value, !navigation.typed && firstRail.isEmpty() && kind == CatalogKind.MOVIES)) { model.openKind(kind) }
                     }
                 }
@@ -273,9 +272,9 @@ fun RailTitle(title: String, modifier: Modifier = Modifier) {
         modifier = modifier.padding(horizontal = FocusGutter).padding(top = 8.dp))
 }
 
-/** A library kind in the colours of the web home: its icon, the number of titles and of libraries. */
+/** A library kind in the colours of the web home: its icon and the number of titles across all servers. */
 @Composable
-private fun KindTile(kind: CatalogKind, titles: CatalogCount?, libraries: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun KindTile(kind: CatalogKind, titles: CatalogCount?, modifier: Modifier, onClick: () -> Unit) {
     val gradient = when (kind) { CatalogKind.MOVIES -> Plys.MoviesGradient; CatalogKind.SERIES -> Plys.SeriesGradient; CatalogKind.OTHER -> Plys.OtherGradient }
     PlysButton(onClick = onClick, modifier = modifier.width(232.dp).height(112.dp), shape = Plys.Card, contentPadding = PaddingValues(0.dp)) {
         Box(Modifier.fillMaxSize().background(gradient).padding(16.dp)) {
@@ -286,13 +285,8 @@ private fun KindTile(kind: CatalogKind, titles: CatalogCount?, libraries: Int, m
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val titleLabel = titles?.let { pluralStringResource(R.plurals.title_count, it.total, it.total) }
                     ?: stringResource(R.string.title_count_pending)
-                val secondary = LocalContentColor.current.copy(alpha = 0.75f)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(if (titles?.partial == true) "≥ $titleLabel" else titleLabel,
-                        style = MaterialTheme.typography.bodySmall, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (libraries > 0) Text(pluralStringResource(R.plurals.library_count, libraries, libraries),
-                        style = MaterialTheme.typography.bodySmall, color = secondary, maxLines = 1)
-                }
+                Text(if (titles?.partial == true) "≥ $titleLabel" else titleLabel, style = MaterialTheme.typography.bodySmall,
+                    color = LocalContentColor.current.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
