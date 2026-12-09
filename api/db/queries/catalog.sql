@@ -158,7 +158,7 @@ last_seen AS (
     GROUP BY 1
 )
 SELECT i.id, i.kind, i.title, i.sort_title, i.year, i.poster_path, i.thumb_path, i.rating, i.imdb_rating, i.match_status,
-       i.tmdb_id, i.release_date, i.created_at, ls.at AS watched_on,
+       i.tmdb_id, i.metadata_language, i.release_date, i.created_at, ls.at AS watched_on,
        (SELECT count(*) FROM items e JOIN items s ON e.parent_id = s.id WHERE s.parent_id = i.id)::int AS episode_count,
        COALESCE(u.n, 0)::int AS unwatched_count,
        COALESCE(pw.watched, false) AS watched,

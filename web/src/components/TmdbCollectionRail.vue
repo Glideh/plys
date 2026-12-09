@@ -10,7 +10,7 @@ import HorizontalRail from '@/components/HorizontalRail.vue'
 import PosterCard from '@/components/PosterCard.vue'
 
 // itemId is the movie of the page, shown in its place but set apart, whichever server holds it.
-const props = defineProps<{ collectionId: number; itemId: string }>()
+const props = defineProps<{ collectionId: number; itemId: string; metadataLanguage?: string | null }>()
 const { t } = useI18n()
 const errorMessage = useErrorMessage()
 const items = ref<ItemCard[]>([])
@@ -29,13 +29,13 @@ function isCurrent(card: ItemCard, itemId = props.itemId) {
   return card.id === itemId || !!card.sources?.some((source) => source.itemId === itemId)
 }
 
-watch([() => props.collectionId, () => props.itemId, attempt], async ([collectionId, itemId], _, onCleanup) => {
+watch([() => props.collectionId, () => props.itemId, () => props.metadataLanguage, attempt], async ([collectionId, itemId, metadataLanguage], _, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   items.value = []
   error.value = ''
   try {
-    const page = await catalogApi.tmdbCollection(collectionId, controller.signal)
+    const page = await catalogApi.tmdbCollection(collectionId, metadataLanguage, controller.signal)
     if (controller.signal.aborted) return
     items.value = page.items.some((card) => !isCurrent(card, itemId)) ? page.items : []
   } catch (err) {

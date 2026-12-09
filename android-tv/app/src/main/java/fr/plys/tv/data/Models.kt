@@ -332,6 +332,8 @@ data class ItemDetail(
     val tmdbId: Int? = null,
     /** TMDB saga of a movie, listed by [PlysApi.tmdbCollection]; absent from older servers. */
     val tmdbCollectionId: Int? = null,
+    /** TMDB language used to enrich this copy; absent when unknown or on older servers. */
+    val metadataLanguage: String? = null,
     /** The copies of a top-level title across the servers, sent by the user's own server for its items only. */
     val sources: List<ServerRef> = emptyList(),
     /** Subtitles can be searched online for the versions of this item. */

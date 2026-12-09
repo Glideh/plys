@@ -267,10 +267,11 @@ class PlysApi(
     }
 
     /** Movies of a TMDB saga on this server and its peers, oldest first; peers that do not know sagas are left out. */
-    suspend fun tmdbCollection(collectionId: Int): List<ItemCard> = locked {
+    suspend fun tmdbCollection(collectionId: Int, metadataLanguage: String?): List<ItemCard> = locked {
         if (localServerId == null) localServerId = decode<ServerInfo>(request("server", authenticated = false)).id
         val params = checkNotNull(base).newBuilder().addQueryParameter("sort", "release").addQueryParameter("limit", "100")
             .addQueryParameter("filters", "{\"tmdbCollections\":[$collectionId]}")
+        metadataLanguage?.let { params.addQueryParameter("preferMetadataLanguage", it) }
         decode<ItemPage>(request("kinds/movies/items?${params.build().encodedQuery}")).items.map(::withLocalSources)
     }
 

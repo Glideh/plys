@@ -37,9 +37,10 @@ const (
 // federatedCard is a catalogue entry with the keys a peer exports so that the origin can merge and group it.
 type federatedCard struct {
 	itemCardDTO
-	TMDBID    *int32    `json:"tmdbId"`
-	SortTitle string    `json:"sortTitle"`
-	AddedAt   time.Time `json:"addedAt"`
+	TMDBID           *int32    `json:"tmdbId"`
+	SortTitle        string    `json:"sortTitle"`
+	AddedAt          time.Time `json:"addedAt"`
+	MetadataLanguage *string   `json:"metadataLanguage,omitempty"`
 	// WatchedOn is the last time the user played anything of the title; peers released before it leave it out.
 	WatchedOn *time.Time `json:"watchedOn,omitempty"`
 	// IMDbRating orders the "imdbRating" sort; peers released before it leave it out.
@@ -93,7 +94,7 @@ func (s *Server) kindCards(ctx context.Context, userID uuid.UUID, isAdmin bool, 
 				Watched: row.Watched || (row.Kind == "series" && row.UnwatchedCount == 0), UnwatchedCount: row.UnwatchedCount,
 			},
 			TMDBID: row.TmdbID, SortTitle: row.SortTitle, AddedAt: row.CreatedAt, WatchedOn: row.WatchedOn,
-			IMDbRating: row.ImdbRating, ReleaseDate: row.ReleaseDate,
+			IMDbRating: row.ImdbRating, ReleaseDate: row.ReleaseDate, MetadataLanguage: row.MetadataLanguage,
 		})
 	}
 	return cards, total, nil
@@ -339,22 +340,35 @@ func releaseDay(c federatedCard) *time.Time {
 	return &day
 }
 
-// groupCards merges the versions of one TMDB title into a card; the first card in sort order is the primary.
-func groupCards(cards []sourcedCard) []catalogCardDTO {
+// groupCards keeps each title's place in sort order, but makes its first copy in the preferred language primary.
+func groupCards(cards []sourcedCard, preferredLanguage string) []catalogCardDTO {
+	type titleGroup struct {
+		index     int
+		preferred bool
+	}
 	out := []catalogCardDTO{}
-	byTitle := map[string]int{}
+	byTitle := map[string]titleGroup{}
 	for _, c := range cards {
 		if c.TMDBID != nil {
 			key := c.Kind + ":" + strconv.Itoa(int(*c.TMDBID))
-			if i, ok := byTitle[key]; ok {
-				g := &out[i]
-				g.Sources = append(g.Sources, c.source)
-				g.Watched = g.Watched || c.Watched
-				g.UnwatchedCount = min(g.UnwatchedCount, c.UnwatchedCount)
-				g.EpisodeCount = max(g.EpisodeCount, c.EpisodeCount)
+			preferred := preferredLanguage != "" && c.MetadataLanguage != nil && *c.MetadataLanguage == preferredLanguage
+			if group, ok := byTitle[key]; ok {
+				g := &out[group.index]
+				watched := g.Watched || c.Watched
+				unwatched := min(g.UnwatchedCount, c.UnwatchedCount)
+				episodes := max(g.EpisodeCount, c.EpisodeCount)
+				if preferred && !group.preferred {
+					g.itemCardDTO = c.itemCardDTO
+					g.Sources = slices.Insert(g.Sources, 0, c.source)
+					group.preferred = true
+					byTitle[key] = group
+				} else {
+					g.Sources = append(g.Sources, c.source)
+				}
+				g.Watched, g.UnwatchedCount, g.EpisodeCount = watched, unwatched, episodes
 				continue
 			}
-			byTitle[key] = len(out)
+			byTitle[key] = titleGroup{index: len(out), preferred: preferred}
 		}
 		out = append(out, catalogCardDTO{itemCardDTO: c.itemCardDTO, Sources: []cardSourceDTO{c.source}})
 	}

@@ -670,7 +670,7 @@ async function onMatched(merged: boolean) {
           </ul>
         </section>
 
-        <TmdbCollectionRail v-if="item.kind === 'movie' && item.tmdbCollectionId" :collection-id="item.tmdbCollectionId" :item-id="item.id" />
+        <TmdbCollectionRail v-if="item.kind === 'movie' && item.tmdbCollectionId" :collection-id="item.tmdbCollectionId" :item-id="item.id" :metadata-language="item.metadataLanguage" />
       </div>
 
       <MatchDialog

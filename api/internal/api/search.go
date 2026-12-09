@@ -102,7 +102,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		slices.SortStableFunc(res.cards, func(a, b sourcedCard) int { return compareCards(a, b, "title") })
-		cards := rankSearchResults(groupCards(res.cards), raw)
+		cards := rankSearchResults(groupCards(res.cards, ""), raw)
 		if len(cards) == 0 {
 			continue
 		}

@@ -766,6 +766,13 @@ paths:
       parameters:
         - $ref: "#/components/parameters/CatalogFilters"
         - { name: library, in: query, required: false, schema: { type: string, format: uuid }, description: Restrict to one library of this kind }
+        - name: preferMetadataLanguage
+          in: query
+          schema: { type: string, pattern: "^[a-z]{2}-[A-Z]{2}$", example: fr-FR }
+          description: >
+            Prefer a copy enriched in this language as the primary card and first source of each TMDB title.
+            Does not filter the results or change their order. For sagas, pass the open movie's metadataLanguage
+            when known. Copies without a declared language (including those from older peers) remain eligible as fallbacks.
         - { name: query, in: query, required: false, schema: { type: string }, description: Substring of the title or original title, ignoring case and accents }
         - { name: sort, in: query, required: false, schema: { type: string, enum: [title, year, added, rating, imdbRating, watched, release], default: title }, description: "rating: TMDB rating; imdbRating: IMDb public rating, unrated last; watched: most recently played first (the title or an episode), never played last; release: oldest release date first (December 31 of the year when the date is unknown), undated last. Peers are asked for title order and the origin sorts their entries by releaseDate" }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
@@ -875,6 +882,7 @@ paths:
                         - type: object
                           properties:
                             tmdbId: { type: [integer, "null"] }
+                            metadataLanguage: { type: string, description: "TMDB language used to enrich this copy, e.g. fr-FR; absent when unknown or on older peers" }
                             sortTitle: { type: string }
                             addedAt: { type: string, format: date-time }
                             watchedOn: { type: string, format: date-time, description: Last time the user played the title or one of its episodes; absent when never played }
@@ -2359,6 +2367,7 @@ components:
         title: { type: string, description: Empty for episodes without metadata }
         originalTitle: { type: [string, "null"] }
         originalLanguage: { type: [string, "null"], description: TMDB language the title was made in; seasons and episodes give their series' }
+        metadataLanguage: { type: string, description: "TMDB language used to enrich this copy, e.g. fr-FR; absent when unknown or on older servers" }
         year: { type: [integer, "null"] }
         overview: { type: [string, "null"] }
         tagline: { type: [string, "null"] }
@@ -2399,7 +2408,7 @@ components:
           description: TMDB title logo (PNG with transparency), shown by the players while paused. Seasons and episodes carry the logo of their series. Absent from older servers.
         thumbUrl: { type: [string, "null"] }
         tmdbId: { type: [integer, "null"] }
-        tmdbCollectionId: { type: [integer, "null"], description: "TMDB collection (saga) of a movie, independent of the manual `collection`. Clients list its other movies with `listKindItems` (kind movies, `tmdbCollections` filter, release sort). Absent from older servers." }
+        tmdbCollectionId: { type: [integer, "null"], description: "TMDB collection (saga) of a movie, independent of the manual `collection`. Clients use `listKindItems` (kind movies, `tmdbCollections` filter, release sort, with `preferMetadataLanguage` when known). Absent from older servers." }
         fankaiId: { type: [integer, "null"], description: FanKai series identity; never used as a TMDB ID }
         matchStatus: { type: string, enum: [pending, matched, unmatched, manual, skipped] }
         seasonNumber: { type: integer }

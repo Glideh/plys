@@ -144,7 +144,9 @@ fun DetailScreen(screen: Screen.Detail, model: CatalogViewModel) {
                 }
                 if (item.collection.isNotEmpty()) item("collection") { CollectionRow(item, model, source) }
                 val saga = item.tmdbCollectionId
-                if (item.kind == "movie" && saga != null) item("tmdb-collection") { TmdbCollectionRow(saga, item.id, model) }
+                if (item.kind == "movie" && saga != null) item("tmdb-collection") {
+                    TmdbCollectionRow(saga, item.id, item.metadataLanguage, model)
+                }
             }
         }
     }
@@ -153,15 +155,15 @@ fun DetailScreen(screen: Screen.Detail, model: CatalogViewModel) {
 
 /** The other movies of the TMDB saga across the servers; hidden until loaded and when the movie is alone in it. */
 @Composable
-private fun TmdbCollectionRow(collectionId: Int, itemId: String, model: CatalogViewModel) {
-    var cards by remember(collectionId, itemId) { mutableStateOf<List<ItemCard>?>(null) }
-    var error by remember(collectionId, itemId) { mutableStateOf<ClientException?>(null) }
-    var attempt by remember(collectionId, itemId) { mutableStateOf(0) }
-    LaunchedEffect(collectionId, itemId, attempt) {
+private fun TmdbCollectionRow(collectionId: Int, itemId: String, metadataLanguage: String?, model: CatalogViewModel) {
+    var cards by remember(collectionId, itemId, metadataLanguage) { mutableStateOf<List<ItemCard>?>(null) }
+    var error by remember(collectionId, itemId, metadataLanguage) { mutableStateOf<ClientException?>(null) }
+    var attempt by remember(collectionId, itemId, metadataLanguage) { mutableStateOf(0) }
+    LaunchedEffect(collectionId, itemId, metadataLanguage, attempt) {
         error = null
         try {
             // The open movie keeps its place in the saga, set apart; a saga holding nothing else is not shown.
-            cards = model.api.tmdbCollection(collectionId).takeIf { saga -> saga.any { !isCurrent(it, itemId) } }.orEmpty()
+            cards = model.api.tmdbCollection(collectionId, metadataLanguage).takeIf { saga -> saga.any { !isCurrent(it, itemId) } }.orEmpty()
         } catch (failure: ClientException) {
             error = failure
         }

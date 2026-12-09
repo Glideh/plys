@@ -6,16 +6,17 @@ vi.mock('./client', () => ({ api: vi.fn() }))
 
 afterEach(() => vi.resetAllMocks())
 
-it('lists a TMDB saga across the federation in release order', async () => {
+it.each(['fr-FR', undefined])('lists a TMDB saga in release order with metadata language %s', async (metadataLanguage) => {
   vi.mocked(api).mockResolvedValue({ items: [] })
   const controller = new AbortController()
 
-  await catalogApi.tmdbCollection(8091, controller.signal)
+  await catalogApi.tmdbCollection(8091, metadataLanguage, controller.signal)
 
   const [path, options] = vi.mocked(api).mock.calls[0]
   const url = new URL(path as string, 'http://plys')
   expect(url.pathname).toBe('/kinds/movies/items')
   expect(url.searchParams.get('sort')).toBe('release')
+  expect(url.searchParams.get('preferMetadataLanguage')).toBe(metadataLanguage ?? null)
   expect(JSON.parse(url.searchParams.get('filters')!)).toEqual({ tmdbCollections: [8091] })
   expect(options).toEqual({ signal: controller.signal })
 })

@@ -18,6 +18,7 @@ import (
 	"toto/api/internal/auth"
 	"toto/api/internal/httpx"
 	"toto/api/internal/scanner"
+	"toto/api/internal/settings"
 	"toto/api/internal/store"
 )
 
@@ -131,6 +132,11 @@ func (s *Server) listKindItems(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	preferredLanguage := r.URL.Query().Get("preferMetadataLanguage")
+	if preferredLanguage != "" && !settings.ValidLanguage(preferredLanguage) {
+		httpx.Error(w, http.StatusBadRequest, "validation", "preferMetadataLanguage must be a language tag such as fr-FR")
+		return
+	}
 
 	ctx := r.Context()
 	p, _ := auth.PrincipalFrom(ctx)
@@ -169,7 +175,7 @@ func (s *Server) listKindItems(w http.ResponseWriter, r *http.Request) {
 		unavailable = failed
 	}
 	slices.SortStableFunc(cards, func(a, b sourcedCard) int { return compareCards(a, b, params.sort) })
-	groups := groupCards(cards)
+	groups := groupCards(cards, preferredLanguage)
 	total := len(groups)
 	start, end := min(params.offset, total), min(params.offset+params.limit, total)
 	httpx.JSON(w, http.StatusOK, map[string]any{
@@ -307,6 +313,7 @@ type itemDetailDTO struct {
 	Title            string        `json:"title"`
 	OriginalTitle    *string       `json:"originalTitle"`
 	OriginalLanguage *string       `json:"originalLanguage"`
+	MetadataLanguage *string       `json:"metadataLanguage,omitempty"`
 	Year             *int32        `json:"year"`
 	Overview         *string       `json:"overview"`
 	Tagline          *string       `json:"tagline"`
@@ -384,7 +391,7 @@ func (s *Server) getItem(w http.ResponseWriter, r *http.Request) {
 
 	dto := itemDetailDTO{
 		ID: it.ID, Kind: it.Kind, LibraryID: it.LibraryID, Title: it.Title, OriginalTitle: it.OriginalTitle,
-		Year: it.Year, Overview: it.Overview, Tagline: it.Tagline, ReleaseDate: it.ReleaseDate,
+		MetadataLanguage: it.MetadataLanguage, Year: it.Year, Overview: it.Overview, Tagline: it.Tagline, ReleaseDate: it.ReleaseDate,
 		RuntimeMinutes: it.RuntimeMinutes, Rating: it.Rating, Genres: it.Genres,
 		IMDbID: it.ImdbID, IMDbRating: it.ImdbRating, IMDbVotes: it.ImdbVotes, Directors: it.Directors,
 		PosterURL: imageURL(it.PosterPath, "w500"), BackdropURL: imageURL(it.BackdropPath, "w1280"),

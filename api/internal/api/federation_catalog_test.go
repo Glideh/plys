@@ -67,6 +67,96 @@ func TestFederatedCatalogForwardsFiltersAndSkipsIncompatiblePeers(t *testing.T) 
 	}
 }
 
+func TestTmdbSagaPrefersOpenedMetadataLanguage(t *testing.T) {
+	env, peer, admin := pairedEnv(t)
+	writeFiles(t, env.root, "en/Alpha.1979.mkv", "en/Beta.1980.mkv", "en/Gamma.1981.mkv", "fr/Zoulou.1985.mkv")
+	env.createScannedLibrary(t, admin, "English films", "movies", "en", map[string]any{"metadataLanguage": "en-US"})
+	frLibrary := env.createScannedLibrary(t, admin, "French films", "movies", "fr", map[string]any{"metadataLanguage": "fr-FR"})
+	ctx := context.Background()
+	if _, err := env.srv.Pool.Exec(ctx, `UPDATE items i SET tmdb_collection_id = 8091, metadata_language = l.metadata_language,
+		original_language = 'en', tmdb_id = CASE i.title WHEN 'Beta' THEN 102 WHEN 'Gamma' THEN 103 ELSE 101 END
+		FROM libraries l WHERE l.id = i.library_id`); err != nil {
+		t.Fatal(err)
+	}
+	var frID uuid.UUID
+	if err := env.srv.Pool.QueryRow(ctx, `SELECT id FROM items WHERE library_id = $1`, frLibrary).Scan(&frID); err != nil {
+		t.Fatal(err)
+	}
+	var enID uuid.UUID
+	if err := env.srv.Pool.QueryRow(ctx, `SELECT id FROM items WHERE title = 'Alpha'`).Scan(&enID); err != nil {
+		t.Fatal(err)
+	}
+	if r := do(t, env.h, http.MethodPost, "/api/v1/items/"+enID.String()+"/watched", admin, nil); r.status != http.StatusNoContent {
+		t.Fatalf("mark English copy watched: %d %v", r.status, r.body)
+	}
+	detail := do(t, env.h, http.MethodGet, "/api/v1/items/"+frID.String(), admin, nil)
+	if detail.status != http.StatusOK || detail.body["metadataLanguage"] != "fr-FR" || detail.body["originalLanguage"] != "en" {
+		t.Fatalf("French item detail: %d %v", detail.status, detail.body)
+	}
+
+	remoteID := uuid.New()
+	remote := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/federation/catalog/kinds/movies/items" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"items": []map[string]any{
+				{"id": remoteID, "kind": "movie", "title": "Zèbre", "sortTitle": "zèbre", "year": 1981, "tmdbId": 103, "metadataLanguage": "fr-FR"},
+			}, "total": 1})
+			return
+		}
+		peer.handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(remote.Close)
+	env.srv.HTTPClient = remote.Client()
+	if _, err := env.srv.q.UpdatePeerURL(ctx, store.UpdatePeerURLParams{ID: peer.id, Url: remote.URL}); err != nil {
+		t.Fatal(err)
+	}
+
+	path := "/api/v1/kinds/movies/items?sort=release&filters=" + url.QueryEscape(`{"tmdbCollections":[8091]}`)
+	for _, test := range []struct {
+		language string
+		titles   []string
+	}{
+		{detail.body["metadataLanguage"].(string), []string{"Zoulou", "Beta", "Zèbre"}},
+		{"en-US", []string{"Alpha", "Beta", "Gamma"}},
+		{"", []string{"Alpha", "Beta", "Gamma"}},
+	} {
+		target := path
+		if test.language != "" {
+			target += "&preferMetadataLanguage=" + test.language
+		}
+		result := do(t, env.h, http.MethodGet, target, admin, nil)
+		if result.status != http.StatusOK || result.body["total"] != float64(3) || result.body["unavailableServers"] != float64(0) {
+			t.Fatalf("saga (%q): %d %v", test.language, result.status, result.body)
+		}
+		items := result.body["items"].([]any)
+		if len(items) != len(test.titles) {
+			t.Fatalf("saga (%q): expected %d cards, got %v", test.language, len(test.titles), items)
+		}
+		for i, want := range test.titles {
+			if card := items[i].(map[string]any); card["title"] != want {
+				t.Errorf("saga (%q), card %d: got %v, want %q", test.language, i, card["title"], want)
+			}
+		}
+		if test.language == "fr-FR" {
+			if items[0].(map[string]any)["watched"] != true {
+				t.Errorf("preferred French card lost the watched status of its English copy: %v", items[0])
+			}
+			for _, want := range []struct {
+				index  int
+				itemID uuid.UUID
+			}{{0, frID}, {2, remoteID}} {
+				card := items[want.index].(map[string]any)
+				sources := card["sources"].([]any)
+				if card["id"] != want.itemID.String() || len(sources) != 2 || sources[0].(map[string]any)["itemId"] != want.itemID.String() {
+					t.Errorf("expected copy %s as primary, with the other source retained: %v", want.itemID, card)
+				}
+			}
+		}
+	}
+	if r := do(t, env.h, http.MethodGet, path+"&preferMetadataLanguage=fr", admin, nil); r.status != http.StatusBadRequest {
+		t.Errorf("invalid metadata language: expected 400, got %d %v", r.status, r.body)
+	}
+}
+
 func TestGroupCardsMergesVersionsOfSameTitle(t *testing.T) {
 	id := int32(603)
 	local, peer := uuid.New(), uuid.New()
@@ -76,7 +166,7 @@ func TestGroupCardsMergesVersionsOfSameTitle(t *testing.T) {
 		sourced("movie", nil, "Matrix", peer),
 		sourced("series", &id, "Matrix", peer),
 	}
-	groups := groupCards(cards)
+	groups := groupCards(cards, "")
 	if len(groups) != 3 {
 		t.Fatalf("expected 3 groups (movie merged, untagged movie and series apart), got %d", len(groups))
 	}

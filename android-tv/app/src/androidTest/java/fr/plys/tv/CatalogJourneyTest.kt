@@ -431,6 +431,9 @@ class CatalogJourneyTest {
                         path == "/api/v1/me/home" -> """{"continueWatching":[],"nextUp":[]}"""
                         path == "/api/v1/kinds/movies/items" && saga != null -> {
                             sagaCalls.incrementAndGet()
+                            if (saga == "8091" && url.queryParameter("preferMetadataLanguage") != "fr-FR") {
+                                return MockResponse().setResponseCode(400)
+                            }
                             if (failSaga.get()) return MockResponse().setResponseCode(500)
                             // The movie of the page comes back first in its saga and stays in the row, set apart.
                             val ids = if (saga == "9999") listOf("alone") else listOf("seed") + (1..16).map { "saga-$it" }
@@ -452,7 +455,7 @@ class CatalogJourneyTest {
                             val children = if (id == "series") (1..16).joinToString(",", "[", "]") { season ->
                                 """{"id":"season-$season","kind":"season","title":"Season $season","seasonNumber":$season}"""
                             } else "[]"
-                            """{"id":"$id","kind":"$kind","tmdbId":1,"tmdbCollectionId":$collection,"title":"Detail $id","versions":[{"id":"version","label":"1080p"}],"children":$children}"""
+                            """{"id":"$id","kind":"$kind","tmdbId":1,"tmdbCollectionId":$collection,"metadataLanguage":"fr-FR","title":"Detail $id","versions":[{"id":"version","label":"1080p"}],"children":$children}"""
                         }
                         else -> return MockResponse().setResponseCode(404)
                     }

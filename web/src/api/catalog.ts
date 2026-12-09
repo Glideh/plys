@@ -157,6 +157,8 @@ export interface ItemDetail {
   originalTitle: string | null
   /** TMDB language the title was made in, the series' for seasons and episodes; absent from older servers. */
   originalLanguage?: string | null
+  /** TMDB language used to enrich this copy; absent when unknown or on older servers. */
+  metadataLanguage?: string | null
   year: number | null
   overview: string | null
   tagline: string | null
@@ -274,8 +276,9 @@ export const catalogApi = {
     return api<FilterOptionsPage>(`/kinds/${kind}/filters?${params}`)
   },
   /** Movies of a TMDB saga across the federation, oldest first; peers that do not know sagas are left out. */
-  tmdbCollection: (collectionId: number, signal?: AbortSignal) => {
+  tmdbCollection: (collectionId: number, metadataLanguage?: string | null, signal?: AbortSignal) => {
     const qs = new URLSearchParams({ sort: 'release', limit: '100', filters: JSON.stringify({ tmdbCollections: [collectionId] }) })
+    if (metadataLanguage) qs.set('preferMetadataLanguage', metadataLanguage)
     return api<ItemPage>(`/kinds/movies/items?${qs}`, { signal })
   },
   /** The servers holding a title, and whether any copy of it is in the user's watchlist. */

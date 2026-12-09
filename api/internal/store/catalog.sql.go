@@ -372,7 +372,7 @@ last_seen AS (
     GROUP BY 1
 )
 SELECT i.id, i.kind, i.title, i.sort_title, i.year, i.poster_path, i.thumb_path, i.rating, i.imdb_rating, i.match_status,
-       i.tmdb_id, i.release_date, i.created_at, ls.at AS watched_on,
+       i.tmdb_id, i.metadata_language, i.release_date, i.created_at, ls.at AS watched_on,
        (SELECT count(*) FROM items e JOIN items s ON e.parent_id = s.id WHERE s.parent_id = i.id)::int AS episode_count,
        COALESCE(u.n, 0)::int AS unwatched_count,
        COALESCE(pw.watched, false) AS watched,
@@ -423,24 +423,25 @@ type ListKindItemsParams struct {
 }
 
 type ListKindItemsRow struct {
-	ID             uuid.UUID
-	Kind           string
-	Title          string
-	SortTitle      string
-	Year           *int32
-	PosterPath     *string
-	ThumbPath      *string
-	Rating         *float32
-	ImdbRating     *float32
-	MatchStatus    string
-	TmdbID         *int32
-	ReleaseDate    *time.Time
-	CreatedAt      time.Time
-	WatchedOn      *time.Time
-	EpisodeCount   int32
-	UnwatchedCount int32
-	Watched        bool
-	Total          int32
+	ID               uuid.UUID
+	Kind             string
+	Title            string
+	SortTitle        string
+	Year             *int32
+	PosterPath       *string
+	ThumbPath        *string
+	Rating           *float32
+	ImdbRating       *float32
+	MatchStatus      string
+	TmdbID           *int32
+	MetadataLanguage *string
+	ReleaseDate      *time.Time
+	CreatedAt        time.Time
+	WatchedOn        *time.Time
+	EpisodeCount     int32
+	UnwatchedCount   int32
+	Watched          bool
+	Total            int32
 }
 
 // Top-level entries of every library of one kind readable by the caller, optionally narrowed to one library.
@@ -476,6 +477,7 @@ func (q *Queries) ListKindItems(ctx context.Context, arg ListKindItemsParams) ([
 			&i.ImdbRating,
 			&i.MatchStatus,
 			&i.TmdbID,
+			&i.MetadataLanguage,
 			&i.ReleaseDate,
 			&i.CreatedAt,
 			&i.WatchedOn,
