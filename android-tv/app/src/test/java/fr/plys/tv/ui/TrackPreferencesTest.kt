@@ -73,6 +73,29 @@ class TrackPreferencesTest {
         assertEquals(PlaybackSelection("v", audioIndex = 1), none.selection(english.copy(originalLanguage = null), ui = "de"))
     }
 
+    @Test fun `resume keeps the exact version and tracks despite different rules`() {
+        val savedVersion = version.copy(id = "saved", audio = version.audio + MediaTrack(7, "eng"))
+        val saved = PlaybackSelection("saved", audioIndex = 7, subtitleIndex = 4)
+        val item = english.copy(positionSeconds = 120.0, versions = listOf(version, savedVersion), resumeSelection = saved)
+        assertEquals(saved, none.selection(item, ui = "fr"))
+        assertEquals(saved.copy(subtitleIndex = null), none.selection(item.copy(resumeSelection = saved.copy(subtitleIndex = null)), ui = "fr"))
+        val external = saved.copy(subtitleIndex = null, externalSubtitleId = "x")
+        assertEquals(external, none.selection(item.copy(resumeSelection = external), ui = "fr"))
+    }
+
+    @Test fun `unavailable saved tracks or versions fall back to the rules`() {
+        val saved = PlaybackSelection("v", audioIndex = 99, externalSubtitleId = "removed")
+        val item = english.copy(positionSeconds = 120.0, resumeSelection = saved)
+        val rules = TrackPreferences(subtitles = mapOf("en" to "fr"))
+        assertEquals(PlaybackSelection("v", audioIndex = 1, subtitleIndex = 5), rules.selection(item, ui = "de"))
+        val fallback = PlaybackSelection("v", audioIndex = 2)
+        assertEquals(fallback, none.selection(item.copy(resumeSelection = saved.copy(versionId = "removed")), ui = "fr"))
+        assertEquals(fallback, none.selection(item.copy(positionSeconds = 0.0), ui = "fr"))
+        assertEquals(fallback, none.selection(item.copy(watched = true), ui = "fr"))
+        val other = version.copy(id = "other")
+        assertEquals(PlaybackSelection("other", audioIndex = 2), none.selection(item.copy(versions = listOf(version, other)), versionId = "other", ui = "fr"))
+    }
+
     @Test fun `picked tracks teach rules when their languages are known`() {
         val base = PlaybackSelection("v", audioIndex = 1)
         assertEquals(TrackRulesPatch(audio = mapOf("en" to "fr")), learnedRules(english, base, base.copy(audioIndex = 2)))

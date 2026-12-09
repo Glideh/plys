@@ -91,6 +91,7 @@ export default {
     attribution: 'Sous-titres fournis par OpenSubtitles.com',
   },
   player: {
+    progressSaveFailed: 'Impossible de sauvegarder la progression et les pistes : {error}',
     back: 'Retour',
     play: 'Lecture',
     pause: 'Pause',

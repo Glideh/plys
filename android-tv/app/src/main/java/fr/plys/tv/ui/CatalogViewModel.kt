@@ -476,11 +476,12 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
         return try { api.item(target.id, source) } catch (_: ClientException) { null }
     }
 
-    private suspend fun refreshed(screen: Screen.Detail): Screen.Detail {
+    private suspend fun refreshed(screen: Screen.Detail, keepSelection: Boolean = true): Screen.Detail {
         val item = withTitleWatchlist(api.item(screen.item.id, screen.source), screen.source)
         val target = playTarget(item, screen.source)
         // Keep the selection while the same episode stays next; a new episode follows the user's rules.
         val selection = when {
+            !keepSelection -> api.trackPreferences.selection(target ?: item)
             target == null -> screen.selection.normalized(item)
             screen.target?.id == target.id -> screen.selection.normalized(target)
             else -> api.trackPreferences.selection(target)
@@ -537,7 +538,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
         mutableState.value = mutableState.value.copy(playback = null)
         val screen = mutableState.value.screen
         if (screen is Screen.Detail) perform {
-            mutableState.value = mutableState.value.copy(screen = refreshed(screen))
+            mutableState.value = mutableState.value.copy(screen = refreshed(screen, keepSelection = false))
         }
         // Played from the home with the play key: the resume and next-up rows follow what was just watched.
         if (screen is Screen.Home) viewModelScope.launch {

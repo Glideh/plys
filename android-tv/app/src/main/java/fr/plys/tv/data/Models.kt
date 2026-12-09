@@ -4,6 +4,7 @@ import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.Transient
 
 @Serializable
 data class User(
@@ -249,6 +250,7 @@ fun personCatalogQuery(itemKind: String, category: String, personId: Int): Catal
 }
 
 /** subtitleIndex picks a track of the file, externalSubtitleId a downloaded subtitle; at most one is set. */
+@Serializable
 data class PlaybackSelection(
     val versionId: String? = null, val audioIndex: Int? = null, val subtitleIndex: Int? = null, val externalSubtitleId: String? = null,
 ) {
@@ -300,6 +302,8 @@ data class ItemDetail(
     val children: List<ChildItem>,
     val positionSeconds: Double = 0.0,
     val watched: Boolean = false,
+    val resumeSelection: PlaybackSelection? = null,
+    @Transient val supportsResumeSelection: Boolean = false,
     val playTarget: PlayTarget? = null,
     val next: PlayTarget? = null,
     val cast: List<CastMember> = emptyList(),
@@ -371,7 +375,13 @@ data class PlaybackSession(
 )
 
 @Serializable
-data class ProgressRequest(val positionSeconds: Double, val durationSeconds: Double)
+@OptIn(ExperimentalSerializationApi::class)
+data class ProgressRequest(
+    val positionSeconds: Double,
+    val durationSeconds: Double,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val selection: PlaybackSelection? = null,
+)
 
 @Serializable
 data class AutoplayRequest(val autoplayNext: Boolean)

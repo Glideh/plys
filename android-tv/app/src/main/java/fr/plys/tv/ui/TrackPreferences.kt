@@ -62,12 +62,23 @@ fun TrackPreferences.wantedSubtitleLanguage(audioLanguage: String?, ui: String?)
     return rule.takeIf { it != OFF }
 }
 
-/** The tracks [item] opens with, following these rules. */
+/** Saved tracks take precedence on resume; unavailable tracks fall back to these rules. */
 fun TrackPreferences.selection(item: ItemDetail, versionId: String? = null, ui: String? = interfaceLanguage()): PlaybackSelection {
-    val base = PlaybackSelection(versionId).normalized(item)
+    val saved = item.resumeSelection?.takeIf { item.positionSeconds > 0 && !item.watched }
+    val base = PlaybackSelection(versionId ?: saved?.versionId).normalized(item)
     val version = base.version(item) ?: return base
-    val audio = preferredAudio(version.audio, originalLanguageKey(item.originalLanguage), ui)?.index ?: base.audioIndex
-    return withSubtitles(PlaybackSelection(version.id, audio), item, ui)
+    val resume = saved?.takeIf { it.versionId == version.id }
+    val audio = version.audio.firstOrNull { it.index == resume?.audioIndex }?.index
+        ?: preferredAudio(version.audio, originalLanguageKey(item.originalLanguage), ui)?.index ?: base.audioIndex
+    val fallback = withSubtitles(PlaybackSelection(version.id, audio), item, ui)
+    val subtitlesAvailable = resume != null && (
+        (resume.subtitleIndex == null && resume.externalSubtitleId == null) ||
+            version.subtitles.any { it.index == resume.subtitleIndex } ||
+            version.externalSubtitles.any { it.id == resume.externalSubtitleId }
+        )
+    return if (resume != null && subtitlesAvailable) {
+        fallback.copy(subtitleIndex = resume.subtitleIndex, externalSubtitleId = resume.externalSubtitleId)
+    } else fallback
 }
 
 /** [selection] with the subtitles these rules want with its audio: a track of the file first, then a downloaded one. */

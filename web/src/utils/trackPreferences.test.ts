@@ -8,8 +8,10 @@ import {
   preferredSubtitles,
   preferredTrack,
   subtitleRule,
+  selectionForVersion,
   type TrackPreferences,
 } from './trackPreferences'
+import type { PlaybackSelection, Version } from '@/api/catalog'
 
 const track = (index: number, language?: string, forced = false) => ({ index, language, forced })
 const none: TrackPreferences = { audio: {}, subtitles: {} }
@@ -94,6 +96,41 @@ describe('rules learnt from choices', () => {
     expect(audioRule('fre', 'ja')).toEqual({ audio: { ja: 'fr' } })
     expect(audioRule('und', 'en')).toBeNull()
     expect(audioRule('fre', null)).toBeNull()
+  })
+
+  describe('selection on resume', () => {
+    const version: Version = {
+      id: 'v', label: '1080p', hdr: false, edition: null, size: 1, durationSeconds: 600,
+      audio: [
+        { index: 1, language: 'eng', codec: 'aac', default: true, forced: false },
+        { index: 2, language: 'eng', codec: 'aac', default: false, forced: false },
+      ],
+      subtitles: [
+        { index: 3, language: 'fr', codec: 'subrip', default: false, forced: false },
+        { index: 4, language: 'fr', codec: 'subrip', default: false, forced: false },
+      ],
+      externalSubtitles: [{ id: 'x', language: 'fr', release: '', hearingImpaired: false, source: 'opensubtitles' }],
+    }
+    const saved: PlaybackSelection = { versionId: 'v', audioIndex: 2, subtitleIndex: 4, externalSubtitleId: null }
+
+    it('restores exact indices rather than the first track in the same language', () => {
+      expect(selectionForVersion(version, 'en', none, 'fr', saved)).toEqual({ audioIndex: 2, subtitleIndex: 4, externalSubtitleId: null })
+    })
+
+    it('keeps subtitles off or restores a downloaded subtitle despite changed preferences', () => {
+      expect(selectionForVersion(version, 'en', none, 'fr', { ...saved, subtitleIndex: null }))
+        .toEqual({ audioIndex: 2, subtitleIndex: null, externalSubtitleId: null })
+      expect(selectionForVersion(version, 'en', none, 'fr', { ...saved, subtitleIndex: null, externalSubtitleId: 'x' }))
+        .toEqual({ audioIndex: 2, subtitleIndex: null, externalSubtitleId: 'x' })
+    })
+
+    it('falls back to the rules for removed tracks or a different version', () => {
+      const fallback = { audioIndex: 1, subtitleIndex: 3, externalSubtitleId: null }
+      expect(selectionForVersion(version, 'en', none, 'fr', { ...saved, audioIndex: 99, subtitleIndex: 99 })).toEqual(fallback)
+      expect(selectionForVersion(version, 'en', none, 'fr', { ...saved, versionId: 'other' })).toEqual(fallback)
+      expect(selectionForVersion(version, 'en', none, 'fr', { ...saved, subtitleIndex: null, externalSubtitleId: 'removed' }))
+        .toEqual({ ...fallback, audioIndex: 2 })
+    })
   })
   it('learn the subtitles by audio language', () => {
     expect(subtitleRule('en', 'eng')).toEqual({ subtitles: { en: 'en' } })

@@ -343,7 +343,8 @@ type itemDetailDTO struct {
 	// Watched covers the item itself, or everything under a series or season.
 	Watched bool `json:"watched"`
 	// PositionSeconds is the resume point of a playable item, 0 when none.
-	PositionSeconds float64 `json:"positionSeconds"`
+	PositionSeconds float64            `json:"positionSeconds"`
+	ResumeSelection *progressSelection `json:"resumeSelection"`
 	// PlayTarget is what "play" starts on a series or season.
 	PlayTarget *playTargetDTO `json:"playTarget"`
 	// Next follows an episode in viewing order.

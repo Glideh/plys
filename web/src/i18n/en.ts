@@ -93,6 +93,7 @@ export default {
     attribution: 'Subtitles from OpenSubtitles.com',
   },
   player: {
+    progressSaveFailed: 'Could not save playback progress and tracks: {error}',
     back: 'Back',
     play: 'Play',
     pause: 'Pause',

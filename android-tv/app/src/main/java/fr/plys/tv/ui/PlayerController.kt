@@ -99,6 +99,7 @@ class PlayerController(
     private var disposing = false
     private var ready = false
     private var lastReported = -1.0
+    private var lastReportedSelection: PlaybackSelection? = null
     private var localHdrActive = false
     private var localHdrFailed = false
     private val recovery = PlaybackRecovery()
@@ -124,6 +125,7 @@ class PlayerController(
                         }
                         val info = if (codec != null && format != null && format.channelCount > 0) application.getString(R.string.audio_stream_info, codec, format.channelCount) else null
                         mutableState.value = mutableState.value.copy(loading = false, audioInfo = info)
+                        scope.launch { operations.withLock { attempt(notify = true) { report() } } }
                     }
                     Player.STATE_ENDED -> {
                         val duration = if (mutableState.value.duration > 0) mutableState.value.duration
@@ -437,9 +439,11 @@ class PlayerController(
         val current = mutableState.value
         if (session == null || current.duration <= 0 || (!ready && !ended)) return
         val position = if (ended) current.duration else mutableState.value.position
-        if (position < 1 || kotlin.math.abs(position - lastReported) < 1) return
-        api.progress(current.item.id, position, current.duration, source)
+        val reportedSelection = selection
+        if (position < 1 || (kotlin.math.abs(position - lastReported) < 1 && reportedSelection == lastReportedSelection)) return
+        api.progress(current.item.id, position, current.duration, source, reportedSelection.takeIf { current.item.supportsResumeSelection })
         lastReported = position
+        lastReportedSelection = reportedSelection
     }
 
     private suspend fun stopSession() {

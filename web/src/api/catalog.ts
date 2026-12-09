@@ -149,6 +149,13 @@ export interface MetadataEdit {
   cast?: { name: string; character: string }[]
 }
 
+export interface PlaybackSelection {
+  versionId: string
+  audioIndex: number | null
+  subtitleIndex: number | null
+  externalSubtitleId: string | null
+}
+
 export interface ItemDetail {
   id: string
   kind: ItemKind
@@ -196,6 +203,8 @@ export interface ItemDetail {
   children: ChildItem[]
   watched: boolean
   positionSeconds: number
+  /** Exact tracks of the unfinished playback; absent on older servers. */
+  resumeSelection?: PlaybackSelection | null
   /** Set on top-level titles (movies, series, videos) the user added to their watchlist. */
   inWatchlist: boolean
   /** What "play" starts on a series or season. */

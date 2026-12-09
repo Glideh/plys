@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -320,7 +321,11 @@ class PlysApi(
     /** Names a filter value picked outside the filter dialog, such as a person of a detail page. */
     fun rememberFilterLabel(category: String, id: String, label: String) { filterLabels["$category:$id"] = label }
 
-    suspend fun item(id: String, source: ServerRef? = null): ItemDetail = locked { decode(sourceRequest(source, "items/$id")) }
+    suspend fun item(id: String, source: ServerRef? = null): ItemDetail = locked {
+        val body = sourceRequest(source, "items/$id")
+        val item = decode<ItemDetail>(body)
+        item.copy(supportsResumeSelection = "resumeSelection" in json.parseToJsonElement(body).jsonObject)
+    }
 
     suspend fun start(
         versionId: String, position: Double, caps: ClientCaps, source: ServerRef? = null, audioIndex: Int? = null,
@@ -371,8 +376,8 @@ class PlysApi(
         Unit
     }
 
-    suspend fun progress(id: String, position: Double, duration: Double, source: ServerRef? = null) = locked {
-        sourceRequest(source, "items/$id/progress", "PUT", json.encodeToString(ProgressRequest(position, duration)))
+    suspend fun progress(id: String, position: Double, duration: Double, source: ServerRef? = null, selection: PlaybackSelection? = null) = locked {
+        sourceRequest(source, "items/$id/progress", "PUT", json.encodeToString(ProgressRequest(position, duration, selection)))
         Unit
     }
 

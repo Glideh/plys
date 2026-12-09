@@ -180,6 +180,7 @@ type PlaybackProgress struct {
 	Watched         bool
 	WatchedAt       *time.Time
 	UpdatedAt       time.Time
+	Selection       []byte
 }
 
 type RefreshToken struct {

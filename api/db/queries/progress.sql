@@ -1,23 +1,26 @@
 -- name: GetProgress :one
-SELECT position_seconds, duration_seconds, watched FROM playback_progress
+SELECT position_seconds, duration_seconds, watched, selection FROM playback_progress
 WHERE user_id = @user_id AND item_id = @item_id;
 
 -- name: UpsertProgress :one
 -- A watched item stays watched when played again; reaching the end resets the resume point.
-INSERT INTO playback_progress (user_id, item_id, position_seconds, duration_seconds, watched, watched_at)
-VALUES (@user_id, @item_id, @position_seconds, @duration_seconds, @watched, CASE WHEN @watched THEN now() END)
+INSERT INTO playback_progress (user_id, item_id, position_seconds, duration_seconds, watched, watched_at, selection)
+VALUES (@user_id, @item_id, @position_seconds, @duration_seconds, @watched, CASE WHEN @watched THEN now() END,
+        CASE WHEN @watched THEN NULL ELSE sqlc.narg(selection)::jsonb END)
 ON CONFLICT (user_id, item_id) DO UPDATE SET
     position_seconds = CASE WHEN playback_progress.watched OR EXCLUDED.watched THEN 0 ELSE EXCLUDED.position_seconds END,
     duration_seconds = COALESCE(EXCLUDED.duration_seconds, playback_progress.duration_seconds),
     watched          = playback_progress.watched OR EXCLUDED.watched,
     watched_at       = CASE WHEN EXCLUDED.watched AND NOT playback_progress.watched THEN now() ELSE playback_progress.watched_at END,
+    selection        = CASE WHEN playback_progress.watched OR EXCLUDED.watched THEN NULL
+                            ELSE COALESCE(EXCLUDED.selection, playback_progress.selection) END,
     updated_at       = now()
 RETURNING watched;
 
 -- name: MarkWatched :exec
 INSERT INTO playback_progress (user_id, item_id, position_seconds, watched, watched_at)
 SELECT @user_id, unnest(@item_ids::uuid[]), 0, true, now()
-ON CONFLICT (user_id, item_id) DO UPDATE SET position_seconds = 0, watched = true, watched_at = now(), updated_at = now();
+ON CONFLICT (user_id, item_id) DO UPDATE SET position_seconds = 0, watched = true, watched_at = now(), selection = NULL, updated_at = now();
 
 -- name: MarkUnwatched :exec
 DELETE FROM playback_progress WHERE user_id = @user_id AND item_id = ANY(@item_ids::uuid[]);

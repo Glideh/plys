@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"math"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 
 	"toto/api/internal/auth"
 	"toto/api/internal/httpx"
+	"toto/api/internal/scanner"
 	"toto/api/internal/store"
 )
 
@@ -54,8 +56,63 @@ func (s *Server) accessibleItem(w http.ResponseWriter, r *http.Request) (store.I
 }
 
 type progressRequest struct {
-	PositionSeconds float64 `json:"positionSeconds"`
-	DurationSeconds float64 `json:"durationSeconds"`
+	PositionSeconds float64            `json:"positionSeconds"`
+	DurationSeconds float64            `json:"durationSeconds"`
+	Selection       *progressSelection `json:"selection"`
+}
+
+type progressSelection struct {
+	VersionID          uuid.UUID  `json:"versionId"`
+	AudioIndex         *int       `json:"audioIndex"`
+	SubtitleIndex      *int       `json:"subtitleIndex"`
+	ExternalSubtitleID *uuid.UUID `json:"externalSubtitleId"`
+}
+
+func (s *Server) validateProgressSelection(w http.ResponseWriter, r *http.Request, itemID uuid.UUID, selection *progressSelection) bool {
+	f, err := s.q.GetPlaybackFile(r.Context(), selection.VersionID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (f.ItemID == nil || *f.ItemID != itemID)) {
+		httpx.Error(w, http.StatusBadRequest, "validation", "versionId is not a playable version of this item")
+		return false
+	}
+	if err != nil {
+		httpx.InternalError(w, r, err)
+		return false
+	}
+	var streams []scanner.Stream
+	if err := json.Unmarshal(f.Streams, &streams); err != nil {
+		httpx.InternalError(w, r, err)
+		return false
+	}
+	audio, err := pickAudio(streams, selection.AudioIndex)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "validation", err.Error())
+		return false
+	}
+	if audio != nil {
+		selection.AudioIndex = &audio.Index
+	}
+	if selection.SubtitleIndex != nil && selection.ExternalSubtitleID != nil {
+		httpx.Error(w, http.StatusBadRequest, "validation", "subtitleIndex and externalSubtitleId are exclusive")
+		return false
+	}
+	if selection.SubtitleIndex != nil && !slices.ContainsFunc(streams, func(st scanner.Stream) bool {
+		return st.Type == "subtitle" && st.Index == *selection.SubtitleIndex
+	}) {
+		httpx.Error(w, http.StatusBadRequest, "validation", "subtitleIndex is not a subtitle track of this version")
+		return false
+	}
+	if selection.ExternalSubtitleID != nil {
+		sub, err := s.q.GetExternalSubtitle(r.Context(), *selection.ExternalSubtitleID)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && sub.FileID != f.ID) {
+			httpx.Error(w, http.StatusBadRequest, "validation", "externalSubtitleId is not a subtitle of this version")
+			return false
+		}
+		if err != nil {
+			httpx.InternalError(w, r, err)
+			return false
+		}
+	}
+	return true
 }
 
 func validSeconds(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) && v >= 0 }
@@ -85,9 +142,22 @@ func (s *Server) putProgress(w http.ResponseWriter, r *http.Request) {
 	}
 	watched := duration != nil && req.PositionSeconds >= req.DurationSeconds*watchedFraction
 
+	var selection []byte
+	if req.Selection != nil {
+		if !s.validateProgressSelection(w, r, it.ID, req.Selection) {
+			return
+		}
+		var err error
+		selection, err = json.Marshal(req.Selection)
+		if err != nil {
+			httpx.InternalError(w, r, err)
+			return
+		}
+	}
 	p, _ := auth.PrincipalFrom(r.Context())
 	watched, err := s.q.UpsertProgress(r.Context(), store.UpsertProgressParams{
 		UserID: p.UserID, ItemID: it.ID, PositionSeconds: req.PositionSeconds, DurationSeconds: duration, Watched: watched,
+		Selection: selection,
 	})
 	if err != nil {
 		httpx.InternalError(w, r, err)
@@ -223,6 +293,11 @@ func (s *Server) withProgress(r *http.Request, it store.Item, dto *itemDetailDTO
 			return err
 		}
 		dto.Watched, dto.PositionSeconds = pr.Watched, resumePoint(pr.Watched, pr.PositionSeconds)
+		if dto.PositionSeconds > 0 && len(pr.Selection) > 0 {
+			if err := json.Unmarshal(pr.Selection, &dto.ResumeSelection); err != nil {
+				return err
+			}
+		}
 		if it.Kind == "episode" {
 			root := it.ID
 			if len(dto.Ancestors) > 0 {

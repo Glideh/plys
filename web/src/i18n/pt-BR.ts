@@ -93,6 +93,7 @@ export default {
     attribution: 'Legendas fornecidas pelo OpenSubtitles.com',
   },
   player: {
+    progressSaveFailed: 'Não foi possível salvar o progresso e as faixas: {error}',
     back: 'Voltar',
     play: 'Reproduzir',
     pause: 'Pausar',

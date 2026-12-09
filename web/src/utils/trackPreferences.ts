@@ -1,4 +1,5 @@
 import { languageKey } from './format'
+import type { PlaybackSelection, Version } from '@/api/catalog'
 
 /**
  * Track rules learnt from the user's choices and kept on their server, so that every device opens titles the same way:
@@ -101,6 +102,29 @@ export function preferredSubtitles(
 /** The audio track the server plays when none is asked for: the default one, otherwise the first. */
 export function defaultAudio<T extends { default?: boolean }>(tracks: readonly T[]): T | null {
   return tracks.find((t) => t.default) ?? tracks[0] ?? null
+}
+
+/** A resumable version keeps its exact tracks, with the rules as fallback for tracks no longer available. */
+export function selectionForVersion(
+  version: Version,
+  original: string | null,
+  prefs: TrackPreferences,
+  interfaceLanguage: string | null,
+  saved?: PlaybackSelection | null,
+): TrackSelection {
+  const resume = saved?.versionId === version.id ? saved : null
+  const audio = version.audio.find((a) => a.index === resume?.audioIndex)
+    ?? preferredAudio(version.audio, original, prefs, interfaceLanguage) ?? defaultAudio(version.audio)
+  const fallback = preferredSubtitles(version.subtitles, version.externalSubtitles ?? [], languageKey(audio?.language), prefs, interfaceLanguage)
+  const subtitlesAvailable = resume && (
+    (resume.subtitleIndex === null && resume.externalSubtitleId === null)
+    || version.subtitles.some((s) => s.index === resume.subtitleIndex)
+    || version.externalSubtitles?.some((s) => s.id === resume.externalSubtitleId)
+  )
+  return {
+    audioIndex: audio?.index ?? null,
+    ...(subtitlesAvailable ? { subtitleIndex: resume.subtitleIndex, externalSubtitleId: resume.externalSubtitleId } : fallback),
+  }
 }
 
 /** The rule learnt when the user picks audio in [trackLanguage]; null when either language is unknown. */

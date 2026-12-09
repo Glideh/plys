@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Check, Ellipsis, Heart, Info, RotateCcw } from '@lucide/vue'
-import { catalogApi, type CardSource, type ChildItem, type ExternalSubtitle, type ItemDetail, type Track, type Version } from '@/api/catalog'
+import { catalogApi, type CardSource, type ChildItem, type ExternalSubtitle, type ItemDetail, type PlaybackSelection, type Track, type Version } from '@/api/catalog'
 import { personCatalogRoute } from '@/api/catalogFilters'
 import { loadLocalServer, localServerId, serverApi, serverFromQuery, serverQuery, type ServerRef } from '@/api/federation'
 import { watchlistApi } from '@/api/watchlist'
@@ -23,10 +23,9 @@ import { channelLayout, formatBytes, formatRuntime, languageKey, languageName } 
 import { formatClock } from '@/utils/player'
 import {
   audioRule,
-  defaultAudio,
   originalLanguageKey,
-  preferredAudio,
   preferredSubtitles,
+  selectionForVersion,
   subtitleRule,
 } from '@/utils/trackPreferences'
 
@@ -41,6 +40,7 @@ interface VersionChoice {
   server: ServerRef
   itemId: string
   positionSeconds: number
+  resumeSelection?: PlaybackSelection | null
   version: Version
 }
 
@@ -99,7 +99,7 @@ async function loadChoices(primary: ItemDetail): Promise<void> {
   const list: VersionChoice[] = []
   const add = (ref: ServerRef, detail: ItemDetail) => {
     for (const version of detail.versions) {
-      list.push({ server: ref, itemId: detail.id, positionSeconds: detail.positionSeconds, version })
+      list.push({ server: ref, itemId: detail.id, positionSeconds: detail.positionSeconds, resumeSelection: detail.resumeSelection, version })
     }
   }
   add(primaryRef, primary)
@@ -108,7 +108,9 @@ async function loadChoices(primary: ItemDetail): Promise<void> {
   })
 
   choices.value = list
-  if (!list.some((c) => c.version.id === versionId.value)) versionId.value = list[0]?.version.id ?? ''
+  if (!list.some((c) => c.version.id === versionId.value)) {
+    versionId.value = list.find((c) => !c.version.error && c.positionSeconds > 0 && c.resumeSelection?.versionId === c.version.id)?.version.id ?? list[0]?.version.id ?? ''
+  }
 }
 
 async function load() {
@@ -141,8 +143,8 @@ onUnmounted(() => {
 const selected = computed(() => choices.value.find((c) => c.version.id === versionId.value) ?? null)
 const version = computed(() => selected.value?.version ?? null)
 
-// Tracks the player opens with, reset when the version changes: those the learnt rules ask for, otherwise the
-// interface language, then the original version. Subtitles are keyed "i<index>" for the file's, "e<id>" for those
+// Tracks the player opens with: saved tracks on resume, otherwise the learnt rules.
+// Subtitles are keyed "i<index>" for the file's, "e<id>" for those
 // downloaded online, "" for none.
 const audioIndex = ref<number | null>(null)
 const subtitleChoice = ref('')
@@ -158,9 +160,16 @@ function presetSubtitles() {
 watch(
   version,
   (v) => {
-    const audio = preferredAudio(v?.audio ?? [], originalLanguage.value, auth.trackPreferences, interfaceLanguage.value) ?? defaultAudio(v?.audio ?? [])
-    audioIndex.value = audio?.index ?? null
-    presetSubtitles()
+    if (!v) {
+      audioIndex.value = null
+      subtitleChoice.value = ''
+      return
+    }
+    const choice = selected.value
+    const pick = selectionForVersion(v, originalLanguage.value, auth.trackPreferences, interfaceLanguage.value,
+      choice && choice.positionSeconds > 0 ? choice.resumeSelection : null)
+    audioIndex.value = pick.audioIndex
+    subtitleChoice.value = pick.subtitleIndex !== null ? `i${pick.subtitleIndex}` : pick.externalSubtitleId ? `e${pick.externalSubtitleId}` : ''
   },
   { immediate: true },
 )

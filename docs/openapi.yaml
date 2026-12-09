@@ -1074,6 +1074,8 @@ paths:
       description: >
         Clients call it periodically while playing, on pause and when leaving. Reaching 90% of the duration marks
         the item watched and clears its resume point; a watched item stays watched when played again.
+        The optional selection saves exact tracks for resuming on any device. Omitting it preserves the saved selection.
+        Marking the item watched clears the selection.
       requestBody:
         required: true
         content:
@@ -1084,6 +1086,7 @@ paths:
               properties:
                 positionSeconds: { type: number, minimum: 0 }
                 durationSeconds: { type: number, minimum: 0, description: 0 when unknown (the item is then never marked watched) }
+                selection: { $ref: "#/components/schemas/PlaybackSelection" }
       responses:
         "200":
           description: Progress recorded
@@ -2373,6 +2376,15 @@ components:
           type: string
           example: /media/movies/Blade Runner (1982)/Blade.Runner.1982.1080p.mkv
           description: Absolute path of the file on the server (inside its media mount). Only sent to local admins, never to regular users nor to federated peers.
+    PlaybackSelection:
+      type: object
+      required: [versionId, audioIndex, subtitleIndex, externalSubtitleId]
+      description: Exact tracks of one version. Both subtitle fields null means off; otherwise only one may be set.
+      properties:
+        versionId: { type: string, format: uuid }
+        audioIndex: { type: [integer, "null"], minimum: 0, description: Null selects the default audio track when saving }
+        subtitleIndex: { type: [integer, "null"], minimum: 0 }
+        externalSubtitleId: { type: [string, "null"], format: uuid }
     ItemDetail:
       type: object
       required: [id, kind, libraryId, title, genres, directors, cast, matchStatus, ancestors, versions, children]
@@ -2443,6 +2455,11 @@ components:
               seasonNumber: { type: integer }
         versions: { type: array, items: { $ref: "#/components/schemas/Version" } }
         watched: { type: boolean, description: "The item, or everything under a series or season, is watched by the caller" }
+        resumeSelection:
+          description: Exact tracks of an unfinished playback with a resumable position (at least 30 seconds), otherwise null. Absent on older servers.
+          oneOf:
+            - { $ref: "#/components/schemas/PlaybackSelection" }
+            - { type: "null" }
         positionSeconds: { type: number, description: "Resume point of a playable item, 0 when none (under 30 s or watched)" }
         inWatchlist: { type: boolean, description: "A top-level title (movie, series, video) the caller added to their watchlist, through this copy or another copy of the same title. For a local user, copies held by compatible paired servers count too." }
         subtitleSearch: { type: boolean, description: "Subtitles can be searched online (`searchSubtitles`) for the versions of this item" }

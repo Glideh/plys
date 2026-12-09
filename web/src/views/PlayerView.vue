@@ -7,6 +7,7 @@ import { absoluteUrl, serverApi, serverFromQuery, serverQuery } from '@/api/fede
 import { playbackTransport } from '@/api/playback'
 import { subtitlesApi } from '@/api/subtitles'
 import BaseButton from '@/components/BaseButton.vue'
+import ErrorAlert from '@/components/ErrorAlert.vue'
 import SubtitleSearchDialog from '@/components/SubtitleSearchDialog.vue'
 import { useErrorMessage } from '@/composables/useErrorMessage'
 import { usePlayback } from '@/composables/usePlayback'
@@ -25,8 +26,8 @@ import {
   audioRule,
   defaultAudio,
   originalLanguageKey,
-  preferredAudio,
   preferredSubtitles,
+  selectionForVersion,
   subtitleRule,
 } from '@/utils/trackPreferences'
 
@@ -54,15 +55,17 @@ onMounted(async () => {
     loadError.value = t('player.unavailable')
     return
   }
-  // Opened without tracks (from the home, a series or the previous episode): those the learnt rules ask for.
   const prefs = auth.trackPreferences
   const interfaceLanguage = languageKey(locale.value)
-  if (route.query.a === undefined) audioIndex.value = preferredAudio(v.audio, originalLanguage.value, prefs, interfaceLanguage)?.index ?? null
+  const saved = startAt > 0 ? item.value.resumeSelection : null
+  const initial = selectionForVersion(v, originalLanguage.value, prefs, interfaceLanguage, saved)
+  if (route.query.a === undefined) audioIndex.value = initial.audioIndex
   // Tracks from the URL that this version does not have fall back to the server's choice.
   if (!v.audio.some((a) => a.index === audioIndex.value)) audioIndex.value = null
   if (route.query.s === undefined && route.query.e === undefined) {
     const audio = v.audio.find((a) => a.index === audioIndex.value) ?? defaultAudio(v.audio)
-    const pick = preferredSubtitles(v.subtitles, v.externalSubtitles ?? [], languageKey(audio?.language), prefs, interfaceLanguage)
+    const pick = route.query.a === undefined || audioIndex.value === initial.audioIndex
+      ? initial : preferredSubtitles(v.subtitles, v.externalSubtitles ?? [], languageKey(audio?.language), prefs, interfaceLanguage)
     subtitleIndex.value = pick.subtitleIndex
     externalSubtitleId.value = pick.externalSubtitleId
   }
@@ -74,8 +77,8 @@ onMounted(async () => {
 const originalLanguage = computed(() => originalLanguageKey(item.value?.originalLanguage))
 
 const version = computed(() => {
-  const wanted = typeof route.query.v === 'string' ? route.query.v : ''
-  return item.value?.versions.find((v) => v.id === wanted) ?? item.value?.versions[0] ?? null
+  const wanted = typeof route.query.v === 'string' ? route.query.v : startAt > 0 ? item.value?.resumeSelection?.versionId : ''
+  return item.value?.versions.find((v) => v.id === wanted && !v.error) ?? item.value?.versions.find((v) => !v.error) ?? null
 })
 
 const title = computed(() => {
@@ -133,20 +136,36 @@ const total = computed(() => session.value?.duration || version.value?.durationS
 
 const REPORT_EVERY_MS = 10_000
 let lastReported = -1
+let lastReportedSelection = ''
+const progressError = ref('')
 
 /** Saves the position on the server holding the file. */
 function sendProgress(position: number, duration: number, keepalive = false) {
   return serverApi<void>(server, `/items/${props.id}/progress`, {
     method: 'PUT',
-    body: { positionSeconds: position, durationSeconds: duration },
+    body: {
+      positionSeconds: position, durationSeconds: duration,
+      ...('resumeSelection' in (item.value ?? {}) ? {
+        selection: { versionId: version.value?.id, audioIndex: audioIndex.value, subtitleIndex: subtitleIndex.value, externalSubtitleId: externalSubtitleId.value },
+      } : {}),
+    },
     keepalive,
+  }).then(() => {
+    progressError.value = ''
+  }, (err: unknown) => {
+    lastReported = -1
+    lastReportedSelection = ''
+    progressError.value = errorMessage(err)
+    throw err
   })
 }
 
 function report(keepalive = false) {
   if (status.value !== 'ready' || !total.value || position.value < 1) return
-  if (Math.abs(position.value - lastReported) < 1) return
+  const selection = JSON.stringify([version.value?.id, audioIndex.value, subtitleIndex.value, externalSubtitleId.value])
+  if (Math.abs(position.value - lastReported) < 1 && selection === lastReportedSelection) return
   lastReported = position.value
+  lastReportedSelection = selection
   void sendProgress(position.value, total.value, keepalive).catch(() => undefined)
 }
 
@@ -158,6 +177,7 @@ watch(paused, (isPaused) => {
   if (isPaused) report()
   else ended.value = false
 })
+watch([status, audioIndex, subtitleIndex, externalSubtitleId], () => report(), { flush: 'post' })
 onMounted(() => window.addEventListener('pagehide', onPageHide))
 onBeforeUnmount(() => {
   clearInterval(reportTimer)
@@ -447,6 +467,8 @@ function pickExternal(sub: ExternalSubtitle) {
     @touchstart.passive="wake"
   >
     <video ref="video" class="size-full object-contain" :class="subtitleClasses(subtitleStyle)" playsinline @click="player.togglePlay" @dblclick="toggleFullscreen" />
+
+    <ErrorAlert v-if="progressError" class="pointer-events-none absolute inset-x-4 top-20 bg-black/90" :message="t('player.progressSaveFailed', { error: progressError })" />
 
     <div v-if="!failure && (status === 'loading' || waiting)" class="pointer-events-none absolute inset-0 grid place-items-center">
       <span class="size-14 animate-spin rounded-full border-4 border-white/20 border-t-accent-400" role="status" />

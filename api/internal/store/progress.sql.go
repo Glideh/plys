@@ -13,7 +13,7 @@ import (
 )
 
 const getProgress = `-- name: GetProgress :one
-SELECT position_seconds, duration_seconds, watched FROM playback_progress
+SELECT position_seconds, duration_seconds, watched, selection FROM playback_progress
 WHERE user_id = $1 AND item_id = $2
 `
 
@@ -26,12 +26,18 @@ type GetProgressRow struct {
 	PositionSeconds float64
 	DurationSeconds *float64
 	Watched         bool
+	Selection       []byte
 }
 
 func (q *Queries) GetProgress(ctx context.Context, arg GetProgressParams) (GetProgressRow, error) {
 	row := q.db.QueryRow(ctx, getProgress, arg.UserID, arg.ItemID)
 	var i GetProgressRow
-	err := row.Scan(&i.PositionSeconds, &i.DurationSeconds, &i.Watched)
+	err := row.Scan(
+		&i.PositionSeconds,
+		&i.DurationSeconds,
+		&i.Watched,
+		&i.Selection,
+	)
 	return i, err
 }
 
@@ -281,7 +287,7 @@ func (q *Queries) MarkUnwatched(ctx context.Context, arg MarkUnwatchedParams) er
 const markWatched = `-- name: MarkWatched :exec
 INSERT INTO playback_progress (user_id, item_id, position_seconds, watched, watched_at)
 SELECT $1, unnest($2::uuid[]), 0, true, now()
-ON CONFLICT (user_id, item_id) DO UPDATE SET position_seconds = 0, watched = true, watched_at = now(), updated_at = now()
+ON CONFLICT (user_id, item_id) DO UPDATE SET position_seconds = 0, watched = true, watched_at = now(), selection = NULL, updated_at = now()
 `
 
 type MarkWatchedParams struct {
@@ -295,13 +301,16 @@ func (q *Queries) MarkWatched(ctx context.Context, arg MarkWatchedParams) error 
 }
 
 const upsertProgress = `-- name: UpsertProgress :one
-INSERT INTO playback_progress (user_id, item_id, position_seconds, duration_seconds, watched, watched_at)
-VALUES ($1, $2, $3, $4, $5, CASE WHEN $5 THEN now() END)
+INSERT INTO playback_progress (user_id, item_id, position_seconds, duration_seconds, watched, watched_at, selection)
+VALUES ($1, $2, $3, $4, $5, CASE WHEN $5 THEN now() END,
+        CASE WHEN $5 THEN NULL ELSE $6::jsonb END)
 ON CONFLICT (user_id, item_id) DO UPDATE SET
     position_seconds = CASE WHEN playback_progress.watched OR EXCLUDED.watched THEN 0 ELSE EXCLUDED.position_seconds END,
     duration_seconds = COALESCE(EXCLUDED.duration_seconds, playback_progress.duration_seconds),
     watched          = playback_progress.watched OR EXCLUDED.watched,
     watched_at       = CASE WHEN EXCLUDED.watched AND NOT playback_progress.watched THEN now() ELSE playback_progress.watched_at END,
+    selection        = CASE WHEN playback_progress.watched OR EXCLUDED.watched THEN NULL
+                            ELSE COALESCE(EXCLUDED.selection, playback_progress.selection) END,
     updated_at       = now()
 RETURNING watched
 `
@@ -312,6 +321,7 @@ type UpsertProgressParams struct {
 	PositionSeconds float64
 	DurationSeconds *float64
 	Watched         bool
+	Selection       []byte
 }
 
 // A watched item stays watched when played again; reaching the end resets the resume point.
@@ -322,6 +332,7 @@ func (q *Queries) UpsertProgress(ctx context.Context, arg UpsertProgressParams) 
 		arg.PositionSeconds,
 		arg.DurationSeconds,
 		arg.Watched,
+		arg.Selection,
 	)
 	var watched bool
 	err := row.Scan(&watched)

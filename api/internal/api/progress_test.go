@@ -1,8 +1,12 @@
 package api
 
 import (
+	"context"
 	"net/http"
+	"reflect"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 func (e testEnv) get(t *testing.T, token, path string) map[string]any {
@@ -174,5 +178,107 @@ func TestProgressRespectsLibraryAccess(t *testing.T) {
 	e.putProgress(t, admin, item, 100, 7200)
 	if got := e.get(t, bob, "/api/v1/me/continue-watching")["items"].([]any); len(got) != 0 {
 		t.Errorf("bob must not see it: %v", got)
+	}
+}
+
+func TestProgressSelection(t *testing.T) {
+	e := newTestEnv(t)
+	admin := setupAdmin(t, e.h).body["accessToken"].(string)
+	writeFiles(t, e.root, "movies/Alien.1979.mkv", "movies/Bambi.1942.mkv")
+	lib := e.createScannedLibrary(t, admin, "Films", "movies", "movies", nil)
+	items := e.get(t, admin, "/api/v1/libraries/"+lib+"/items")["items"].([]any)
+	id := items[0].(map[string]any)["id"].(string)
+	otherID := items[1].(map[string]any)["id"].(string)
+	versionOf := func(id string) string {
+		return e.get(t, admin, "/api/v1/items/"+id)["versions"].([]any)[0].(map[string]any)["id"].(string)
+	}
+	version, otherVersion := versionOf(id), versionOf(otherID)
+	externalID := uuid.New().String()
+	otherExternalID := uuid.New().String()
+	if _, err := e.srv.Pool.Exec(context.Background(),
+		`INSERT INTO external_subtitles (id, file_id, provider, provider_file_id, language, vtt)
+		 VALUES ($1, $2, 'opensubtitles', 'fixture', 'fr', 'WEBVTT'),
+		        ($3, $4, 'opensubtitles', 'fixture', 'fr', 'WEBVTT')`, externalID, version, otherExternalID, otherVersion); err != nil {
+		t.Fatal(err)
+	}
+	put := func(selection map[string]any, position float64) response {
+		return do(t, e.h, http.MethodPut, "/api/v1/items/"+id+"/progress", admin, map[string]any{
+			"positionSeconds": position, "durationSeconds": 7200, "selection": selection,
+		})
+	}
+	for _, selection := range []map[string]any{
+		{"versionId": version, "audioIndex": float64(2), "subtitleIndex": float64(3), "externalSubtitleId": nil},
+		{"versionId": version, "audioIndex": float64(2), "subtitleIndex": nil, "externalSubtitleId": nil},
+		{"versionId": version, "audioIndex": float64(2), "subtitleIndex": nil, "externalSubtitleId": externalID},
+	} {
+		if r := put(selection, 120); r.status != http.StatusOK {
+			t.Fatalf("save selection: %d %v", r.status, r.body)
+		}
+		if got := e.get(t, admin, "/api/v1/items/"+id)["resumeSelection"]; !reflect.DeepEqual(got, selection) {
+			t.Fatalf("resume selection: got %v, want %v", got, selection)
+		}
+		// Older clients can still update the position without discarding the saved tracks.
+		e.putProgress(t, admin, id, 130, 7200)
+		if got := e.get(t, admin, "/api/v1/items/"+id)["resumeSelection"]; !reflect.DeepEqual(got, selection) {
+			t.Fatalf("selection lost after position-only report: %v", got)
+		}
+	}
+	e.putProgress(t, admin, id, 29, 7200)
+	if got := e.get(t, admin, "/api/v1/items/"+id)["resumeSelection"]; got != nil {
+		t.Fatalf("a non-resumable sample exposes a selection: %v", got)
+	}
+	e.putProgress(t, admin, id, 30, 7200)
+	if got := e.get(t, admin, "/api/v1/items/"+id)["resumeSelection"]; got == nil {
+		t.Fatal("the resume threshold must include the saved selection")
+	}
+	for _, selection := range []map[string]any{
+		{"versionId": otherVersion},
+		{"versionId": uuid.New().String()},
+		{"versionId": version, "audioIndex": 3},
+		{"versionId": version, "subtitleIndex": 2},
+		{"versionId": version, "externalSubtitleId": uuid.New().String()},
+		{"versionId": version, "externalSubtitleId": otherExternalID},
+		{"versionId": version, "subtitleIndex": 3, "externalSubtitleId": externalID},
+	} {
+		if r := put(selection, 140); r.status != http.StatusBadRequest {
+			t.Errorf("invalid selection accepted: %v: %d %v", selection, r.status, r.body)
+		}
+	}
+	do(t, e.h, http.MethodPost, "/api/v1/users", admin, map[string]any{"username": "alice", "password": "password123"})
+	alice := do(t, e.h, http.MethodPost, "/api/v1/auth/login", "", map[string]any{"username": "alice", "password": "password123", "tokenDelivery": "body"}).body["accessToken"].(string)
+	if got := e.get(t, alice, "/api/v1/items/"+id)["resumeSelection"]; got != nil {
+		t.Fatalf("selection leaked to another user: %v", got)
+	}
+	assertSelectionCleared := func() {
+		t.Helper()
+		var cleared bool
+		if err := e.srv.Pool.QueryRow(context.Background(),
+			`SELECT selection IS NULL FROM playback_progress WHERE item_id = $1`, id).Scan(&cleared); err != nil {
+			t.Fatal(err)
+		}
+		if !cleared {
+			t.Fatal("watched playback must clear the stored selection")
+		}
+	}
+	e.putProgress(t, admin, id, 7000, 7200)
+	assertSelectionCleared()
+	if got := e.get(t, admin, "/api/v1/items/"+id)["resumeSelection"]; got != nil {
+		t.Fatalf("finished playback still has a selection: %v", got)
+	}
+	// Clearing the watched flag starts a new playback without the previous selection.
+	do(t, e.h, http.MethodDelete, "/api/v1/items/"+id+"/watched", admin, nil)
+	e.putProgress(t, admin, id, 120, 7200)
+	if got := e.get(t, admin, "/api/v1/items/"+id)["resumeSelection"]; got != nil {
+		t.Fatalf("old selection restored after reset: %v", got)
+	}
+	if r := put(map[string]any{"versionId": version, "audioIndex": 2}, 120); r.status != http.StatusOK {
+		t.Fatalf("new playback: %d %v", r.status, r.body)
+	}
+	if r := do(t, e.h, http.MethodPost, "/api/v1/items/"+id+"/watched", admin, nil); r.status != http.StatusNoContent {
+		t.Fatalf("mark watched: %d %v", r.status, r.body)
+	}
+	assertSelectionCleared()
+	if got := e.get(t, admin, "/api/v1/items/"+id)["resumeSelection"]; got != nil {
+		t.Fatalf("marking watched must discard the selection: %v", got)
 	}
 }

@@ -267,6 +267,28 @@ class PlysApiTest {
         api.stop("expired")
     }
 
+    @Test fun `unfinished playback decodes and saves its exact selection`() = runBlocking<Unit> {
+        login()
+        json("""{"id":"item","kind":"movie","title":"Film","versions":[],"children":[],"positionSeconds":125,"resumeSelection":{"versionId":"v","audioIndex":7,"subtitleIndex":null,"externalSubtitleId":"x"}}""")
+        val item = api.item("item")
+        server.takeRequest()
+        assertTrue(item.supportsResumeSelection)
+        val saved = PlaybackSelection("v", audioIndex = 7, externalSubtitleId = "x")
+        assertEquals(saved, item.resumeSelection)
+        json("""{"watched":false}""")
+        api.progress("item", 125.0, 600.0, selection = saved)
+        assertEquals(
+            """{"positionSeconds":125.0,"durationSeconds":600.0,"selection":{"versionId":"v","audioIndex":7,"subtitleIndex":null,"externalSubtitleId":"x"}}""",
+            server.takeRequest().body.readUtf8(),
+        )
+        json("""{"id":"item","kind":"movie","title":"Film","versions":[],"children":[],"resumeSelection":null}""")
+        assertTrue(api.item("item").supportsResumeSelection)
+        server.takeRequest()
+        json("""{"id":"item","kind":"movie","title":"Film","versions":[],"children":[]}""")
+        assertFalse(api.item("item").supportsResumeSelection)
+        server.takeRequest()
+    }
+
     @Test fun `malformed catalog data is reported explicitly`() = runBlocking {
         login()
         json("""{"items":"wrong"}""")

@@ -201,7 +201,7 @@ A join table granting a regular user access to a restricted library. The composi
 
 ### `playback_progress`
 
-Stores one resume/watch state per user and catalogue item. It contains the resume position, known duration, watched state, watch timestamp, and last update. The table drives resume rails, next-episode choices, and watched filters.
+Stores one resume/watch state per user and catalogue item. It contains the resume position, known duration, watched state, watch timestamp, and last update. The nullable `selection` JSON stores the exact version, audio index, embedded subtitle index or downloaded subtitle ID of an unfinished playback (null subtitle fields mean off). It is saved with progress, preserved when older clients omit it, and cleared when marked watched. On resume it takes precedence over language rules, with unavailable tracks falling back to those rules. The table drives resume rails, next-episode choices, and watched filters.
 
 ### `user_avatars`
 
