@@ -173,6 +173,30 @@ func (q *Queries) ListLibraryPaths(ctx context.Context, libraryID uuid.UUID) ([]
 	return items, nil
 }
 
+const listPinnedLibraryIDs = `-- name: ListPinnedLibraryIDs :many
+SELECT library_id FROM library_pins WHERE user_id = $1
+`
+
+func (q *Queries) ListPinnedLibraryIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listPinnedLibraryIDs, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var library_id uuid.UUID
+		if err := rows.Scan(&library_id); err != nil {
+			return nil, err
+		}
+		items = append(items, library_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockLibraries = `-- name: LockLibraries :exec
 SELECT pg_advisory_xact_lock(7461002)
 `
@@ -180,6 +204,21 @@ SELECT pg_advisory_xact_lock(7461002)
 // Serializes path overlap checks across concurrent library mutations.
 func (q *Queries) LockLibraries(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockLibraries)
+	return err
+}
+
+const pinLibrary = `-- name: PinLibrary :exec
+INSERT INTO library_pins (user_id, library_id) VALUES ($1, $2)
+ON CONFLICT DO NOTHING
+`
+
+type PinLibraryParams struct {
+	UserID    uuid.UUID
+	LibraryID uuid.UUID
+}
+
+func (q *Queries) PinLibrary(ctx context.Context, arg PinLibraryParams) error {
+	_, err := q.db.Exec(ctx, pinLibrary, arg.UserID, arg.LibraryID)
 	return err
 }
 
@@ -231,4 +270,18 @@ func (q *Queries) SetLibraryMetadataLanguage(ctx context.Context, arg SetLibrary
 		&i.MetadataLanguage,
 	)
 	return i, err
+}
+
+const unpinLibrary = `-- name: UnpinLibrary :exec
+DELETE FROM library_pins WHERE user_id = $1 AND library_id = $2
+`
+
+type UnpinLibraryParams struct {
+	UserID    uuid.UUID
+	LibraryID uuid.UUID
+}
+
+func (q *Queries) UnpinLibrary(ctx context.Context, arg UnpinLibraryParams) error {
+	_, err := q.db.Exec(ctx, unpinLibrary, arg.UserID, arg.LibraryID)
+	return err
 }

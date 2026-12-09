@@ -4,6 +4,12 @@ Android TV / Google TV client built with Kotlin, Compose for TV, Paging 3 and
 Media3. Requires Android 8.0 (API 26) or newer and a running [Plys server](../README.md).
 The API contract is documented in [OpenAPI](../docs/openapi.yaml).
 
+On the home screen, **All libraries** opens the libraries you can access on
+your server. You can pin or unpin each one there or use the pin switch on its
+tile on the web home. Pinned libraries appear as shortcuts below the Movies, TV
+shows and Other tiles. The same account sees them on every device when it
+reloads the home or library list.
+
 ## Build
 
 Only Docker with Compose is required. From the repository root:

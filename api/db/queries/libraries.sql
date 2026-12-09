@@ -31,3 +31,13 @@ INSERT INTO library_paths (library_id, path) VALUES ($1, $2);
 
 -- name: ClearLibraryPaths :exec
 DELETE FROM library_paths WHERE library_id = $1;
+
+-- name: ListPinnedLibraryIDs :many
+SELECT library_id FROM library_pins WHERE user_id = $1;
+
+-- name: PinLibrary :exec
+INSERT INTO library_pins (user_id, library_id) VALUES (@user_id, @library_id)
+ON CONFLICT DO NOTHING;
+
+-- name: UnpinLibrary :exec
+DELETE FROM library_pins WHERE user_id = @user_id AND library_id = @library_id;

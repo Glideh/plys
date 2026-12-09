@@ -116,6 +116,11 @@ type LibraryPath struct {
 	Path      string
 }
 
+type LibraryPin struct {
+	UserID    uuid.UUID
+	LibraryID uuid.UUID
+}
+
 type MediaFile struct {
 	ID              uuid.UUID
 	LibraryID       uuid.UUID

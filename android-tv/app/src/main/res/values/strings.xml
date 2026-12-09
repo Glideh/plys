@@ -33,6 +33,8 @@
     <string name="sort_imdb_rating">IMDb rating</string>
     <string name="sort_watched">Recently watched</string>
     <string name="all_libraries">All libraries</string>
+    <string name="pin_library">Pin to home</string>
+    <string name="unpin_library">Unpin from home</string>
     <string name="advanced_filters">Advanced filters</string>
     <string name="filters_count">Filters (%1$d)</string>
     <string name="remove_filter">Remove %1$s</string>

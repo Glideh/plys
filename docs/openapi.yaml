@@ -729,6 +729,22 @@ paths:
         "204": { description: Deleted }
         "404": { $ref: "#/components/responses/Error" }
 
+  /libraries/{id}/pin:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: pinLibrary
+      summary: Pin a local library to the caller's Android TV home (idempotent)
+      responses:
+        "204": { description: Pinned }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: unpinLibrary
+      summary: Remove the caller's shortcut to a local library (idempotent)
+      responses:
+        "204": { description: Unpinned }
+        "404": { $ref: "#/components/responses/Error" }
+
   /libraries/{id}/items:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -2557,6 +2573,9 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         kind: { $ref: "#/components/schemas/LibraryKind" }
+        pinned:
+          type: boolean
+          description: Whether the caller pinned this library to their Android TV home. Returned by the list and get endpoints.
         paths:
           type: array
           description: Only returned to admins.

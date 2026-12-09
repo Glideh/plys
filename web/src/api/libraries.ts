@@ -8,6 +8,8 @@ export interface Library {
   id: string
   name: string
   kind: LibraryKind
+  /** Personal home shortcut; returned by list and get. */
+  pinned?: boolean
   /** Only returned to admins. */
   paths?: string[]
   /** Only returned by the list endpoint. */
@@ -75,6 +77,7 @@ export const librariesApi = {
   ) =>
     api<Library>(`/libraries/${id}`, { method: 'PATCH', body }),
   get: (id: string) => api<Library>(`/libraries/${id}`),
+  setPinned: (id: string, pinned: boolean) => api<void>(`/libraries/${id}/pin`, { method: pinned ? 'PUT' : 'DELETE' }),
   remove: (id: string) => api<void>(`/libraries/${id}`, { method: 'DELETE' }),
   browse: (path: string | null) =>
     api<BrowseResult>(`/admin/fs/browse${path ? `?path=${encodeURIComponent(path)}` : ''}`),

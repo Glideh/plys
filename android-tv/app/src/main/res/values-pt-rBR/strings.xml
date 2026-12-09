@@ -34,6 +34,8 @@
     <string name="sort_imdb_rating">Nota no IMDb</string>
     <string name="sort_watched">Vistos recentemente</string>
     <string name="all_libraries">Todas as bibliotecas</string>
+    <string name="pin_library">Fixar no início</string>
+    <string name="unpin_library">Desafixar do início</string>
     <string name="advanced_filters">Filtros avançados</string>
     <string name="filters_count">Filtros (%1$d)</string>
     <string name="remove_filter">Remover %1$s</string>

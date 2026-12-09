@@ -38,7 +38,7 @@ sealed interface Screen {
     /** Shown at launch while a stored session is restored, so a signed-in user never sees the sign-in form. */
     data object Splash : Screen
     data object Login : Screen
-    data class Libraries(val items: List<Library>) : Screen
+    data object Libraries : Screen
     data class Home(val data: HomeResponse, val navigation: HomeNavigation = HomeNavigation()) : Screen
     data class Watchlist(val data: WatchlistResponse) : Screen
     /** The global search, opened from the rail: empty at first, back returns to where it was opened from. */
@@ -191,13 +191,13 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
     private fun resetForSignIn() {
         countsJob?.cancel()
         clearSearch()
-        mutableState.value = mutableState.value.copy(catalogCounts = emptyMap(), recent = emptyMap(), serverVersion = "")
+        mutableState.value = mutableState.value.copy(libraries = emptyList(), catalogCounts = emptyMap(), recent = emptyMap(), serverVersion = "")
         clearCatalogState()
     }
 
     private suspend fun loadHome(previous: Screen.Home? = null) {
         countsJob?.cancel()
-        mutableState.value = mutableState.value.copy(libraries = api.libraries())
+        refreshLibraries()
         if (previous == null) mutableState.value = mutableState.value.copy(screen = Screen.Home(HomeResponse()))
         try {
             val data = api.home()
@@ -239,6 +239,22 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
     }
 
     fun home() = perform { clearCatalogState(); clearSearch(); history.clear(); loadHome() }
+
+    fun openLibraries() = perform {
+        refreshLibraries()
+        navigate(Screen.Libraries)
+    }
+
+    private suspend fun refreshLibraries() {
+        val libraries = api.libraries()
+        mutableState.value = mutableState.value.copy(libraries = libraries)
+    }
+
+    fun setLibraryPinned(library: Library, pinned: Boolean) = perform {
+        api.setLibraryPinned(library.id, pinned)
+        val state = mutableState.value
+        mutableState.value = state.copy(libraries = state.libraries.map { if (it.id == library.id) it.copy(pinned = pinned) else it })
+    }
 
     /**
      * Searches every kind while the viewer types, once the query is long enough; only the last query is answered.
@@ -548,7 +564,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
             val refreshed = when (screen) {
                 Screen.Splash, Screen.Login, Screen.Search -> screen
                 is Screen.Home -> { loadHome(screen); mutableState.value.screen }
-                is Screen.Libraries -> Screen.Libraries(api.libraries())
+                Screen.Libraries -> { refreshLibraries(); screen }
                 is Screen.Watchlist -> Screen.Watchlist(api.watchlist())
                 is Screen.Catalog -> screen
                 is Screen.Detail -> refreshed(screen)

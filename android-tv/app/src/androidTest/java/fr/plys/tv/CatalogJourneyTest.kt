@@ -136,6 +136,7 @@ class CatalogJourneyTest {
             rule.onNodeWithText("Resume 1").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
             rule.onNodeWithText("Next episode").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
             rule.onNodeWithText(text(R.string.movies)).assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+            rule.onNodeWithText(text(R.string.all_libraries)).assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
             rule.onNodeWithText("Recent movie 0").assertIsFocused()
             repeat(19) { rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) } }
 
@@ -171,6 +172,84 @@ class CatalogJourneyTest {
             }
             rule.runOnIdle { model.logout() }
             rule.waitUntil(10000) { !model.state.value.loading }
+        }
+    }
+
+    @Test fun localLibraryMenuAndPinnedShortcutWorkWithTheRemote() {
+        val pinned = AtomicBoolean(false)
+        val openedLibrary = AtomicReference<String>()
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val url = request.requestUrl!!
+                    val body = when (url.encodedPath) {
+                        "/api/v1/setup/status" -> """{"needsSetup":false}"""
+                        "/api/v1/auth/login" -> """{"accessToken":"library-fixture","refreshToken":"library-refresh","user":{"id":"viewer","username":"Viewer","locale":"en"}}"""
+                        "/api/v1/auth/logout", "/api/v1/me/home" -> "{}"
+                        "/api/v1/server" -> """{"id":"local"}"""
+                        "/api/v1/libraries" -> """{"items":[{"id":"local-library","name":"Local cinema","kind":"movies","pinned":${pinned.get()}}]}"""
+                        "/api/v1/libraries/local-library/pin" -> {
+                            when (request.method) {
+                                "PUT" -> pinned.set(true)
+                                "DELETE" -> pinned.set(false)
+                                else -> return MockResponse().setResponseCode(405)
+                            }
+                            return MockResponse().setResponseCode(204)
+                        }
+                        "/api/v1/kinds/movies/items", "/api/v1/kinds/series/items", "/api/v1/kinds/other/items" -> {
+                            url.queryParameter("library")?.let { openedLibrary.set(it) }
+                            """{"items":[],"total":0,"offset":0,"limit":40}"""
+                        }
+                        else -> return MockResponse().setResponseCode(404)
+                    }
+                    return MockResponse().setHeader("Content-Type", "application/json").setBody(body)
+                }
+            }
+            server.start()
+            val serverAddress = server.url("/").toString()
+            val model = ViewModelProvider(rule.activity)[CatalogViewModel::class.java]
+            rule.waitUntil(10000) { !model.state.value.loading }
+            rule.runOnIdle { model.login(serverAddress, "viewer", "fixture-password") }
+            fun awaitScreen(matches: (Screen) -> Boolean) = rule.waitUntil(10000) {
+                val state = model.state.value
+                !state.loading && matches(state.screen)
+            }
+            fun back() = InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+
+            awaitScreen { it is Screen.Home }
+            val all = rule.onNodeWithText(text(R.string.all_libraries))
+            val library = rule.onNodeWithText("Local cinema")
+            library.assertDoesNotExist()
+            rule.onNodeWithText(text(R.string.movies)).assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+            all.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+            awaitScreen { it == Screen.Libraries }
+            library.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+            rule.onNodeWithText(text(R.string.pin_library)).assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+            rule.waitUntil(10000) { !model.state.value.loading && model.state.value.libraries.single().pinned == true }
+            rule.onNodeWithText(text(R.string.unpin_library)).assertIsFocused()
+            back()
+            awaitScreen { it is Screen.Home }
+            all.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+            library.assertIsFocused()
+            screenshot("accueil-android-tv-bibliotheques")
+            library.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+            awaitScreen { it is Screen.Catalog }
+            assertEquals("local-library", openedLibrary.get())
+
+            back()
+            awaitScreen { it is Screen.Home }
+            library.assertIsFocused().performKeyInput { pressKey(Key.DirectionLeft) }
+            all.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+            awaitScreen { it == Screen.Libraries }
+            library.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+            rule.onNodeWithText(text(R.string.unpin_library)).assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+            rule.waitUntil(10000) { !model.state.value.loading && model.state.value.libraries.single().pinned == false }
+            back()
+            awaitScreen { it is Screen.Home }
+            library.assertDoesNotExist()
+
+            rule.runOnIdle { model.logout() }
+            awaitScreen { it == Screen.Login }
         }
     }
 

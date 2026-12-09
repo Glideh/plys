@@ -40,7 +40,7 @@ data class TrackPreferencesRequest(val trackPreferences: TrackRulesPatch)
 data class Session(val accessToken: String, val refreshToken: String, val user: User)
 
 @Serializable
-data class Library(val id: String, val name: String, val kind: String)
+data class Library(val id: String, val name: String, val kind: String, val pinned: Boolean? = null)
 
 @Serializable
 data class LibraryList(val items: List<Library>)

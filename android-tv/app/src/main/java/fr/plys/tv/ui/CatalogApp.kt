@@ -84,6 +84,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
@@ -156,16 +157,26 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
                     }
                     when (val screen = state.screen) {
                         Screen.Splash, Screen.Login -> Unit
-                        is Screen.Home -> key(screen.navigation) { HomeScreen(screen.data, model, state.catalogCounts, state.recent, state.search, screen.navigation) }
+                        is Screen.Home -> key(screen.navigation) { HomeScreen(screen.data, model, state.catalogCounts, state.recent, state.search, screen.navigation, state.libraries) }
                         Screen.Search -> key("search") { SearchScreen(state.search, model, state.searchFocusRequested) }
-                        is Screen.Libraries -> key("libraries") {
+                        Screen.Libraries -> key("libraries") {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(stringResource(R.string.libraries), style = MaterialTheme.typography.headlineMedium)
-                                if (screen.items.isEmpty()) EmptyState(stringResource(R.string.empty))
+                                if (state.libraries.isEmpty()) EmptyState(stringResource(R.string.empty))
                                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    items(screen.items, key = { it.id }) { library ->
-                                        Button(onClick = { model.openLibrary(library) },
-                                            modifier = Modifier.fillMaxWidth().focusInitially(library == screen.items.first())) { Text(library.name) }
+                                    items(state.libraries, key = { it.id }) { library ->
+                                        Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Button(onClick = { model.openLibrary(library) },
+                                                modifier = Modifier.weight(1f).focusInitially(library == state.libraries.first())) {
+                                                Text(library.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            library.pinned?.let { pinned ->
+                                                Button(onClick = { model.setLibraryPinned(library, !pinned) }) {
+                                                    Text(stringResource(if (pinned) R.string.unpin_library else R.string.pin_library))
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }

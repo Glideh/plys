@@ -40,6 +40,7 @@ type libraryDTO struct {
 	ID     uuid.UUID        `json:"id"`
 	Name   string           `json:"name"`
 	Kind   string           `json:"kind"`
+	Pinned *bool            `json:"pinned,omitempty"`
 	Paths  []string         `json:"paths,omitempty"`
 	Counts map[string]int64 `json:"counts,omitempty"`
 	// Admin only: movies, series and videos per metadata status (pending, matched, unmatched...).
@@ -124,12 +125,19 @@ func (s *Server) listLibraries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, _ := auth.PrincipalFrom(ctx)
+	pinned, err := s.q.ListPinnedLibraryIDs(ctx, p.UserID)
+	if err != nil {
+		httpx.InternalError(w, r, err)
+		return
+	}
 	admin := isAdmin(r)
 	for _, l := range libs {
 		if !admin && l.Restricted && !slices.Contains(access[l.ID], p.UserID) {
 			continue
 		}
 		dto := toLibraryDTO(l, paths[l.ID])
+		isPinned := slices.Contains(pinned, l.ID)
+		dto.Pinned = &isPinned
 		dto.Counts = byLibrary[l.ID]
 		dto.MatchCounts = matchCounts[l.ID]
 		if admin {
@@ -175,8 +183,47 @@ func (s *Server) getLibrary(w http.ResponseWriter, r *http.Request) {
 		users = access[id]
 	}
 	dto := toLibraryDTO(lib, paths)
+	p, _ := auth.PrincipalFrom(ctx)
+	pinned, err := s.q.ListPinnedLibraryIDs(ctx, p.UserID)
+	if err != nil {
+		httpx.InternalError(w, r, err)
+		return
+	}
+	isPinned := slices.Contains(pinned, id)
+	dto.Pinned = &isPinned
 	dto.UserIDs = users
 	httpx.JSON(w, http.StatusOK, dto)
+}
+
+func (s *Server) setLibraryPinned(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(w, r, "library")
+	if !ok {
+		return
+	}
+	allowed, err := s.canAccessLibrary(r, id)
+	if err != nil {
+		httpx.InternalError(w, r, err)
+		return
+	}
+	if !allowed {
+		httpx.Error(w, http.StatusNotFound, "not_found", "library not found")
+		return
+	}
+	p, _ := auth.PrincipalFrom(r.Context())
+	if r.Method == http.MethodPut {
+		err = s.q.PinLibrary(r.Context(), store.PinLibraryParams{UserID: p.UserID, LibraryID: id})
+	} else {
+		err = s.q.UnpinLibrary(r.Context(), store.UnpinLibraryParams{UserID: p.UserID, LibraryID: id})
+	}
+	if isForeignKeyViolation(err) {
+		httpx.Error(w, http.StatusNotFound, "not_found", "library not found")
+		return
+	}
+	if err != nil {
+		httpx.InternalError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 type createLibraryRequest struct {

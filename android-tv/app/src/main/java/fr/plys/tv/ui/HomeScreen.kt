@@ -59,6 +59,7 @@ import fr.plys.tv.data.CatalogKind
 import fr.plys.tv.data.HomeItem
 import fr.plys.tv.data.HomeResponse
 import fr.plys.tv.data.ItemCard
+import fr.plys.tv.data.Library
 import fr.plys.tv.data.MIN_SEARCH_LENGTH
 import fr.plys.tv.data.SearchGroup
 
@@ -141,6 +142,7 @@ fun HomeScreen(
     data: HomeResponse, model: CatalogViewModel, catalogCounts: Map<CatalogKind, CatalogCount>,
     recent: Map<CatalogKind, List<ItemCard>> = emptyMap(), search: SearchState = SearchState(),
     navigation: HomeNavigation = remember { HomeNavigation() },
+    libraries: List<Library> = emptyList(),
 ) {
     // Once the viewer has typed, rows that come and go with the results must not take the focus from the field.
     BackHandler(search.query.isNotEmpty()) { model.clearSearch() }
@@ -168,6 +170,23 @@ fun HomeScreen(
                     CatalogKind.entries.forEach { kind ->
                         KindTile(kind, catalogCounts[kind],
                             Modifier.homeFocus(navigation, "libraries", kind.value, !navigation.typed && firstRail.isEmpty() && kind == CatalogKind.MOVIES)) { model.openKind(kind) }
+                    }
+                }
+            }
+        }
+        item("library-shortcuts") {
+            LazyRow(Modifier.glowBleed(), state = navigation.row("library-shortcuts"),
+                horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = HomeRowPadding) {
+                item("all") {
+                    PlysButton(onClick = model::openLibraries, modifier = Modifier.homeFocus(navigation, "library-shortcuts", "all")) {
+                        Icon(Icons.Outlined.VideoLibrary, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text(stringResource(R.string.all_libraries), modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+                items(libraries.filter { it.pinned == true }, key = { it.id }) { library ->
+                    PlysButton(onClick = { model.openLibrary(library) },
+                        modifier = Modifier.width(232.dp).homeFocus(navigation, "library-shortcuts", library.id)) {
+                        Text(library.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

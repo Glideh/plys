@@ -11,6 +11,8 @@ erDiagram
     USERS ||--o| USER_AVATARS : has
     USERS ||--o{ LIBRARY_ACCESS : receives
     LIBRARIES ||--o{ LIBRARY_ACCESS : grants
+    USERS ||--o{ LIBRARY_PINS : sets
+    LIBRARIES ||--o{ LIBRARY_PINS : has
     USERS ||--o{ PLAYBACK_PROGRESS : records
     ITEMS ||--o{ PLAYBACK_PROGRESS : tracks
     USERS ||--o{ WATCHLIST : saves
@@ -93,6 +95,10 @@ erDiagram
     LIBRARY_ACCESS {
         uuid library_id PK,FK
         uuid user_id PK,FK
+    }
+    LIBRARY_PINS {
+        uuid user_id PK,FK
+        uuid library_id PK,FK
     }
     PLAYBACK_PROGRESS {
         uuid user_id PK,FK

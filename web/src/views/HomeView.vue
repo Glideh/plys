@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
+import { Pin, PinOff } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { MIN_SEARCH_LENGTH } from '@/api/catalog'
@@ -38,6 +39,23 @@ watch(
 const libraries = ref<Library[]>([])
 const loading = ref(true)
 const error = ref('')
+const pinError = ref('')
+const savingPins = ref(new Set<string>())
+
+async function togglePin(library: Library) {
+  if (savingPins.value.has(library.id)) return
+  savingPins.value.add(library.id)
+  pinError.value = ''
+  const pinned = !library.pinned
+  try {
+    await librariesApi.setPinned(library.id, pinned)
+    library.pinned = pinned
+  } catch (err) {
+    pinError.value = errorMessage(err)
+  } finally {
+    savingPins.value.delete(library.id)
+  }
+}
 
 const gradients: Record<LibraryKind, string> = {
   movies: 'from-accent-500/30 via-sky-700/20 to-indigo-800/30',
@@ -109,6 +127,7 @@ onMounted(async () => {
 
       <section>
         <h2 class="mb-4 text-lg font-semibold">{{ t('home.libraries') }}</h2>
+        <ErrorAlert v-if="pinError" :message="pinError" class="mb-4" />
         <ErrorAlert v-if="error" :message="error" />
         <div v-else-if="loading" class="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-4">
           <div v-for="i in 3" :key="i" class="aspect-video animate-pulse rounded-xl bg-surface-800/60" />
@@ -126,7 +145,7 @@ onMounted(async () => {
           </template>
         </div>
         <ul v-else class="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-4">
-          <li v-for="lib in libraries" :key="lib.id">
+          <li v-for="lib in libraries" :key="lib.id" class="relative">
             <RouterLink
               :to="{ name: 'library', params: { id: lib.id } }"
               :class="gradients[lib.kind]"
@@ -136,6 +155,20 @@ onMounted(async () => {
               <span class="truncate text-lg font-semibold">{{ lib.name }}</span>
               <span class="truncate text-xs text-white/70">{{ summary(lib) }}</span>
             </RouterLink>
+            <button
+              v-if="lib.pinned !== undefined"
+              type="button"
+              role="switch"
+              :aria-checked="!!lib.pinned"
+              :aria-label="t('home.pinLibrary', { name: lib.name })"
+              :title="t(lib.pinned ? 'home.unpin' : 'home.pin')"
+              :disabled="savingPins.has(lib.id)"
+              :class="lib.pinned ? 'bg-accent-500 text-surface-950' : 'bg-surface-950/70 text-slate-300 hover:text-white'"
+              class="absolute top-2 right-2 rounded-lg p-2 transition focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:outline-none disabled:opacity-50"
+              @click="togglePin(lib)"
+            >
+              <component :is="lib.pinned ? PinOff : Pin" class="size-4" aria-hidden="true" />
+            </button>
           </li>
         </ul>
       </section>

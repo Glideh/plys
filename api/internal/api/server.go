@@ -171,6 +171,8 @@ func (s *Server) Routes() http.Handler {
 			r.Post("/device-logins/deny", s.denyDeviceLogin)
 			r.Get("/libraries", s.listLibraries)
 			r.Get("/libraries/{id}", s.getLibrary)
+			r.Put("/libraries/{id}/pin", s.setLibraryPinned)
+			r.Delete("/libraries/{id}/pin", s.setLibraryPinned)
 			r.Get("/libraries/{id}/items", s.listLibraryItems)
 			r.Get("/kinds/{kind}/items", s.listKindItems)
 			r.Get("/kinds/{kind}/filters", s.listCatalogFilterOptions)

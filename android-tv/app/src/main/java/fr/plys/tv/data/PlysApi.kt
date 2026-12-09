@@ -216,6 +216,11 @@ class PlysApi(
         decode<LibraryList>(request("libraries")).items
     }
 
+    suspend fun setLibraryPinned(id: String, pinned: Boolean) = locked {
+        request("libraries/$id/pin", if (pinned) "PUT" else "DELETE")
+        Unit
+    }
+
     suspend fun items(libraryId: String, offset: Int): ItemPage = locked {
         decode(request("libraries/$libraryId/items?sort=title&offset=$offset&limit=40"))
     }

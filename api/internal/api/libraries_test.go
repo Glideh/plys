@@ -17,6 +17,70 @@ func mkdirs(t *testing.T, root string, dirs ...string) {
 	}
 }
 
+func TestLibraryPins(t *testing.T) {
+	h, root := newTestServerWithMedia(t)
+	mkdirs(t, root, "Films")
+	admin := setupAdmin(t, h).body["accessToken"].(string)
+	r := do(t, h, http.MethodPost, "/api/v1/libraries", admin, map[string]any{
+		"name": "Films", "kind": "movies", "paths": []string{filepath.Join(root, "Films")}, "restricted": false,
+	})
+	if r.status != http.StatusCreated {
+		t.Fatalf("create library: %d %v", r.status, r.body)
+	}
+	id := r.body["id"].(string)
+	path := "/api/v1/libraries/" + id
+	do(t, h, http.MethodPost, "/api/v1/users", admin, map[string]any{"username": "alice", "password": "password123"})
+	alice := do(t, h, http.MethodPost, "/api/v1/auth/login", "", map[string]any{"username": "alice", "password": "password123"}).body["accessToken"].(string)
+
+	check := func(token string, want bool) {
+		t.Helper()
+		r := do(t, h, http.MethodGet, "/api/v1/libraries", token, nil)
+		if r.status != http.StatusOK {
+			t.Fatalf("list: %d %v", r.status, r.body)
+		}
+		items := r.body["items"].([]any)
+		if len(items) != 1 || items[0].(map[string]any)["pinned"] != want {
+			t.Fatalf("expected pinned=%v: %v", want, items)
+		}
+		r = do(t, h, http.MethodGet, path, token, nil)
+		if r.status != http.StatusOK || r.body["pinned"] != want {
+			t.Fatalf("get pinned=%v: %d %v", want, r.status, r.body)
+		}
+	}
+	check(alice, false)
+	for range 2 {
+		if r := do(t, h, http.MethodPut, path+"/pin", alice, nil); r.status != http.StatusNoContent {
+			t.Fatalf("pin: %d %v", r.status, r.body)
+		}
+	}
+	check(alice, true)
+	check(admin, false)
+	for range 2 {
+		if r := do(t, h, http.MethodDelete, path+"/pin", alice, nil); r.status != http.StatusNoContent {
+			t.Fatalf("unpin: %d %v", r.status, r.body)
+		}
+	}
+	check(alice, false)
+	do(t, h, http.MethodPut, path+"/pin", alice, nil)
+	do(t, h, http.MethodPatch, path, admin, map[string]any{"restricted": true, "userIds": []string{}})
+	if r := do(t, h, http.MethodGet, "/api/v1/libraries", alice, nil); len(r.body["items"].([]any)) != 0 {
+		t.Fatalf("a pinned library must not bypass access restrictions: %v", r.body)
+	}
+	for _, method := range []string{http.MethodPut, http.MethodDelete} {
+		for _, denied := range []string{path, "/api/v1/libraries/00000000-0000-0000-0000-000000000001"} {
+			if r := do(t, h, method, denied+"/pin", alice, nil); r.status != http.StatusNotFound {
+				t.Errorf("inaccessible pin: %d %v", r.status, r.body)
+			}
+		}
+		if r := do(t, h, method, path+"/pin", "", nil); r.status != http.StatusUnauthorized {
+			t.Errorf("anonymous pin: %d", r.status)
+		}
+	}
+	if r := do(t, h, http.MethodDelete, path, admin, nil); r.status != http.StatusNoContent {
+		t.Fatalf("deleting a pinned library: %d %v", r.status, r.body)
+	}
+}
+
 func TestLibraryLifecycle(t *testing.T) {
 	h, root := newTestServerWithMedia(t)
 	mkdirs(t, root, "Films/HD", "Films/4K", "Series")
