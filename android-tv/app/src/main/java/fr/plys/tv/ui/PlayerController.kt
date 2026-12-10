@@ -4,6 +4,8 @@ import android.app.Application
 import android.os.Build
 import android.widget.Toast
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.session.MediaSession
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -34,6 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.max
 
 /** How often a subtitle still being written is fetched again, as on the web. */
 private const val SUBTITLE_REFRESH_MS = 10_000L
@@ -109,6 +112,14 @@ class PlayerController(
     private var subtitles = SubtitleCues.EMPTY
     private var subtitleJob: Job? = null
     private val period = Timeline.Period()
+    private var metadataItem: ItemDetail? = null
+    private var metadataDuration = 0.0
+    private var metadata = MediaMetadata.EMPTY
+    /** Publishes the title, its artwork and the progress to Android, which shows them to other apps and devices. */
+    private val mediaSession = MediaSession.Builder(application, SessionPlayer(player, this))
+        .setId(nextSessionId())
+        .setSessionActivity(sessionActivity(application))
+        .build()
 
     init {
         player.addListener(object : Player.Listener {
@@ -233,6 +244,31 @@ class PlayerController(
         mutableState.value = mutableState.value.copy(selection = next)
         if (!mutableState.value.loading && !mutableState.value.ended) updatePosition()
         open(mutableState.value.position)
+    }
+
+    /** Moves to a position of the title, as asked by another app or device through the media session. */
+    fun seekTo(position: Double) {
+        if (closing || disposing) return
+        val duration = mutableState.value.duration
+        open(if (duration > 0) position.coerceIn(0.0, max(0.0, duration - 1)) else max(0.0, position))
+    }
+
+    /** The position in the title now, between the once-a-second updates of the state. */
+    internal fun titlePosition(): Double {
+        val current = session
+        val state = mutableState.value
+        return if (current != null && ready && !state.loading && !state.ended) sourcePosition(current.start, player.currentPosition, current.duration)
+        else state.position
+    }
+
+    internal fun metadata(): MediaMetadata {
+        val state = mutableState.value
+        if (state.item !== metadataItem || state.duration != metadataDuration) {
+            metadata = playbackMetadata(application, api, state.item, source, state.duration)
+            metadataItem = state.item
+            metadataDuration = state.duration
+        }
+        return metadata
     }
 
     fun retry() {
@@ -369,6 +405,8 @@ class PlayerController(
             position = position, duration = opened.duration, ended = false,
         )
         val item = MediaItem.Builder()
+            .setMediaId(mutableState.value.item.id)
+            .setMediaMetadata(metadata())
             .setUri(api.mediaUrl(opened.playlistUrl, source))
             .setMimeType(MimeTypes.APPLICATION_M3U8)
         val subtitle = if (opened.subtitleUrl != null && !opened.burnedSubtitle) api.subtitleFile(opened.subtitleUrl, source) else null
@@ -478,6 +516,7 @@ class PlayerController(
                     attempt(notify = true) { stopSession() }
                 }
             } finally {
+                mediaSession.release()
                 player.release()
                 scope.cancel()
             }
