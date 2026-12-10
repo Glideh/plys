@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import fr.plys.tv.BuildConfig
 import fr.plys.tv.R
 import fr.plys.tv.data.CatalogKind
 import fr.plys.tv.update.UpdateFailure
@@ -142,12 +143,11 @@ fun SideRail(
                 }
             }
             RailItem(Icons.AutoMirrored.Outlined.Logout, R.string.sign_out, false, expanded, requesters.getValue(Section.NONE), restoreFocus, signOut)
-            // The web's footer: the server version, readable once the rail unfolds.
-            if (serverVersion.isNotEmpty()) {
-                Text(stringResource(R.string.server_version, serverVersion), style = MaterialTheme.typography.labelSmall,
-                    color = Plys.Subtle, maxLines = 1, softWrap = false,
-                    modifier = Modifier.alpha(if (expanded) 1f else 0f).padding(start = 12.dp))
-            }
+            // The web's footer: the server and client versions, readable once the rail unfolds.
+            val client = stringResource(R.string.client_version, BuildConfig.VERSION_NAME)
+            val versions = if (serverVersion.isEmpty()) client else "${stringResource(R.string.server_version, serverVersion)} · $client"
+            Text(versions, style = MaterialTheme.typography.labelSmall, color = Plys.Subtle, maxLines = 1, softWrap = false,
+                modifier = Modifier.alpha(if (expanded) 1f else 0f).padding(start = 12.dp))
         }
     }
 }

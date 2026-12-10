@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same viewport as tv_banner_image (320x180) so it scales with the banner. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="90dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M202,128 H270 A6,6 0 0 1 276,134 V150 A6,6 0 0 1 270,156 H202 A6,6 0 0 1 196,150 V134 A6,6 0 0 1 202,128 Z" />
+    <path
+        android:strokeColor="#0B2A47"
+        android:strokeWidth="3"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M214,134 V150 H218 Q225,150 225,142 Q225,134 218,134 Z M241,134 H231 V150 H241 M231,142 H238 M246,134 L252,150 L258,134" />
+</vector>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same viewport as launcher_foreground (512x512); the badge stays inside the adaptive icon safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:fillColor="#F59E0B"
+        android:strokeColor="#0B2A47"
+        android:strokeWidth="6"
+        android:pathData="M180,336 H332 A14,14 0 0 1 346,350 V382 A14,14 0 0 1 332,396 H180 A14,14 0 0 1 166,382 V350 A14,14 0 0 1 180,336 Z" />
+    <path
+        android:strokeColor="#0B2A47"
+        android:strokeWidth="7"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M206,350 V382 H214 Q231,382 231,366 Q231,350 214,350 Z M269,350 H244 V382 H269 M244,366 H264 M281,350 L294,382 L307,350" />
+</vector>

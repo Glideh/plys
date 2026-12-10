@@ -33,6 +33,7 @@ android {
     buildTypes {
         getByName("debug") {
             applicationIdSuffix = ".debug"
+            versionNameSuffix = "-dev"
             resValue("string", "debug_app_label", "Plys TV Test")
             manifestPlaceholders["appLabel"] = "@string/debug_app_label"
             buildConfigField("String", "UPDATE_REPO", "\"\"")

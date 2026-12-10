@@ -22,7 +22,9 @@ docker compose --profile android run --rm android-build :app:assembleDebug
 Output: `android-tv/app/build/outputs/apk/debug/app-debug.apk`.
 The debug APK installs as **Plys TV Test** (`fr.plys.tv.debug`), separately from
 the release application (`fr.plys.tv`). It has its own local data and does not
-check for app updates. Playback and watch history remain shared when both apps
+check for app updates. Its launcher banner and icon carry an orange **DEV** badge
+(resources overridden in `app/src/debug/res`) and its version name ends with `-dev`,
+shown after the server version at the bottom of the side menu. Playback and watch history remain shared when both apps
 use the same server account.
 
 The image includes JDK 17, Gradle 8.11.1 and SDK 35. Build files use the host

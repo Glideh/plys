@@ -10,7 +10,7 @@
         android:label="${appLabel}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:banner="@drawable/tv_banner_image"
+        android:banner="@drawable/launcher_banner"
         android:supportsRtl="true"
         android:theme="@style/Theme.Plys.Starting"
         android:usesCleartextTraffic="true">
