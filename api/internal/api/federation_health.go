@@ -140,6 +140,19 @@ func (s *Server) markPeerFailed(ctx context.Context, p store.Peer) {
 // fanOutPeers calls every peer that is not paused in parallel. It returns the results of the peers that answered
 // and the names of the others, offline ones included, so that clients can say which servers are missing.
 func fanOutPeers[T any](ctx context.Context, s *Server, what string, call func(context.Context, store.Peer) (T, error)) ([]T, []string, error) {
+	out, unavailable, err := fanOutPeerResults(ctx, s, what, call)
+	if err != nil {
+		return nil, nil, err
+	}
+	names := make([]string, 0, len(unavailable))
+	for _, p := range unavailable {
+		names = append(names, peerDisplayName(p))
+	}
+	return out, names, nil
+}
+
+// fanOutPeerResults is fanOutPeers returning the excluded peers themselves, for answers that identify them.
+func fanOutPeerResults[T any](ctx context.Context, s *Server, what string, call func(context.Context, store.Peer) (T, error)) ([]T, []store.Peer, error) {
 	peers, err := s.q.ListPeers(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -158,10 +171,10 @@ func fanOutPeers[T any](ctx context.Context, s *Server, what string, call func(c
 	}
 	wg.Wait()
 	out := make([]T, 0, len(active))
-	unavailable := []string{}
+	unavailable := []store.Peer{}
 	for i, p := range active {
 		if errs[i] != nil {
-			unavailable = append(unavailable, peerDisplayName(p))
+			unavailable = append(unavailable, p)
 			if !errors.Is(errs[i], errPeerSkipped) {
 				slog.Warn("federated "+what+" unavailable", "peer", p.ID, "err", errs[i])
 			}

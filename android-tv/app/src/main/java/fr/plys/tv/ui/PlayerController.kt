@@ -209,6 +209,7 @@ class PlayerController(
                 player.stop()
                 attempt { stopSession() }
             }
+            refreshWatchNext()
         }
     }
 
@@ -518,8 +519,14 @@ class PlayerController(
             } finally {
                 mediaSession.release()
                 player.release()
+                refreshWatchNext()
                 scope.cancel()
             }
         }
+    }
+
+    /** The launcher's Watch Next row follows the progress just saved. */
+    private fun refreshWatchNext() {
+        (application as? fr.plys.tv.PlysApplication)?.watchNext?.refresh()
     }
 }

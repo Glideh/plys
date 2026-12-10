@@ -95,6 +95,7 @@ data class HomeItem(
     val showTitle: String = "", val seasonNumber: Int? = null, val episodeNumber: Int? = null,
     val posterUrl: String? = null, val positionSeconds: Double = 0.0,
     val durationSeconds: Double = 0.0,
+    val updatedAt: String? = null,
 )
 
 @Serializable
@@ -119,6 +120,8 @@ data class HomeResponse(
     val nextUp: List<HomeItem> = emptyList(),
     val unavailableServers: Int = 0,
     val unavailableServerNames: List<String> = emptyList(),
+    /** The same servers, as the serverId of their items' source; null from servers older than this field. */
+    val unavailableServerIds: List<String>? = null,
 )
 
 @Serializable

@@ -23,10 +23,13 @@ type homeResponse struct {
 	UnavailableServers int               `json:"unavailableServers"`
 	// UnavailableServerNames names the peers left out, so that clients can say which servers are missing.
 	UnavailableServerNames []string `json:"unavailableServerNames"`
+	// UnavailableServerIDs identifies the same peers, as the serverId of their items' source: a client keeps what it
+	// last got from them instead of taking their absence for an empty answer.
+	UnavailableServerIDs []uuid.UUID `json:"unavailableServerIds"`
 }
 
 func (s *Server) localHome(ctx context.Context, userID uuid.UUID, isAdmin bool) (homeResponse, error) {
-	response := homeResponse{ContinueWatching: []sourcedHomeItem{}, NextUp: []sourcedHomeItem{}, UnavailableServerNames: []string{}}
+	response := homeResponse{ContinueWatching: []sourcedHomeItem{}, NextUp: []sourcedHomeItem{}, UnavailableServerNames: []string{}, UnavailableServerIDs: []uuid.UUID{}}
 	continued, err := s.localContinueWatching(ctx, userID, isAdmin)
 	if err != nil {
 		return response, err
@@ -68,7 +71,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		httpx.InternalError(w, r, err)
 		return
 	}
-	results, unavailable, err := fanOutPeers(r.Context(), s, "home", func(ctx context.Context, peer store.Peer) (homeResponse, error) {
+	results, unavailable, err := fanOutPeerResults(r.Context(), s, "home", func(ctx context.Context, peer store.Peer) (homeResponse, error) {
 		return cachedPeerCall(ctx, s, s.peerHomes, peer, principal.UserID.String(), func(ctx context.Context) (homeResponse, error) {
 			return s.fetchPeerHome(ctx, peer, principal.UserID)
 		})
@@ -77,7 +80,11 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		httpx.InternalError(w, r, err)
 		return
 	}
-	response.UnavailableServers, response.UnavailableServerNames = len(unavailable), unavailable
+	response.UnavailableServers = len(unavailable)
+	for _, peer := range unavailable {
+		response.UnavailableServerNames = append(response.UnavailableServerNames, peerDisplayName(peer))
+		response.UnavailableServerIDs = append(response.UnavailableServerIDs, peer.ID)
+	}
 	for _, result := range results {
 		response.ContinueWatching = append(response.ContinueWatching, result.ContinueWatching...)
 		response.NextUp = append(response.NextUp, result.NextUp...)

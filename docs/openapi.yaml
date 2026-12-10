@@ -2533,12 +2533,13 @@ components:
             source: { $ref: "#/components/schemas/MediaSource" }
     Home:
       type: object
-      required: [continueWatching, nextUp, unavailableServers, unavailableServerNames]
+      required: [continueWatching, nextUp, unavailableServers, unavailableServerNames, unavailableServerIds]
       properties:
         continueWatching: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/SourcedHomeItem" } }
         nextUp: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/SourcedHomeItem" } }
         unavailableServers: { type: integer, minimum: 0 }
         unavailableServerNames: { type: array, items: { type: string }, description: "Names of the excluded peers, in no particular order" }
+        unavailableServerIds: { type: array, items: { type: string, format: uuid }, description: "The excluded peers, as the `serverId` of their items' source; absent from older servers" }
     WatchlistItem:
       type: object
       required: [id, kind, title, year, posterUrl, addedAt, source]

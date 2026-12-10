@@ -16,6 +16,9 @@ android {
         versionName = "0.7.15"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["appLabel"] = "@string/app_name"
+        // Scheme of the links into the app; the debug app has its own, so both can be installed side by side.
+        manifestPlaceholders["deepLinkScheme"] = "plys"
+        buildConfigField("String", "DEEP_LINK_SCHEME", "\"plys\"")
         // GitHub repository whose latest release the app offers as an update; empty disables the check.
         buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("plys.updateRepo").getOrElse("Glideh/plys")}\"")
     }
@@ -36,6 +39,8 @@ android {
             versionNameSuffix = "-dev"
             resValue("string", "debug_app_label", "Plys TV Test")
             manifestPlaceholders["appLabel"] = "@string/debug_app_label"
+            manifestPlaceholders["deepLinkScheme"] = "plys-debug"
+            buildConfigField("String", "DEEP_LINK_SCHEME", "\"plys-debug\"")
             buildConfigField("String", "UPDATE_REPO", "\"\"")
         }
         getByName("release") {
@@ -77,6 +82,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.6.1")
     implementation("androidx.media3:media3-ui:1.6.1")
     implementation("androidx.media3:media3-session:1.6.1")
+    implementation("androidx.tvprovider:tvprovider:1.1.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     androidTestImplementation(composeBom)

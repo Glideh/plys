@@ -126,6 +126,9 @@ func TestOfflinePeerIsSkippedAndNamedThenRecovers(t *testing.T) {
 	if response["unavailableServers"] != float64(1) || len(names) != 1 || names[0] != "Peer" {
 		t.Fatalf("first failure: %v", response)
 	}
+	if ids, _ := response["unavailableServerIds"].([]any); len(ids) != 1 || ids[0] != h.peerRow(t).ID.String() {
+		t.Fatalf("unavailable peer not identified: %v", response)
+	}
 	if p := h.peerRow(t); p.ConsecutiveFailures != 1 || p.OfflineSince != nil {
 		t.Fatalf("one failure must not mark the peer offline: %+v", p)
 	}

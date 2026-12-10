@@ -26,6 +26,7 @@ import fr.plys.tv.data.VersionChoice
 import fr.plys.tv.data.MIN_SEARCH_LENGTH
 import fr.plys.tv.data.SearchResult
 import fr.plys.tv.data.PlaybackSelection
+import fr.plys.tv.launcher.DeepLink
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -109,6 +110,7 @@ private const val SEARCH_DEBOUNCE_MS = 350L
 class CatalogViewModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
     val api = (application as PlysApplication).api
     val updater = (application as PlysApplication).updater
+    private val watchNext = (application as PlysApplication).watchNext
     private val mutableState = MutableStateFlow(CatalogState())
     val state = mutableState.asStateFlow()
     private val history = mutableListOf<Screen>()
@@ -120,10 +122,32 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
     private var generation = 0
     /** Every catalog list created and not closed yet; one is closed as soon as no screen reachable with back holds it. */
     private val openLists = mutableSetOf<CatalogList>()
+    /** A link the app was opened with, followed once the user is signed in and nothing is loading. */
+    private var pendingLink: DeepLink? = null
 
     init {
         perform { restore() }
-        viewModelScope.launch { state.collect { releaseCatalogLists() } }
+        viewModelScope.launch { state.collect { releaseCatalogLists(); followPendingLink() } }
+    }
+
+    fun openLink(link: DeepLink) {
+        pendingLink = link
+        followPendingLink()
+    }
+
+    private fun followPendingLink() {
+        val state = mutableState.value
+        if (state.loading || !api.signedIn || state.screen == Screen.Splash || state.screen == Screen.Login) return
+        val link = pendingLink ?: return
+        pendingLink = null
+        val source = watchNext.source(link.serverId, link.itemId)
+        when (link.action) {
+            DeepLink.Action.PLAY -> playItem(link.itemId, source)
+            DeepLink.Action.OPEN -> {
+                if (state.playback != null) mutableState.value = state.copy(playback = null)
+                openItem(link.itemId, source)
+            }
+        }
     }
 
     private suspend fun restore() {
@@ -201,6 +225,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
         if (previous == null) mutableState.value = mutableState.value.copy(screen = Screen.Home(HomeResponse()))
         try {
             val data = api.home()
+            watchNext.publish(data)
             mutableState.value = mutableState.value.copy(screen = previous?.copy(data = data) ?: Screen.Home(data))
         } catch (error: ClientException) {
             if (!api.signedIn) throw error
@@ -339,6 +364,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
         clearSearch()
         mutableState.value = mutableState.value.copy(catalogCounts = emptyMap(), recent = emptyMap())
         api.logout()
+        watchNext.clear()
         clearCatalogState()
         history.clear()
         mutableState.value = mutableState.value.copy(screen = Screen.Login)
@@ -544,6 +570,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
         if (screen is Screen.Home) viewModelScope.launch {
             try {
                 val data = api.home()
+                watchNext.publish(data)
                 if (mutableState.value.screen is Screen.Home) mutableState.value = mutableState.value.copy(screen = Screen.Home(data))
             } catch (_: ClientException) {}
         }
@@ -623,6 +650,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
             } catch (error: ClientException) {
                 if (!api.signedIn) {
                     history.clear()
+                    watchNext.clear()
                     mutableState.value = mutableState.value.copy(screen = Screen.Login)
                 } else if (mutableState.value.screen == Screen.Login || mutableState.value.screen == Screen.Splash) {
                     retryAction = { restore() }
