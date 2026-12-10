@@ -169,21 +169,21 @@ fun HomeScreen(
                 Row(Modifier.padding(horizontal = FocusGutter, vertical = FocusGutter), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     CatalogKind.entries.forEach { kind ->
                         KindTile(kind, catalogCounts[kind],
-                            Modifier.homeFocus(navigation, "libraries", kind.value, !navigation.typed && firstRail.isEmpty() && kind == CatalogKind.MOVIES)) { model.openKind(kind) }
+                            Modifier.weight(1f).homeFocus(navigation, "libraries", kind.value, !navigation.typed && firstRail.isEmpty() && kind == CatalogKind.MOVIES)) { model.openKind(kind) }
                     }
+                    HomeTile(stringResource(R.string.all_libraries),
+                        pluralStringResource(R.plurals.library_count, libraries.size, libraries.size),
+                        Icons.Outlined.VideoLibrary,
+                        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.03f))),
+                        Modifier.weight(1f).homeFocus(navigation, "libraries", "all"), model::openLibraries)
                 }
             }
         }
-        item("library-shortcuts") {
+        val pinnedLibraries = libraries.filter { it.pinned == true }
+        if (pinnedLibraries.isNotEmpty()) item("library-shortcuts") {
             LazyRow(Modifier.glowBleed(), state = navigation.row("library-shortcuts"),
                 horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = HomeRowPadding) {
-                item("all") {
-                    PlysButton(onClick = model::openLibraries, modifier = Modifier.homeFocus(navigation, "library-shortcuts", "all")) {
-                        Icon(Icons.Outlined.VideoLibrary, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Text(stringResource(R.string.all_libraries), modifier = Modifier.padding(start = 8.dp))
-                    }
-                }
-                items(libraries.filter { it.pinned == true }, key = { it.id }) { library ->
+                items(pinnedLibraries, key = { it.id }) { library ->
                     PlysButton(onClick = { model.openLibrary(library) },
                         modifier = Modifier.width(232.dp).homeFocus(navigation, "library-shortcuts", library.id)) {
                         Text(library.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -295,16 +295,22 @@ fun RailTitle(title: String, modifier: Modifier = Modifier) {
 @Composable
 private fun KindTile(kind: CatalogKind, titles: CatalogCount?, modifier: Modifier, onClick: () -> Unit) {
     val gradient = when (kind) { CatalogKind.MOVIES -> Plys.MoviesGradient; CatalogKind.SERIES -> Plys.SeriesGradient; CatalogKind.OTHER -> Plys.OtherGradient }
-    PlysButton(onClick = onClick, modifier = modifier.width(232.dp).height(112.dp), shape = Plys.Card, contentPadding = PaddingValues(0.dp)) {
-        Box(Modifier.fillMaxSize().background(gradient).padding(16.dp)) {
-            Icon(kindIcon(kind), contentDescription = null, tint = LocalContentColor.current.copy(alpha = 0.85f),
+    val titleLabel = titles?.let { pluralStringResource(R.plurals.title_count, it.total, it.total) }
+        ?: stringResource(R.string.title_count_pending)
+    HomeTile(stringResource(kindLabel(kind)), if (titles?.partial == true) "≥ $titleLabel" else titleLabel,
+        kindIcon(kind), gradient, modifier, onClick)
+}
+
+@Composable
+private fun HomeTile(title: String, subtitle: String, icon: ImageVector, background: Brush, modifier: Modifier, onClick: () -> Unit) {
+    PlysButton(onClick = onClick, modifier = modifier.height(112.dp), shape = Plys.Card, contentPadding = PaddingValues(0.dp)) {
+        Box(Modifier.fillMaxSize().background(background).padding(16.dp)) {
+            Icon(icon, contentDescription = null, tint = LocalContentColor.current.copy(alpha = 0.85f),
                 modifier = Modifier.align(Alignment.TopEnd).size(30.dp))
             Column(Modifier.align(Alignment.BottomStart), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Text(stringResource(kindLabel(kind)), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val titleLabel = titles?.let { pluralStringResource(R.plurals.title_count, it.total, it.total) }
-                    ?: stringResource(R.string.title_count_pending)
-                Text(if (titles?.partial == true) "≥ $titleLabel" else titleLabel, style = MaterialTheme.typography.bodySmall,
+                Text(subtitle, style = MaterialTheme.typography.bodySmall,
                     color = LocalContentColor.current.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

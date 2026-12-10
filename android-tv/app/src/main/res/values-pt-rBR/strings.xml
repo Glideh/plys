@@ -34,6 +34,10 @@
     <string name="sort_imdb_rating">Nota no IMDb</string>
     <string name="sort_watched">Vistos recentemente</string>
     <string name="all_libraries">Todas as bibliotecas</string>
+    <plurals name="library_count">
+        <item quantity="one">%1$d biblioteca</item>
+        <item quantity="other">%1$d bibliotecas</item>
+    </plurals>
     <string name="pin_library">Fixar no início</string>
     <string name="unpin_library">Desafixar do início</string>
     <string name="advanced_filters">Filtros avançados</string>

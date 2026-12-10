@@ -33,6 +33,10 @@
     <string name="sort_imdb_rating">Note IMDb</string>
     <string name="sort_watched">Vus récemment</string>
     <string name="all_libraries">Toutes les bibliothèques</string>
+    <plurals name="library_count">
+        <item quantity="one">%1$d bibliothèque</item>
+        <item quantity="other">%1$d bibliothèques</item>
+    </plurals>
     <string name="pin_library">Épingler sur l’accueil</string>
     <string name="unpin_library">Désépingler de l’accueil</string>
     <string name="advanced_filters">Filtres avancés</string>

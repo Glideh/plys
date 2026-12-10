@@ -136,7 +136,6 @@ class CatalogJourneyTest {
             rule.onNodeWithText("Resume 1").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
             rule.onNodeWithText("Next episode").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
             rule.onNodeWithText(text(R.string.movies)).assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
-            rule.onNodeWithText(text(R.string.all_libraries)).assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
             rule.onNodeWithText("Recent movie 0").assertIsFocused()
             repeat(19) { rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) } }
 
@@ -220,7 +219,17 @@ class CatalogJourneyTest {
             val all = rule.onNodeWithText(text(R.string.all_libraries))
             val library = rule.onNodeWithText("Local cinema")
             library.assertDoesNotExist()
-            rule.onNodeWithText(text(R.string.movies)).assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+            val movies = rule.onNodeWithText(text(R.string.movies))
+            val other = rule.onNodeWithText(text(R.string.other))
+            val count = rule.activity.resources.getQuantityString(R.plurals.library_count, 1, 1)
+            rule.onNodeWithText(count).assertIsDisplayed()
+            val otherBounds = other.getUnclippedBoundsInRoot()
+            val allBounds = all.getUnclippedBoundsInRoot()
+            assertEquals(otherBounds.top.value, allBounds.top.value, 1f)
+            assertEquals(otherBounds.height.value, allBounds.height.value, 1f)
+            assertTrue(allBounds.left > otherBounds.right)
+            movies.assertIsFocused()
+            repeat(3) { rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) } }
             all.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
             awaitScreen { it == Screen.Libraries }
             library.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
@@ -229,7 +238,7 @@ class CatalogJourneyTest {
             rule.onNodeWithText(text(R.string.unpin_library)).assertIsFocused()
             back()
             awaitScreen { it is Screen.Home }
-            all.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+            all.assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
             library.assertIsFocused()
             screenshot("accueil-android-tv-bibliotheques")
             library.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
@@ -238,7 +247,9 @@ class CatalogJourneyTest {
 
             back()
             awaitScreen { it is Screen.Home }
-            library.assertIsFocused().performKeyInput { pressKey(Key.DirectionLeft) }
+            library.assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
+            movies.assertIsFocused()
+            repeat(3) { rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) } }
             all.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
             awaitScreen { it == Screen.Libraries }
             library.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
