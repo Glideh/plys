@@ -8,6 +8,7 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSourceInputStream
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -61,9 +62,10 @@ class PlaybackBuffer(context: Context) : AutoCloseable {
     private fun upstream(): DefaultHttpDataSource.Factory = DefaultHttpDataSource.Factory()
         .setConnectTimeoutMs(15_000).setReadTimeoutMs(30_000)
 
-    fun playbackSource(): CacheDataSource.Factory = CacheDataSource.Factory()
+    /** [transfers] hears the downloads from the network, the ones that measure the bandwidth. */
+    fun playbackSource(transfers: TransferListener? = null): CacheDataSource.Factory = CacheDataSource.Factory()
         .setCache(cache)
-        .setUpstreamDataSourceFactory(upstream())
+        .setUpstreamDataSourceFactory(upstream().setTransferListener(transfers))
         .setCacheWriteDataSinkFactory(null)
         .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 

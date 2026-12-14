@@ -197,4 +197,13 @@
     <string name="phone_sign_in_back">Utiliser un mot de passe</string>
     <string name="error_device_login">La demande de connexion a expiré ou a été refusée. Recommencez.</string>
     <string name="phone_sign_in_qr">QR code de connexion depuis un téléphone</string>
+    <string name="quality">Qualité</string>
+    <string name="bandwidth_auto">Auto (s’adapte à la connexion)</string>
+    <string name="bandwidth_original">Originale</string>
+    <string name="bandwidth_limit">Jusqu’à %1$s</string>
+    <string name="detected_bandwidth">Bande passante détectée : %1$s</string>
+    <string name="stream_bitrate">Flux actuel : %1$s</string>
+    <string name="bandwidth_measuring">mesure en cours…</string>
+    <string name="bandwidth_unknown">inconnu</string>
+    <string name="bandwidth_limited">limité à %1$s</string>
 </resources>

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
@@ -344,7 +345,8 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             val version = state.selection.version(state.item)
-            val streamInfo = listOfNotNull(versionSummary(state.item, state.selection).takeIf { it.isNotBlank() }, state.audioInfo).joinToString(" · ")
+            val streamInfo = listOfNotNull(versionSummary(state.item, state.selection).takeIf { it.isNotBlank() }, state.audioInfo,
+                streamQuality(state).takeIf { it.isNotBlank() }).joinToString(" · ")
             Progress(
                 position = seekPreview?.target ?: state.position,
                 duration = state.duration,
@@ -368,10 +370,29 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
                 IconAction(Icons.Outlined.Forward10, R.string.forward, enabled = !state.ended) { queueSeek(DPAD_SEEK_SECONDS) }
                 if (version != null && version.audio.size > 1) IconAction(Icons.Outlined.Audiotrack, R.string.audio) { menu = "audio" }
                 if (version != null && (version.subtitles.isNotEmpty() || version.externalSubtitles.isNotEmpty() || state.item.subtitleSearch)) IconAction(Icons.Outlined.Subtitles, R.string.subtitles) { menu = "subtitles" }
+                IconAction(Icons.Outlined.Speed, R.string.quality) { menu = "quality" }
                 if (state.item.next != null) IconAction(Icons.Outlined.SkipNext, R.string.next_episode) { model.next() }
                 if (state.item.next != null) AutoplayToggle(autoplay, ::toggleAutoplay)
                 if (state.loading) CircularProgressIndicator(Modifier.size(28.dp), color = Plys.Accent400, strokeWidth = 3.dp)
             }
+        }
+    }
+    if (menu == "quality") ChoiceDialog(stringResource(R.string.quality), { menu = "" }) {
+        item {
+            Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.detected_bandwidth,
+                    if (state.detectedBandwidth > 0) formatBitrate(state.detectedBandwidth) else stringResource(R.string.bandwidth_measuring)),
+                    style = MaterialTheme.typography.bodyMedium, color = Plys.Muted)
+                val current = streamQuality(state).ifBlank { stringResource(R.string.bandwidth_unknown) }
+                Text(stringResource(R.string.stream_bitrate, current) +
+                    (if (state.maxBitrate > 0) " · " + stringResource(R.string.bandwidth_limited, formatBitrate(state.maxBitrate)) else ""),
+                    style = MaterialTheme.typography.bodyMedium, color = Plys.Muted)
+            }
+        }
+        item { Choice(stringResource(R.string.bandwidth_auto), state.bandwidth == null) { model.setBandwidth(null); menu = "" } }
+        items(BANDWIDTH_LIMITS) { limit ->
+            val label = if (limit == 0L) stringResource(R.string.bandwidth_original) else stringResource(R.string.bandwidth_limit, formatBitrate(limit))
+            Choice(label, state.bandwidth == limit) { model.setBandwidth(limit); menu = "" }
         }
     }
     val version = state.selection.version(state.item)
@@ -433,6 +454,12 @@ private fun seekOffset(offset: Double): String {
     val sign = if (offset < 0) "−" else "+"
     return stringResource(R.string.seek_by, sign + kotlin.math.abs(offset).toInt())
 }
+
+/** Height and bitrate of the stream being played, as measured from its segments when possible. */
+internal fun streamQuality(state: PlayerState): String = listOfNotNull(
+    state.streamHeight?.takeIf { it > 0 }?.let { "${it}p" },
+    state.streamBitrate.takeIf { it > 0 }?.let { formatBitrate(it) },
+).joinToString(" · ")
 
 /** Films and videos show their year next to the title; episodes and parts already carry their context. */
 internal fun playerYear(item: ItemDetail): Int? = item.year?.takeIf { item.kind != "episode" && it > 0 }

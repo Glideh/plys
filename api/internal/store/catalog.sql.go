@@ -59,7 +59,7 @@ func (q *Queries) ClearLibraryAccess(ctx context.Context, libraryID uuid.UUID) e
 
 const getPlaybackFile = `-- name: GetPlaybackFile :one
 SELECT f.id, f.path, f.size, f.duration_seconds, f.streams, f.item_id, f.library_id,
-       coalesce(i.title, '')::text AS title, coalesce(f.container, '')::text AS container
+       coalesce(i.title, '')::text AS title, coalesce(f.container, '')::text AS container, f.bitrate
 FROM media_files f
 LEFT JOIN items i ON i.id = f.item_id
 WHERE f.id = $1 AND f.missing_since IS NULL AND f.probe_error IS NULL
@@ -75,6 +75,7 @@ type GetPlaybackFileRow struct {
 	LibraryID       uuid.UUID
 	Title           string
 	Container       string
+	Bitrate         *int64
 }
 
 func (q *Queries) GetPlaybackFile(ctx context.Context, id uuid.UUID) (GetPlaybackFileRow, error) {
@@ -90,6 +91,7 @@ func (q *Queries) GetPlaybackFile(ctx context.Context, id uuid.UUID) (GetPlaybac
 		&i.LibraryID,
 		&i.Title,
 		&i.Container,
+		&i.Bitrate,
 	)
 	return i, err
 }

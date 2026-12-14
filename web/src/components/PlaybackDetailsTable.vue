@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import type { PlaybackDetails } from '@/api/adminPlayback'
+import { formatBitrate } from '@/utils/bandwidth'
 
 /** Source, client capabilities and output of a playback session, with the reasons for transcoding. */
 defineProps<{ details: PlaybackDetails }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+
+function bitrate(bps?: number) {
+  return bps ? formatBitrate(bps, locale.value) : undefined
+}
 
 function describe(...parts: (string | false | undefined)[]) {
   return parts.filter(Boolean).join(' · ')
@@ -77,7 +82,7 @@ function pipelineSteps(pipeline: NonNullable<PlaybackDetails['videoPipeline']>) 
         </tr>
         <tr>
           <td v-if="details.source.video" class="pt-0.5 pb-2 pe-3">
-            {{ describe(codecs(details.caps.videoCodecs), details.caps.maxHeight ? `≤ ${details.caps.maxHeight}p` : t('adminPlayback.noLimit'), details.caps.hdr ? 'HDR' : t('adminPlayback.sdrOnly')) }}
+            {{ describe(codecs(details.caps.videoCodecs), details.caps.maxHeight ? `≤ ${details.caps.maxHeight}p` : t('adminPlayback.noLimit'), details.caps.hdr ? 'HDR' : t('adminPlayback.sdrOnly'), !!details.caps.maxBitrate && `≤ ${bitrate(details.caps.maxBitrate)}`) }}
           </td>
           <td v-if="details.source.audio" class="pt-0.5 pb-2">
             {{ describe(codecs(details.caps.audioCodecs), details.caps.preferredAudioCodec && t('adminPlayback.preferred', { codec: details.caps.preferredAudioCodec.toUpperCase() })) }}
@@ -91,7 +96,7 @@ function pipelineSteps(pipeline: NonNullable<PlaybackDetails['videoPipeline']>) 
         <tr>
           <td v-if="details.source.video" class="pt-0.5 pb-2 pe-3">
             <p :class="details.plan.copyVideo ? 'text-emerald-300' : 'text-amber-300'">
-              {{ details.plan.copyVideo ? t('adminPlayback.copy') : describe('H.264', dimensions(details.plan.width, details.plan.height), details.plan.tonemap && t('adminPlayback.tonemap')) }}
+              {{ details.plan.copyVideo ? t('adminPlayback.copy') : describe('H.264', dimensions(details.plan.width, details.plan.height), bitrate(details.plan.videoBitrate), details.plan.tonemap && t('adminPlayback.tonemap')) }}
             </p>
             <p v-if="details.plan.burnSubtitle && details.source.subtitle" class="text-amber-300">
               {{ t('adminPlayback.burnedSubtitle', { codec: SUBTITLE_CODECS[details.source.subtitle.codec] ?? details.source.subtitle.codec.toUpperCase() }) }}
@@ -111,7 +116,7 @@ function pipelineSteps(pipeline: NonNullable<PlaybackDetails['videoPipeline']>) 
 
     <p v-if="details.reasons.length" class="mt-3 text-sm text-slate-400">
       <span class="text-slate-300">{{ t('adminPlayback.reason') }}</span>
-      {{ details.reasons.map((reason) => t(`adminPlayback.reasons.${reason}`)).join(' · ') }}
+      {{ [...new Set(details.reasons)].map((reason) => t(`adminPlayback.reasons.${reason}`)).join(' · ') }}
     </p>
   </div>
 </template>

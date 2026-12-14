@@ -8,6 +8,8 @@ export interface ClientCaps {
   hdr: boolean
   maxHeight: number
   preferredAudioCodec?: string
+  /** Bandwidth limit in bits per second; left out when unset. */
+  maxBitrate?: number
 }
 
 export interface PlaybackSession {
@@ -24,6 +26,10 @@ export interface PlaybackSession {
   externalSubtitleId: string | null
   subtitleUrl: string | null
   burnedSubtitle: boolean
+  /** Expected stream bitrate in bits per second; absent when only measuring can tell, or from older servers. */
+  bitrate?: number
+  /** Height of the picture sent. */
+  height?: number
 }
 
 export interface StartPlaybackBody {

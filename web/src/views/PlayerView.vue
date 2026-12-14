@@ -11,6 +11,7 @@ import ErrorAlert from '@/components/ErrorAlert.vue'
 import SubtitleSearchDialog from '@/components/SubtitleSearchDialog.vue'
 import { useErrorMessage } from '@/composables/useErrorMessage'
 import { usePlayback } from '@/composables/usePlayback'
+import { BANDWIDTH_LIMITS, formatBitrate, type BandwidthChoice } from '@/utils/bandwidth'
 import { useAuthStore } from '@/stores/auth'
 import { channelLayout, languageKey, languageName } from '@/utils/format'
 import { formatClock } from '@/utils/player'
@@ -129,6 +130,7 @@ const player = usePlayback(videoEl, {
 })
 const { session, status, position, buffered, paused, waiting, volume, muted, audioIndex, subtitleIndex, externalSubtitleId, subtitleLoad } =
   player
+const { bandwidth, maxBitrate, detectedBandwidth, streamBitrate } = player
 
 const total = computed(() => session.value?.duration || version.value?.durationSeconds || 0)
 
@@ -235,7 +237,7 @@ function onSeekChange(e: Event) {
 
 // --- controls visibility --------------------------------------------------------------------------
 
-const menu = ref<'audio' | 'subtitles' | null>(null)
+const menu = ref<'audio' | 'subtitles' | 'quality' | null>(null)
 const awake = ref(true)
 let hideTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -268,7 +270,7 @@ onBeforeUnmount(() => {
   subtitleOffsetObserver?.disconnect()
 })
 
-function toggleMenu(name: 'audio' | 'subtitles') {
+function toggleMenu(name: 'audio' | 'subtitles' | 'quality') {
   menu.value = menu.value === name ? null : name
 }
 
@@ -372,6 +374,27 @@ const mode = computed(() => {
   const accel = s.accel === 'none' ? t('player.cpu') : s.accel.toUpperCase()
   return t('player.transcoding', { accel }) + (s.burnedSubtitle ? ` · ${t('player.burned')}` : '')
 })
+
+// --- bandwidth ------------------------------------------------------------------------------------
+
+const rate = (bps: number) => formatBitrate(bps, locale.value)
+
+/** Height and bitrate of the stream being played, as measured from its segments when possible. */
+const streamInfo = computed(() => {
+  const s = session.value
+  if (!s) return ''
+  return [s.height ? `${s.height}p` : null, streamBitrate.value ? rate(streamBitrate.value) : null].filter(Boolean).join(' · ')
+})
+
+const bandwidthChoices = computed<{ value: BandwidthChoice; label: string }[]>(() => [
+  { value: 'auto', label: t('player.bandwidthAuto') },
+  ...BANDWIDTH_LIMITS.map((limit) => ({ value: limit, label: limit ? t('player.bandwidthLimit', { rate: rate(limit) }) : t('player.bandwidthOriginal') })),
+])
+
+function pickBandwidth(choice: BandwidthChoice) {
+  menu.value = null
+  player.setBandwidth(choice)
+}
 
 const subtitleNote = computed(() => {
   if (subtitleLoad.value === 'loading') return t('player.subtitlesLoading')
@@ -507,7 +530,7 @@ function pickExternal(sub: ExternalSubtitle) {
           {{ title }}<span v-if="titleYear" class="ml-2 font-normal text-slate-300">{{ titleYear }}</span>
         </h1>
         <span v-if="endsAt" class="text-sm whitespace-nowrap text-slate-200">{{ t('player.endsAt', { time: endsAt }) }}</span>
-        <span v-if="mode" class="rounded-full bg-white/10 px-3 py-1 text-xs text-slate-200">{{ mode }}</span>
+        <span v-if="mode" class="rounded-full bg-white/10 px-3 py-1 text-xs text-slate-200">{{ [mode, streamInfo].filter(Boolean).join(' · ') }}</span>
       </header>
 
       <footer ref="controlsFooter" class="pointer-events-auto bg-gradient-to-t from-black/85 to-transparent px-4 pt-12 pb-4 sm:px-6">
@@ -674,6 +697,42 @@ function pickExternal(sub: ExternalSubtitle) {
                 </div>
               </li>
             </ul>
+          </div>
+
+          <div class="relative">
+            <button type="button" class="rounded-full px-3 py-2 text-sm hover:bg-white/15" :aria-expanded="menu === 'quality'" @click="toggleMenu('quality')">
+              {{ t('player.quality') }}
+            </button>
+            <div v-if="menu === 'quality'" class="absolute right-0 bottom-full mb-2 w-72 rounded-xl bg-surface-900/95 p-1 shadow-2xl ring-1 ring-white/10 backdrop-blur">
+              <dl class="space-y-1 border-b border-white/10 px-3 pt-2 pb-2.5 text-xs">
+                <div class="flex justify-between gap-3">
+                  <dt class="text-slate-400">{{ t('player.detectedBandwidth') }}</dt>
+                  <dd class="tabular-nums">{{ detectedBandwidth ? rate(detectedBandwidth) : t('player.measuring') }}</dd>
+                </div>
+                <div class="flex justify-between gap-3">
+                  <dt class="text-slate-400">{{ t('player.streamBitrate') }}</dt>
+                  <dd class="text-right tabular-nums">
+                    {{ streamInfo || t('player.unknown') }}
+                    <span v-if="maxBitrate" class="block text-slate-400">{{ t('player.limitedTo', { rate: rate(maxBitrate) }) }}</span>
+                  </dd>
+                </div>
+              </dl>
+              <p class="px-3 pt-2 pb-1 text-xs text-slate-400">{{ t('player.bandwidth') }}</p>
+              <ul class="max-h-72 overflow-y-auto" role="menu" :aria-label="t('player.bandwidth')">
+                <li v-for="choice in bandwidthChoices" :key="choice.value" role="none">
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    :aria-checked="bandwidth === choice.value"
+                    :title="choice.value === 'auto' ? t('player.bandwidthAutoHelp') : undefined"
+                    class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-white/10"
+                    @click="pickBandwidth(choice.value)"
+                  >
+                    <span class="w-4 text-accent-400">{{ bandwidth === choice.value ? '✓' : '' }}</span>{{ choice.label }}
+                  </button>
+                </li>
+              </ul>
+            </div>
           </div>
 
           <button type="button" class="rounded-full p-2 hover:bg-white/15" :aria-label="fullscreen ? t('player.exitFullscreen') : t('player.fullscreen')" @click="toggleFullscreen">

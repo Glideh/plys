@@ -37,6 +37,8 @@ type ClientCaps struct {
 	HDR                 bool     `json:"hdr"`
 	MaxHeight           int      `json:"maxHeight"`
 	PreferredAudioCodec string   `json:"preferredAudioCodec,omitempty"`
+	// MaxBitrate caps the stream, in bits per second, for slow links; 0 means no limit.
+	MaxBitrate int64 `json:"maxBitrate,omitempty"`
 }
 
 // Video codecs that fit in fMP4 HLS segments and can therefore be copied.
@@ -51,6 +53,8 @@ var hwDecodable = []string{"h264", "hevc", "av1", "vp9", "mpeg2video"}
 type Source struct {
 	Path     string
 	Duration float64
+	// Bitrate is the overall bitrate of the file in bits per second, 0 when unknown.
+	Bitrate int64
 	Video    *scanner.Stream
 	Audio    *scanner.Stream
 	// Subtitle is set only for image subtitles, which must be burned into the picture.
@@ -69,6 +73,9 @@ type Plan struct {
 	AudioChannels int  `json:"audioChannels,omitempty"`
 	// AudioCodec is only set when transcoding to something other than AAC.
 	AudioCodec string `json:"audioCodec,omitempty"`
+	// VideoBitrate caps the transcoded video in bits per second to honour the client's bandwidth limit;
+	// 0 encodes at constant quality.
+	VideoBitrate int64 `json:"videoBitrate,omitempty"`
 }
 
 type Reason string
@@ -83,6 +90,14 @@ const (
 	ReasonAudioContainerCodec Reason = "audio_container_codec"
 	ReasonAudioClientCodec    Reason = "audio_client_codec"
 	ReasonPreferredSurround   Reason = "preferred_surround"
+	ReasonBitrateLimit        Reason = "bitrate_limit"
+)
+
+const (
+	// minVideoBitrate keeps a watchable picture however low the requested limit is.
+	minVideoBitrate = 300_000
+	// Below this limit, surround or lossless audio would take too large a share of the bandwidth.
+	lightAudioLimit = 4_000_000
 )
 
 func IsHDR(v *scanner.Stream) bool {
@@ -107,6 +122,8 @@ func decide(src Source, caps ClientCaps) (Plan, []Reason) {
 			reasons = append(reasons, reason)
 		}
 	}
+	// A file of unknown bitrate is trusted to fit, as before the limit existed.
+	overBudget := caps.MaxBitrate > 0 && src.Bitrate > caps.MaxBitrate
 	if v := src.Video; v != nil {
 		add(src.Subtitle != nil, ReasonImageSubtitle)
 		add(!slices.Contains(copyableVideo, v.Codec), ReasonVideoContainerCodec)
@@ -114,6 +131,7 @@ func decide(src Source, caps ClientCaps) (Plan, []Reason) {
 		add(v.Codec == "h264" && is10Bit(v), ReasonH264HighBitDepth)
 		add(IsHDR(v) && !caps.HDR, ReasonHDRUnsupported)
 		add(caps.MaxHeight != 0 && v.Height > caps.MaxHeight, ReasonHeightLimit)
+		add(overBudget, ReasonBitrateLimit)
 		p.CopyVideo = len(reasons) == 0
 		if !p.CopyVideo {
 			p.Tonemap = IsHDR(v)
@@ -127,17 +145,80 @@ func decide(src Source, caps ClientCaps) (Plan, []Reason) {
 		add(!slices.Contains(copyableAudio, a.Codec), ReasonAudioContainerCodec)
 		add(!slices.Contains(caps.AudioCodecs, a.Codec), ReasonAudioClientCodec)
 		add(preferSurround && a.Codec != "ac3" && a.Codec != "eac3", ReasonPreferredSurround)
+		heavyAudio := overBudget && caps.MaxBitrate < lightAudioLimit && (a.Channels > 2 || slices.Contains([]string{"flac", "alac", "truehd", "dts", "pcm_s16le", "pcm_s24le"}, a.Codec))
+		add(heavyAudio, ReasonBitrateLimit)
 		p.CopyAudio = len(reasons) == videoReasons
 		if !p.CopyAudio {
 			p.AudioChannels = min(max(a.Channels, 2), 6)
-			if preferSurround {
+			if heavyAudio {
+				// Stereo AAC leaves the bandwidth to the picture.
+				p.AudioChannels = 2
+			} else if preferSurround {
 				p.AudioCodec = caps.PreferredAudioCodec
 			} else if !slices.Contains(caps.AudioCodecs, "aac") && slices.Contains(caps.AudioCodecs, "flac") {
 				p.AudioCodec = "flac"
 			}
 		}
 	}
+	if v := src.Video; v != nil && !p.CopyVideo && caps.MaxBitrate > 0 {
+		p.VideoBitrate = max(caps.MaxBitrate-p.audioBitrate(src.Audio), minVideoBitrate)
+		limit := heightForBitrate(p.VideoBitrate)
+		if caps.MaxHeight > 0 {
+			limit = min(limit, caps.MaxHeight)
+		}
+		p.Width, p.Height = outputSize(v.Width, v.Height, limit)
+	}
 	return p, reasons
+}
+
+// heightForBitrate picks the picture height that still looks sharp at a video bitrate.
+func heightForBitrate(bitrate int64) int {
+	switch {
+	case bitrate >= 6_000_000:
+		return 1080
+	case bitrate >= 3_000_000:
+		return 720
+	case bitrate >= 1_200_000:
+		return 480
+	default:
+		return 360
+	}
+}
+
+// audioBitrate estimates the audio share of the stream in bits per second.
+func (p Plan) audioBitrate(a *scanner.Stream) int64 {
+	if a == nil {
+		return 0
+	}
+	codec, channels := p.audioEncoder(), p.AudioChannels
+	if p.CopyAudio {
+		codec, channels = a.Codec, a.Channels
+	}
+	switch codec {
+	case "flac", "alac", "truehd", "dts", "pcm_s16le", "pcm_s24le":
+		return 1_500_000
+	case "ac3", "eac3":
+		return 640_000
+	}
+	if channels > 2 {
+		return 384_000
+	}
+	return 192_000
+}
+
+// StreamBitrate is the expected bitrate of the stream in bits per second, 0 when it cannot be known before
+// encoding (constant quality transcode).
+func (p Plan) StreamBitrate(src Source) int64 {
+	switch {
+	case src.Video == nil || p.CopyVideo:
+		if src.Video == nil && !p.CopyAudio {
+			return p.audioBitrate(src.Audio)
+		}
+		return src.Bitrate
+	case p.VideoBitrate > 0:
+		return p.VideoBitrate + p.audioBitrate(src.Audio)
+	}
+	return 0
 }
 
 func (p Plan) audioEncoder() string {
@@ -340,7 +421,7 @@ func Args(p Plan, src Source, start float64, enc Encoder, outDir string) []strin
 			args = append(args, "-map", input, "-vf", filter)
 		}
 		if transcode {
-			args = append(args, encoderArgs(pipeline.encoder)...)
+			args = append(args, encoderArgs(pipeline.encoder, p.VideoBitrate)...)
 			if hdrGPU {
 				// The output is SDR; remove source HDR SEI after encoding rather than inserting a CPU
 				// metadata filter between Vulkan and VAAPI frames.
@@ -470,14 +551,32 @@ func videoFilter(p Plan, v *scanner.Stream, accel Accel, hwFrames bool) string {
 	return strings.Join(chain, ",")
 }
 
-func encoderArgs(accel Accel) []string {
+// encoderArgs encodes at constant quality, or within bitrate (bits per second) when it is set.
+func encoderArgs(accel Accel, bitrate int64) []string {
+	rate := func(v int64) string { return strconv.FormatInt(v, 10) }
 	switch accel {
 	case AccelQSV:
-		return []string{"-c:v", "h264_qsv", "-preset", "veryfast", "-global_quality", "24", "-profile:v", "high", "-forced_idr", "1"}
+		args := []string{"-c:v", "h264_qsv", "-preset", "veryfast"}
+		if bitrate > 0 {
+			args = append(args, "-b:v", rate(bitrate), "-maxrate", rate(bitrate), "-bufsize", rate(2*bitrate))
+		} else {
+			args = append(args, "-global_quality", "24")
+		}
+		return append(args, "-profile:v", "high", "-forced_idr", "1")
 	case AccelVAAPI:
-		return []string{"-c:v", "h264_vaapi", "-qp", "24", "-profile:v", "high"}
+		args := []string{"-c:v", "h264_vaapi"}
+		if bitrate > 0 {
+			args = append(args, "-rc_mode", "VBR", "-b:v", rate(bitrate), "-maxrate", rate(bitrate), "-bufsize", rate(2*bitrate))
+		} else {
+			args = append(args, "-qp", "24")
+		}
+		return append(args, "-profile:v", "high")
 	default:
-		return []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-maxrate", "12M", "-bufsize", "24M", "-profile:v", "high"}
+		maxrate, bufsize := "12M", "24M"
+		if bitrate > 0 {
+			maxrate, bufsize = rate(bitrate), rate(2*bitrate)
+		}
+		return []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-maxrate", maxrate, "-bufsize", bufsize, "-profile:v", "high"}
 	}
 }
 

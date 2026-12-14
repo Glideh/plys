@@ -2068,6 +2068,11 @@ components:
           description: Preferred direct-output codec for multichannel audio. Must be in audioCodecs. Supported Dolby streams remain copied; other multichannel formats are converted to this codec, capped at six channels. Empty preserves the default policy.
         hdr: { type: boolean, default: false, description: The display can show HDR; otherwise HDR video is tone mapped }
         maxHeight: { type: integer, default: 0, description: "Largest picture height the client accepts, 0 for no limit (transcoding is capped at 1080)" }
+        maxBitrate:
+          type: integer
+          format: int64
+          default: 0
+          description: "Bandwidth limit in bits per second, 0 for no limit. A file whose bitrate is above it is transcoded within the limit, at a lower height when needed (1080p from 6 Mb/s, 720p from 3 Mb/s, 480p from 1.2 Mb/s, else 360p); below 4 Mb/s, surround or lossless audio becomes stereo AAC. Clients leave it out when unset, since older servers refuse unknown fields."
     PlaybackSession:
       type: object
       required: [id, playlistUrl, start, duration, copyVideo, copyAudio, accel, audioIndex, subtitleIndex, subtitleUrl, burnedSubtitle]
@@ -2084,6 +2089,8 @@ components:
         externalSubtitleId: { type: [string, "null"], format: uuid }
         subtitleUrl: { type: [string, "null"], description: WebVTT of the selected text subtitle track or downloaded subtitle }
         burnedSubtitle: { type: boolean }
+        bitrate: { type: integer, format: int64, description: "Expected stream bitrate in bits per second; left out for a constant quality transcode, whose bitrate is only known by measuring the segments" }
+        height: { type: integer, description: Height of the picture sent to the client }
     PlaybackSourceTrack:
       type: object
       required: [index, type, codec, default, forced]
@@ -2138,12 +2145,13 @@ components:
             height: { type: integer, description: Height when the video is transcoded }
             audioChannels: { type: integer, description: Channels when the audio is transcoded }
             audioCodec: { type: string, description: Non-default audio encoder override }
+            videoBitrate: { type: integer, format: int64, description: Video bitrate cap in bits per second when the client set maxBitrate }
         reasons:
           type: array
           description: Rules that prevent the selected video or audio from being copied
           items:
             type: string
-            enum: [image_subtitle, video_container_codec, video_client_codec, h264_high_bit_depth, hdr_unsupported, height_limit, audio_container_codec, audio_client_codec, preferred_surround]
+            enum: [image_subtitle, video_container_codec, video_client_codec, h264_high_bit_depth, hdr_unsupported, height_limit, bitrate_limit, audio_container_codec, audio_client_codec, preferred_surround]
         videoAccel:
           type: string
           enum: [qsv, vaapi, none]

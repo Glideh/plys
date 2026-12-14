@@ -63,6 +63,70 @@ func TestDecide(t *testing.T) {
 	}
 }
 
+func TestBitrateLimit(t *testing.T) {
+	h264 := &scanner.Stream{Index: 0, Codec: "h264", PixFmt: "yuv420p", Width: 1920, Height: 1080}
+	aac := &scanner.Stream{Index: 1, Codec: "aac", Channels: 2}
+	eac3 := &scanner.Stream{Index: 1, Codec: "eac3", Channels: 6}
+	limited := func(bitrate int64) ClientCaps {
+		caps := browser
+		caps.AudioCodecs = append([]string{"eac3"}, caps.AudioCodecs...)
+		caps.MaxBitrate = bitrate
+		return caps
+	}
+
+	cases := []struct {
+		name    string
+		src     Source
+		caps    ClientCaps
+		want    Plan
+		reasons []Reason
+	}{
+		{"file under the limit copied", Source{Video: h264, Audio: aac, Bitrate: 5_000_000}, limited(8_000_000), Plan{CopyVideo: true, CopyAudio: true}, nil},
+		{"unknown bitrate copied", Source{Video: h264, Audio: aac}, limited(2_000_000), Plan{CopyVideo: true, CopyAudio: true}, nil},
+		{"no limit copied", Source{Video: h264, Audio: aac, Bitrate: 40_000_000}, browser, Plan{CopyVideo: true, CopyAudio: true}, nil},
+		{"over the limit transcoded at full height", Source{Video: h264, Audio: aac, Bitrate: 20_000_000}, limited(10_000_000),
+			Plan{CopyAudio: true, Width: 1920, Height: 1080, VideoBitrate: 9_808_000}, []Reason{ReasonBitrateLimit}},
+		{"medium limit scales to 720p and keeps surround", Source{Video: h264, Audio: eac3, Bitrate: 20_000_000}, limited(4_000_000),
+			Plan{CopyAudio: true, Width: 1280, Height: 720, VideoBitrate: 3_360_000}, []Reason{ReasonBitrateLimit}},
+		{"low limit downmixes surround", Source{Video: h264, Audio: eac3, Bitrate: 20_000_000}, limited(2_000_000),
+			Plan{AudioChannels: 2, Width: 854, Height: 480, VideoBitrate: 1_808_000}, []Reason{ReasonBitrateLimit, ReasonBitrateLimit}},
+		{"tiny limit keeps a floor", Source{Video: h264, Audio: aac, Bitrate: 20_000_000}, limited(200_000),
+			Plan{CopyAudio: true, Width: 640, Height: 360, VideoBitrate: minVideoBitrate}, []Reason{ReasonBitrateLimit}},
+		{"client height still applies", Source{Video: h264, Audio: aac, Bitrate: 20_000_000}, func() ClientCaps { c := limited(10_000_000); c.MaxHeight = 720; return c }(),
+			Plan{CopyAudio: true, Width: 1280, Height: 720, VideoBitrate: 9_808_000}, []Reason{ReasonHeightLimit, ReasonBitrateLimit}},
+	}
+	for _, c := range cases {
+		got, reasons := decide(c.src, c.caps)
+		if got != c.want || fmt.Sprint(reasons) != fmt.Sprint(c.reasons) {
+			t.Errorf("%s: got %+v %v, want %+v %v", c.name, got, reasons, c.want, c.reasons)
+		}
+	}
+
+	src := Source{Video: h264, Audio: aac, Bitrate: 20_000_000}
+	if got := Decide(src, browser).StreamBitrate(src); got != 20_000_000 {
+		t.Errorf("copied stream bitrate: %d", got)
+	}
+	if got := Decide(src, limited(10_000_000)).StreamBitrate(src); got != 10_000_000 {
+		t.Errorf("limited stream bitrate: %d", got)
+	}
+	if got := (Plan{CopyAudio: true, Width: 720, Height: 400}).StreamBitrate(src); got != 0 {
+		t.Errorf("constant quality stream bitrate must be unknown: %d", got)
+	}
+
+	for accel, want := range map[Accel]string{
+		AccelNone:  "-crf 23 -maxrate 3000000 -bufsize 6000000",
+		AccelQSV:   "-b:v 3000000 -maxrate 3000000 -bufsize 6000000",
+		AccelVAAPI: "-rc_mode VBR -b:v 3000000 -maxrate 3000000 -bufsize 6000000",
+	} {
+		if args := strings.Join(encoderArgs(accel, 3_000_000), " "); !strings.Contains(args, want) {
+			t.Errorf("%s: %s", accel, args)
+		}
+	}
+	if args := strings.Join(encoderArgs(AccelQSV, 0), " "); !strings.Contains(args, "-global_quality 24") || strings.Contains(args, "-b:v") {
+		t.Errorf("unlimited QSV must keep constant quality: %s", args)
+	}
+}
+
 func TestDolbyTranscodingPreservesSixChannels(t *testing.T) {
 	ffmpeg, err := exec.LookPath("ffmpeg")
 	if err != nil {

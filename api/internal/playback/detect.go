@@ -56,7 +56,7 @@ func testEncode(ctx context.Context, ffmpeg string, enc Encoder) error {
 	}
 	args = append(args, "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25", "-frames:v", "10",
 		"-vf", "format=nv12,hwupload=extra_hw_frames=16")
-	args = append(args, encoderArgs(enc.Accel)...)
+	args = append(args, encoderArgs(enc.Accel, 0)...)
 	args = append(args, "-f", "null", "-")
 	return runProbe(ctx, ffmpeg, args)
 }

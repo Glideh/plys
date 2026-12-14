@@ -41,7 +41,7 @@ type testEnv struct {
 type fakeProber struct{}
 
 func (fakeProber) Probe(context.Context, string) (scanner.ProbeResult, error) {
-	return scanner.ProbeResult{Duration: 7200, Container: "matroska,webm", Streams: []scanner.Stream{
+	return scanner.ProbeResult{Duration: 7200, Container: "matroska,webm", Bitrate: 12_000_000, Streams: []scanner.Stream{
 		{Index: 0, Type: "video", Codec: "hevc", Width: 1920, Height: 800, ColorTransfer: "smpte2084"},
 		{Index: 1, Type: "audio", Codec: "eac3", Language: "fre", Channels: 6, Default: true},
 		{Index: 2, Type: "audio", Codec: "aac", Language: "eng", Channels: 2},

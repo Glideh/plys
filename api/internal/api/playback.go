@@ -49,6 +49,10 @@ type playbackSessionDTO struct {
 	// Set for text subtitles, served as WebVTT aligned on Start; image subtitles are burned into the video.
 	SubtitleURL *string `json:"subtitleUrl"`
 	Burned      bool    `json:"burnedSubtitle"`
+	// Bitrate is the expected stream bitrate in bits per second, left out when only measuring can tell.
+	Bitrate int64 `json:"bitrate,omitempty"`
+	// Height is the height of the picture sent to the client.
+	Height int `json:"height,omitempty"`
 }
 
 func (s *Server) startPlayback(w http.ResponseWriter, r *http.Request) {
@@ -84,6 +88,9 @@ func (s *Server) startPlayback(w http.ResponseWriter, r *http.Request) {
 	src := playback.Source{Path: f.Path}
 	if f.DurationSeconds != nil {
 		src.Duration = *f.DurationSeconds
+	}
+	if f.Bitrate != nil {
+		src.Bitrate = *f.Bitrate
 	}
 	var textSubs []int
 	for i := range streams {
@@ -160,7 +167,14 @@ func (s *Server) startPlayback(w http.ResponseWriter, r *http.Request) {
 	dto := playbackSessionDTO{
 		ID: sess.ID, PlaylistURL: "/api/v1/stream/" + sess.ID + "/index.m3u8", Start: sess.Start, Duration: src.Duration,
 		CopyVideo: sess.Plan.CopyVideo, CopyAudio: sess.Plan.CopyAudio, Accel: string(s.Playback.Encoder.VideoAccel(sess.Plan, src)),
-		SubtitleIndex: req.SubtitleIndex, Burned: sess.Plan.BurnSubtitle,
+		SubtitleIndex: req.SubtitleIndex, Burned: sess.Plan.BurnSubtitle, Bitrate: sess.Plan.StreamBitrate(src),
+	}
+	switch {
+	case src.Video == nil:
+	case sess.Plan.CopyVideo:
+		dto.Height = src.Video.Height
+	default:
+		dto.Height = sess.Plan.Height
 	}
 	if src.Audio != nil {
 		dto.AudioIndex = &src.Audio.Index

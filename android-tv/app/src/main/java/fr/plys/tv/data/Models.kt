@@ -355,12 +355,15 @@ data class ItemDetail(
 }
 
 @Serializable
+@OptIn(ExperimentalSerializationApi::class)
 data class ClientCaps(
     val videoCodecs: List<String>,
     val audioCodecs: List<String>,
     val hdr: Boolean = false,
     val maxHeight: Int = 1080,
     val preferredAudioCodec: String = "",
+    // Bandwidth limit in bits per second, left out when unset: servers older than it refuse unknown fields.
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val maxBitrate: Long = 0,
 )
 
 @Serializable
@@ -375,6 +378,10 @@ data class PlaybackRequest(
 data class PlaybackSession(
     val id: String, val playlistUrl: String, val start: Double, val duration: Double,
     val subtitleUrl: String? = null, val burnedSubtitle: Boolean = false, val copyVideo: Boolean? = null,
+    /** Expected stream bitrate in bits per second; absent when only measuring can tell, or from older servers. */
+    val bitrate: Long? = null,
+    /** Height of the picture sent. */
+    val height: Int? = null,
 )
 
 @Serializable

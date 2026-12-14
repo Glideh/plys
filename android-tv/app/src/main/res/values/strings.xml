@@ -197,4 +197,13 @@
     <string name="phone_sign_in_back">Use a password instead</string>
     <string name="error_device_login">The sign-in request expired or was declined. Start again.</string>
     <string name="phone_sign_in_qr">QR code to sign in from a phone</string>
+    <string name="quality">Quality</string>
+    <string name="bandwidth_auto">Auto (adapts to the connection)</string>
+    <string name="bandwidth_original">Original</string>
+    <string name="bandwidth_limit">Up to %1$s</string>
+    <string name="detected_bandwidth">Detected bandwidth: %1$s</string>
+    <string name="stream_bitrate">Current stream: %1$s</string>
+    <string name="bandwidth_measuring">measuring…</string>
+    <string name="bandwidth_unknown">unknown</string>
+    <string name="bandwidth_limited">limited to %1$s</string>
 </resources>

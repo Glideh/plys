@@ -37,10 +37,13 @@ func TestAdminPlaybackSessions(t *testing.T) {
 	version := e.get(t, admin, "/api/v1/items/"+item["id"].(string))["versions"].([]any)[0].(map[string]any)
 	start := do(t, e.h, http.MethodPost, "/api/v1/playback/sessions", alice, map[string]any{
 		"versionId": version["id"], "subtitleIndex": 3,
-		"caps": map[string]any{"videoCodecs": []string{"hevc"}, "audioCodecs": []string{"aac"}, "maxHeight": 720},
+		"caps": map[string]any{"videoCodecs": []string{"hevc"}, "audioCodecs": []string{"aac"}, "maxHeight": 720, "maxBitrate": 4_000_000},
 	})
 	if start.status != http.StatusCreated {
 		t.Fatalf("start playback: %d %v", start.status, start.body)
+	}
+	if start.body["bitrate"] != float64(4_000_000) || start.body["height"] != float64(720) {
+		t.Errorf("the session must announce the limited stream: %v", start.body)
 	}
 	if r := do(t, e.h, http.MethodGet, path, alice, nil); r.status != http.StatusForbidden {
 		t.Fatalf("non-admin request: %d", r.status)
@@ -69,12 +72,12 @@ func TestAdminPlaybackSessions(t *testing.T) {
 	}
 	caps := session["caps"].(map[string]any)
 	if !reflect.DeepEqual(caps["videoCodecs"], []any{"hevc"}) || !reflect.DeepEqual(caps["audioCodecs"], []any{"aac"}) ||
-		caps["hdr"] != false || caps["maxHeight"] != float64(720) {
+		caps["hdr"] != false || caps["maxHeight"] != float64(720) || caps["maxBitrate"] != float64(4_000_000) {
 		t.Errorf("incorrect capabilities: %v", caps)
 	}
 	plan := session["plan"].(map[string]any)
 	if plan["copyVideo"] != false || plan["copyAudio"] != false || plan["tonemap"] != true ||
-		plan["burnSubtitle"] != true || plan["height"] != float64(720) || session["outputAudioCodec"] != "aac" ||
+		plan["burnSubtitle"] != true || plan["height"] != float64(720) || plan["videoBitrate"] != float64(3_616_000) || session["outputAudioCodec"] != "aac" ||
 		session["videoAccel"] != "none" {
 		t.Errorf("incorrect processing: %v", session)
 	}
@@ -83,7 +86,7 @@ func TestAdminPlaybackSessions(t *testing.T) {
 		pipeline["burnSubtitle"] != "cpu" || pipeline["scale"] != "cpu" || pipeline["encode"] != "cpu" {
 		t.Errorf("incorrect video pipeline: %v", session["videoPipeline"])
 	}
-	if want := []any{"image_subtitle", "hdr_unsupported", "height_limit", "audio_client_codec"}; !reflect.DeepEqual(session["reasons"], want) {
+	if want := []any{"image_subtitle", "hdr_unsupported", "height_limit", "bitrate_limit", "audio_client_codec"}; !reflect.DeepEqual(session["reasons"], want) {
 		t.Errorf("reasons = %v, want %v", session["reasons"], want)
 	}
 	sessionID := start.body["id"].(string)

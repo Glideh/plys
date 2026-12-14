@@ -1,6 +1,17 @@
 import Hls from 'hls.js'
 import { onBeforeUnmount, ref, shallowRef, type Ref } from 'vue'
 import { playbackApi, type PlaybackSession, type PlaybackTransport } from '@/api/playback'
+import {
+  BandwidthMeter,
+  limitAfterStall,
+  loadAutoState,
+  loadBandwidthChoice,
+  maxBitrateFor,
+  saveAutoState,
+  saveBandwidthChoice,
+  StreamBitrateMeter,
+  type BandwidthChoice,
+} from '@/utils/bandwidth'
 import { audioFallbackActive, detectCaps, enableAudioFallback } from '@/utils/caps'
 import { canSeekInStream } from '@/utils/player'
 import { parseVTT } from '@/utils/vtt'
@@ -19,6 +30,8 @@ interface Options {
 const VOLUME_KEY = 'plys.volume'
 const MAX_FAILURES = 3
 const FAILURE_WINDOW_MS = 60_000
+/** Auto mode lowers the quality at most this often, so that a bad patch does not restart the stream in a loop. */
+const AUTO_SWITCH_INTERVAL_MS = 30_000
 
 /**
  * Drives a video element from a server playback session. The server produces a stream that starts at
@@ -39,6 +52,11 @@ export function usePlayback(video: Ref<HTMLVideoElement | null>, options: Option
   // A downloaded subtitle; exclusive with subtitleIndex.
   const externalSubtitleId = ref<string | null>(options.initial?.externalSubtitleId ?? null)
   const subtitleLoad = ref<SubtitleLoad>('idle')
+  // Bandwidth: the user's choice, the limit of the current stream, and what the downloads measure.
+  const bandwidth = ref<BandwidthChoice>(loadBandwidthChoice())
+  const maxBitrate = ref(0)
+  const detectedBandwidth = ref(0)
+  const streamBitrate = ref(0)
 
   let hls: Hls | null = null
   let seq = 0
@@ -52,6 +70,10 @@ export function usePlayback(video: Ref<HTMLVideoElement | null>, options: Option
   let subtitleOffset = 0
   let subtitleAbort: AbortController | null = null
   let subtitleTimer: ReturnType<typeof setTimeout> | undefined
+  const meter = new BandwidthMeter()
+  const streamMeter = new StreamBitrateMeter()
+  let autoState = loadAutoState()
+  let lastAutoSwitch = 0
 
   const transport = options.transport ?? playbackApi
   const duration = () => session.value?.duration ?? 0
@@ -202,6 +224,17 @@ export function usePlayback(video: Ref<HTMLVideoElement | null>, options: Option
         }
         recover()
       })
+      hls.on(Hls.Events.FRAG_LOADED, (_e, data) => {
+        const stats = data.frag.stats
+        meter.add(stats.loaded, stats.loading.end - stats.loading.first)
+        streamMeter.add(stats.loaded, data.frag.duration)
+        streamBitrate.value = streamMeter.bitrate || s.bitrate || 0
+        if (meter.estimate) {
+          detectedBandwidth.value = meter.estimate
+          autoState = { ...autoState, estimate: meter.estimate }
+          saveAutoState(autoState)
+        }
+      })
       hls.loadSource(s.playlistUrl)
       hls.attachMedia(el)
     } else if (el.canPlayType('application/vnd.apple.mpegurl')) {
@@ -230,6 +263,7 @@ export function usePlayback(video: Ref<HTMLVideoElement | null>, options: Option
     if (previous) await transport.stop(previous.id).catch(() => undefined)
     if (my !== seq) return
 
+    const limit = maxBitrateFor(bandwidth.value, autoState)
     let s: PlaybackSession
     try {
       s = await transport.start({
@@ -239,7 +273,8 @@ export function usePlayback(video: Ref<HTMLVideoElement | null>, options: Option
         // Only sent when set: servers older than online subtitles refuse unknown fields.
         ...(externalSubtitleId.value ? { externalSubtitleId: externalSubtitleId.value } : {}),
         start: startAt,
-        caps: detectCaps(),
+        // Only sent when set: servers older than the bandwidth limit refuse unknown fields.
+        caps: limit ? { ...detectCaps(), maxBitrate: limit } : detectCaps(),
       })
     } catch (err) {
       if (my === seq) fail(err)
@@ -251,6 +286,9 @@ export function usePlayback(video: Ref<HTMLVideoElement | null>, options: Option
     }
     session.value = s
     audioIndex.value = s.audioIndex
+    maxBitrate.value = limit
+    streamMeter.reset()
+    streamBitrate.value = s.bitrate ?? 0
     attach(s, startAt)
   }
 
@@ -317,6 +355,29 @@ export function usePlayback(video: Ref<HTMLVideoElement | null>, options: Option
     void open(position.value)
   }
 
+  /** Applies a bandwidth choice; the stream restarts when its limit changes. */
+  function setBandwidth(choice: BandwidthChoice) {
+    if (choice === bandwidth.value) return
+    bandwidth.value = choice
+    saveBandwidthChoice(choice)
+    if (choice !== 'auto') {
+      autoState = { ...autoState, limit: 0 }
+      saveAutoState(autoState)
+    }
+    if (session.value && maxBitrateFor(choice, autoState) !== maxBitrate.value) void open(position.value)
+  }
+
+  /** In auto mode, a stall on a stream heavier than the detected bandwidth restarts it within that bandwidth. */
+  function onStall() {
+    if (bandwidth.value !== 'auto' || !session.value || Date.now() - lastAutoSwitch < AUTO_SWITCH_INTERVAL_MS) return
+    const limit = limitAfterStall(meter.estimate, streamBitrate.value, maxBitrate.value)
+    if (limit === null) return
+    lastAutoSwitch = Date.now()
+    autoState = { estimate: meter.estimate, limit }
+    saveAutoState(autoState)
+    void open(position.value)
+  }
+
   function setVolume(v: number) {
     const el = video.value
     if (!el) return
@@ -349,7 +410,11 @@ export function usePlayback(video: Ref<HTMLVideoElement | null>, options: Option
       // Reloading the element also pauses it, which is not the user's choice.
       if (!switching) wantPlay = false
     },
-    waiting: () => (waiting.value = true),
+    waiting() {
+      waiting.value = true
+      // Only a stall during playback tells about the bandwidth; loading and seeking always wait.
+      if (!switching && status.value === 'ready' && !video.value?.seeking) onStall()
+    },
     seeking: () => (waiting.value = true),
     playing() {
       waiting.value = false
@@ -419,7 +484,7 @@ export function usePlayback(video: Ref<HTMLVideoElement | null>, options: Option
   return {
     session, status, error, position, buffered, paused, waiting, volume, muted, audioIndex, subtitleIndex, externalSubtitleId,
     subtitleLoad, duration, init, seek, skip, retry, togglePlay, setAudio, setSubtitle, setExternalSubtitle, setVolume,
-    setSubtitleOffset,
+    setSubtitleOffset, bandwidth, maxBitrate, detectedBandwidth, streamBitrate, setBandwidth,
     toggleMute,
   }
 }

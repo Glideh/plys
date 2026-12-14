@@ -13,6 +13,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.text.Cue
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
@@ -51,6 +54,8 @@ import kotlin.math.max
 private const val SUBTITLE_REFRESH_MS = 10_000L
 /** How often the cue on screen is checked against the playback position. */
 private const val SUBTITLE_TICK_MS = 100L
+/** Auto mode lowers the quality at most this often, so that a bad patch does not restart the stream in a loop. */
+private const val AUTO_SWITCH_INTERVAL_MS = 30_000L
 
 fun isDecoderFailure(errorCode: Int): Boolean = errorCode in setOf(
     PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
@@ -70,6 +75,15 @@ data class PlayerState(
     val error: String? = null,
     val audioInfo: String? = null,
     val selection: PlaybackSelection = PlaybackSelection(),
+    /** The user's bandwidth choice: null adapts to the connection, 0 plays the original quality. */
+    val bandwidth: BandwidthChoice = null,
+    /** Limit of the current stream in bits per second, 0 when none. */
+    val maxBitrate: Long = 0,
+    /** Bandwidth measured from the downloads, 0 until measured. */
+    val detectedBandwidth: Long = 0,
+    /** Bitrate of the stream being played, measured from its segments or announced by the server; 0 when unknown. */
+    val streamBitrate: Long = 0,
+    val streamHeight: Int? = null,
 )
 
 /** The online subtitle search shown over the player; downloading holds the file being fetched. */
@@ -94,6 +108,12 @@ class PlayerController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val toneMap = AtomicReference<ToneMapRequest?>(null)
     private val buffer = (application as PlysApplication).playbackBuffer
+    private val bandwidthStore = BandwidthStore(application)
+    private var autoBandwidth = bandwidthStore.auto()
+    private val bandwidthMeter = BandwidthMeter()
+    private val streamMeter = StreamBitrateMeter()
+    private var lastAutoSwitch = 0L
+    private val throughput = ThroughputListener { bytes, ms -> scope.launch { onDownload(bytes, ms) } }
     val player = ExoPlayer.Builder(application, ToneMappingRenderersFactory(application) { toneMap.get() })
         .setLoadControl(playbackLoadControl()).build().apply {
         setAudioAttributes(playbackAudioAttributes(), true)
@@ -101,6 +121,7 @@ class PlayerController(
     }
     private val mutableState = MutableStateFlow(PlayerState(
         item, initialPosition, selection.version(item)?.durationSeconds ?: 0.0, selection = selection,
+        bandwidth = bandwidthStore.choice(), detectedBandwidth = autoBandwidth.estimate,
     ))
     val state = mutableState.asStateFlow()
     private val mutableSubtitleSearch = MutableStateFlow<SubtitleSearchState?>(null)
@@ -128,6 +149,7 @@ class PlayerController(
         val session: PlaybackSession,
         val localHdr: Boolean,
         val toneMap: ToneMapRequest?,
+        val maxBitrate: Long,
     )
     private val recovery = PlaybackRecovery()
     private val mutableCues = MutableStateFlow<List<Cue>>(emptyList())
@@ -162,6 +184,8 @@ class PlayerController(
                         mutableState.value = mutableState.value.copy(loading = false, audioInfo = info)
                         scope.launch { operations.withLock { attempt(notify = true) { report() } } }
                     }
+                    // Seeks open a new session, so waiting for data once ready means the stream stalled.
+                    Player.STATE_BUFFERING -> if (ready && foreground && !closing && !mutableState.value.loading) onStall()
                     Player.STATE_ENDED -> {
                         val duration = if (mutableState.value.duration > 0) mutableState.value.duration
                         else sourcePosition(session?.start ?: 0.0, player.currentPosition, 0.0)
@@ -201,6 +225,16 @@ class PlayerController(
                     loading = false,
                     error = application.getString(R.string.error_playback, error.errorCodeName),
                 )
+            }
+        })
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onLoadCompleted(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo, mediaLoadData: MediaLoadData) {
+                if (mediaLoadData.dataType != androidx.media3.common.C.DATA_TYPE_MEDIA ||
+                    mediaLoadData.mediaStartTimeMs == androidx.media3.common.C.TIME_UNSET ||
+                    mediaLoadData.mediaEndTimeMs == androidx.media3.common.C.TIME_UNSET) return
+                streamMeter.add(loadEventInfo.bytesLoaded, mediaLoadData.mediaEndTimeMs - mediaLoadData.mediaStartTimeMs)
+                val measured = streamMeter.bitrate
+                if (measured > 0) mutableState.value = mutableState.value.copy(streamBitrate = measured)
             }
         })
         scope.launch {
@@ -364,6 +398,44 @@ class PlayerController(
         open(mutableState.value.position)
     }
 
+    /** Applies a bandwidth choice; the stream restarts when its limit changes. */
+    fun setBandwidth(choice: BandwidthChoice) {
+        if (closing || disposing || choice == mutableState.value.bandwidth) return
+        bandwidthStore.saveChoice(choice)
+        if (choice != null) {
+            autoBandwidth = autoBandwidth.copy(limit = 0)
+            bandwidthStore.saveAuto(autoBandwidth)
+        }
+        mutableState.value = mutableState.value.copy(bandwidth = choice)
+        if (session != null && maxBitrateFor(choice, autoBandwidth) != mutableState.value.maxBitrate) {
+            if (!mutableState.value.loading && !mutableState.value.ended) updatePosition()
+            open(mutableState.value.position)
+        }
+    }
+
+    private fun onDownload(bytes: Long, ms: Long) {
+        bandwidthMeter.add(bytes, ms)
+        val estimate = bandwidthMeter.estimate
+        if (estimate <= 0) return
+        autoBandwidth = autoBandwidth.copy(estimate = estimate)
+        bandwidthStore.saveAuto(autoBandwidth)
+        mutableState.value = mutableState.value.copy(detectedBandwidth = estimate)
+    }
+
+    /** In auto mode, a stall on a stream heavier than the detected bandwidth restarts it within that bandwidth. */
+    private fun onStall() {
+        val state = mutableState.value
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (state.bandwidth != null || session == null || (lastAutoSwitch > 0 && now - lastAutoSwitch < AUTO_SWITCH_INTERVAL_MS)) return
+        val limit = limitAfterStall(bandwidthMeter.estimate, state.streamBitrate, state.maxBitrate) ?: return
+        lastAutoSwitch = now
+        autoBandwidth = AutoBandwidth(bandwidthMeter.estimate, limit)
+        bandwidthStore.saveAuto(autoBandwidth)
+        Log.i("PlysPlayback", "Stream stalled above the detected bandwidth, limiting it to $limit b/s")
+        updatePosition()
+        open(mutableState.value.position)
+    }
+
     /** Moves to a position of the title, as asked by another app or device through the media session. */
     fun seekTo(position: Double) {
         if (closing || disposing) return
@@ -463,6 +535,7 @@ class PlayerController(
                     selection = api.trackPreferences.selection(nextItem)
                     mutableState.value = PlayerState(
                         nextItem, next.positionSeconds, nextItem.playableVersion?.durationSeconds ?: 0.0, selection = selection,
+                        bandwidth = mutableState.value.bandwidth, detectedBandwidth = mutableState.value.detectedBandwidth,
                     )
                     lastReported = -1.0
                     if (prepared != null) attachPlayback(prepared) else openSession(next.positionSeconds)
@@ -524,10 +597,11 @@ class PlayerController(
         val request = if (localHdr) toneMapRequest(version, Build.VERSION.SDK_INT) else null
         val shield = localHdr && supportsLocalHdrToSdr(Build.FINGERPRINT, version)
         val localCodec = if (request != null || shield) version.videoCodec.lowercase(java.util.Locale.ROOT) else null
-        val caps = deviceCaps(application, localCodec)
+        val limit = maxBitrateFor(mutableState.value.bandwidth, autoBandwidth)
+        val caps = deviceCaps(application, localCodec).copy(maxBitrate = limit)
         val opened = api.start(version.id, position, caps, source, selection.audioIndex, selection.subtitleIndex, selection.externalSubtitleId)
         val localHdrActive = shouldUseLocalHdr(localCodec, caps.hdr, opened.copyVideo)
-        return PreparedPlayback(item, selection, position, opened, localHdrActive, if (localHdrActive) request else null)
+        return PreparedPlayback(item, selection, position, opened, localHdrActive, if (localHdrActive) request else null, limit)
     }
 
     private suspend fun attachPlayback(prepared: PreparedPlayback) {
@@ -544,8 +618,10 @@ class PlayerController(
             stopSession()
             return
         }
+        streamMeter.reset()
         mutableState.value = mutableState.value.copy(
             position = position, duration = opened.duration, ended = false,
+            maxBitrate = prepared.maxBitrate, streamBitrate = opened.bitrate ?: 0, streamHeight = opened.height,
         )
         val item = MediaItem.Builder()
             .setMediaId(mutableState.value.item.id)
@@ -554,7 +630,7 @@ class PlayerController(
             .setMimeType(MimeTypes.APPLICATION_M3U8)
         val subtitle = if (opened.subtitleUrl != null && !opened.burnedSubtitle) api.subtitleFile(opened.subtitleUrl, source) else null
         if (!foreground || closing || disposing) { stopSession(); return }
-        val dataSource = withContext(IO) { buffer.playbackSource() }
+        val dataSource = withContext(IO) { buffer.playbackSource(throughput) }
         if (!foreground || closing || disposing) { stopSession(); return }
         val mediaSource = DefaultMediaSourceFactory(dataSource)
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))

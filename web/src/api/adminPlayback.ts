@@ -19,6 +19,7 @@ export type PlaybackReason =
   | 'h264_high_bit_depth'
   | 'hdr_unsupported'
   | 'height_limit'
+  | 'bitrate_limit'
   | 'audio_container_codec'
   | 'audio_client_codec'
   | 'preferred_surround'
@@ -46,6 +47,7 @@ export interface PlaybackDetails {
     width?: number
     height?: number
     audioChannels?: number
+    videoBitrate?: number
   }
   reasons: PlaybackReason[]
   videoAccel?: 'qsv' | 'vaapi' | 'none'
