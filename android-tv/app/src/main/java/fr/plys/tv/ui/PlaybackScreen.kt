@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -38,7 +37,6 @@ import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -100,9 +98,6 @@ private const val DPAD_SEEK_SECONDS = 10.0
 
 /** Seconds moved by one press of the remote's seek keys (rewind, fast forward, previous, next). */
 private const val SKIP_SEEK_SECONDS = 60.0
-
-/** Seconds before the next episode starts by itself at the end of one. */
-private const val AUTO_NEXT_SECONDS = 10
 
 /** Delay after the last seek press before the accumulated seek is applied. */
 private const val DPAD_SEEK_DELAY_MS = 700L
@@ -171,20 +166,16 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
     val placement = remember { SubtitlePlacement() }
     val typeface = remember { subtitleTypeface(context) }
     val scope = rememberCoroutineScope()
-    // The preference is the user's, shared with the web player; cancelling the countdown only skips this episode.
+    // The preference is the user's, shared with the web player.
     var autoplay by remember { mutableStateOf(api.autoplayNext) }
-    var cancelled by remember(state.item.id) { mutableStateOf(false) }
-    var countdown by remember(state.item.id) { mutableIntStateOf(AUTO_NEXT_SECONDS) }
-    val upNext = state.ended && state.item.next != null && autoplay && !cancelled && state.error == null && !state.loading
+    val upNext = state.ended && state.item.next != null && autoplay && state.error == null && !state.loading
     fun toggleAutoplay() {
         val wanted = !autoplay
         autoplay = wanted
         scope.launch { autoplay = try { api.setAutoplayNext(wanted) } catch (_: ClientException) { !wanted } }
     }
-    LaunchedEffect(upNext) {
+    LaunchedEffect(model, state.item.id, upNext) {
         if (!upNext) return@LaunchedEffect
-        countdown = AUTO_NEXT_SECONDS
-        while (countdown > 0) { delay(1000); countdown-- }
         model.next()
     }
     // Every seek press (left and right while the controls are hidden, the remote's seek keys, the rewind and forward
@@ -348,8 +339,7 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
             )
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (state.ended && !upNext) Text(stringResource(R.string.ended), color = Plys.Muted)
-            if (upNext) UpNext(countdown, Modifier.focusRequester(playFocus), playNow = model::next, cancel = { cancelled = true })
-            else Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 when {
                     state.error != null -> IconAction(Icons.Outlined.Refresh, R.string.retry, Modifier.focusRequester(playFocus), onClick = model::retry)
                     state.ended -> IconAction(Icons.AutoMirrored.Outlined.ArrowBack, R.string.back, Modifier.focusRequester(playFocus)) { model.close(onClosed) }
@@ -434,21 +424,6 @@ internal fun playerYear(item: ItemDetail): Int? = item.year?.takeIf { item.kind 
 /** The title logo shown over the paused video, or null while it plays, loads, has ended or failed. */
 internal fun pauseLogo(state: PlayerState): String? =
     state.item.logoUrl?.takeIf { it.isNotBlank() && state.paused && !state.loading && !state.ended && state.error == null }
-
-@Composable
-private fun UpNext(countdown: Int, modifier: Modifier, playNow: () -> Unit, cancel: () -> Unit) {
-    Row(Modifier.background(Plys.Surface900.copy(alpha = 0.92f), Plys.Card).padding(horizontal = 20.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.width(260.dp)) {
-            Text(stringResource(R.string.up_next), style = MaterialTheme.typography.titleMedium, color = Plys.TextStrong)
-            Text(stringResource(R.string.up_next_in, countdown), style = MaterialTheme.typography.bodySmall, color = Plys.Muted)
-            LinearProgressIndicator(progress = { 1f - countdown / AUTO_NEXT_SECONDS.toFloat() }, modifier = Modifier.padding(top = 8.dp).fillMaxWidth().height(4.dp),
-                color = Plys.Accent400, trackColor = Color.White.copy(alpha = 0.15f))
-        }
-        Action(R.string.play_next_now, modifier = modifier, primary = true, onClick = playNow)
-        Action(R.string.cancel, onClick = cancel)
-    }
-}
 
 /** Switches the auto next preference, filled with the accent while it is on, like the web player's toggle. */
 @Composable

@@ -104,7 +104,13 @@ For the development API, use
 `localhost` refers to the device itself. Use HTTP only on a trusted local network;
 HTTPS certificates must be trusted by Android.
 
-## HDR Playback
+## Playback
+
+When autoplay is enabled, the next episode starts immediately at the end of the
+current one, without a countdown, as in the web player. When disabled, playback
+stops at the end and the next episode remains available through the player controls.
+
+### HDR Playback
 
 On SDR displays, Android 12 and newer can request HDR-to-SDR tone mapping from the
 selected hardware decoder for HEVC or AV1 PQ/HLG video. If the decoder rejects the
