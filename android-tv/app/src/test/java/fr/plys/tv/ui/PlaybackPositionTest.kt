@@ -37,4 +37,10 @@ class PlaybackPositionTest {
         assertEquals(true, playbackControlsVisible(requested = false, loading = true, seekInProgress = false))
         assertEquals(false, playbackControlsVisible(requested = false, loading = false, seekInProgress = false))
     }
+
+    @Test fun `automatic advance hides end controls and next episode loading controls`() {
+        assertEquals(false, playbackControlsVisible(requested = true, loading = false, seekInProgress = false, autoAdvancing = true))
+        assertEquals(false, playbackControlsVisible(requested = true, loading = true, seekInProgress = false, autoAdvancing = true))
+        assertEquals(false, playbackControlsVisible(requested = false, loading = true, seekInProgress = false, autoAdvancing = true))
+    }
 }

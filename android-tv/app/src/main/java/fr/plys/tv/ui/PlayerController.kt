@@ -2,6 +2,7 @@ package fr.plys.tv.ui
 
 import android.app.Application
 import android.os.Build
+import android.util.Log
 import android.widget.Toast
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -13,9 +14,10 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.text.Cue
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import fr.plys.tv.R
+import fr.plys.tv.PlysApplication
 import fr.plys.tv.data.ClientException
 import fr.plys.tv.data.ExternalSubtitle
 import fr.plys.tv.data.SubtitleResult
@@ -25,6 +27,12 @@ import fr.plys.tv.data.PlysApi
 import fr.plys.tv.data.ServerRef
 import fr.plys.tv.data.PlaybackSelection
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicReference
+import java.io.IOException
 import kotlin.math.max
 
 /** How often a subtitle still being written is fetched again, as on the web. */
@@ -84,7 +93,9 @@ class PlayerController(
     private var selection = initialSelection.normalized(item)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val toneMap = AtomicReference<ToneMapRequest?>(null)
-    val player = ExoPlayer.Builder(application, ToneMappingRenderersFactory(application) { toneMap.get() }).build().apply {
+    private val buffer = (application as PlysApplication).playbackBuffer
+    val player = ExoPlayer.Builder(application, ToneMappingRenderersFactory(application) { toneMap.get() })
+        .setLoadControl(playbackLoadControl()).build().apply {
         setAudioAttributes(playbackAudioAttributes(), true)
         setHandleAudioBecomingNoisy(true)
     }
@@ -105,6 +116,19 @@ class PlayerController(
     private var lastReportedSelection: PlaybackSelection? = null
     private var localHdrActive = false
     private var localHdrFailed = false
+    private var autoplay = api.autoplayNext
+    private var preloadJob: Job? = null
+    private var preloadAttempt: String? = null
+    private var prefetched: PreparedPlayback? = null
+    private var sessionExpired = false
+    private data class PreparedPlayback(
+        val item: ItemDetail,
+        val selection: PlaybackSelection,
+        val position: Double,
+        val session: PlaybackSession,
+        val localHdr: Boolean,
+        val toneMap: ToneMapRequest?,
+    )
     private val recovery = PlaybackRecovery()
     private val mutableCues = MutableStateFlow<List<Cue>>(emptyList())
     /** The subtitle cues to show now; the player view draws them. */
@@ -187,6 +211,34 @@ class PlayerController(
                 if (++ticks % 10 == 0 && player.isPlaying) {
                     operations.withLock { attempt { report() } }
                 }
+                maybePreload()
+            }
+        }
+        scope.launch {
+            while (true) {
+                delay(SESSION_REFRESH_MS)
+                if (!foreground || closing || disposing) continue
+                operations.withLock {
+                    session?.let { current ->
+                        try {
+                            buffer.playlist(api.mediaUrl(current.playlistUrl, source))
+                        } catch (error: IOException) {
+                            Log.w("PlysPlayback", "Could not refresh the current playback session (${error.javaClass.simpleName})")
+                            if (error is HttpDataSource.InvalidResponseCodeException && error.responseCode == 404) {
+                                sessionExpired = true
+                                if (!mutableState.value.paused && !mutableState.value.ended) open(mutableState.value.position)
+                            }
+                        }
+                    }
+                    prefetched?.let { prepared ->
+                        try {
+                            buffer.playlist(api.mediaUrl(prepared.session.playlistUrl, source))
+                        } catch (error: IOException) {
+                            Log.w("PlysPlayback", "Could not refresh the prepared episode (${error.javaClass.simpleName})")
+                            cancelPreload()
+                        }
+                    }
+                }
             }
         }
     }
@@ -205,6 +257,7 @@ class PlayerController(
         stopSubtitles()
         scope.launch {
             operations.withLock {
+                cancelPreload()
                 attempt { report(ended = mutableState.value.ended) }
                 player.stop()
                 attempt { stopSession() }
@@ -220,7 +273,71 @@ class PlayerController(
     fun setPaused(paused: Boolean) {
         if (mutableState.value.loading || mutableState.value.ended) return
         mutableState.value = mutableState.value.copy(paused = paused)
+        if (!paused && sessionExpired) {
+            open(mutableState.value.position)
+            return
+        }
         player.playWhenReady = !paused
+    }
+
+    fun setAutoplay(enabled: Boolean) {
+        if (autoplay == enabled) return
+        autoplay = enabled
+        preloadAttempt = null
+        if (!enabled) scope.launch { cancelPreload() }
+    }
+
+    private fun hasPreloadBuffer(): Boolean {
+        val state = mutableState.value
+        val buffered = player.totalBufferedDuration
+        val bufferedEnd = sourcePosition(session?.start ?: 0.0, player.bufferedPosition, state.duration)
+        return canPreloadNext(buffered, state.duration > 0 && bufferedEnd >= state.duration - 0.5)
+    }
+
+    private fun maybePreload() {
+        val state = mutableState.value
+        val next = state.item.next ?: return
+        if (!autoplay || !foreground || closing || disposing || state.loading || state.ended || state.error != null ||
+            preloadJob != null || preloadAttempt == next.id || !hasPreloadBuffer()) return
+        preloadAttempt = next.id
+        preloadJob = scope.launch {
+            var prepared: PreparedPlayback? = null
+            try {
+                val item = api.item(next.id, source)
+                prepared = withContext(NonCancellable) {
+                    preparePlayback(item, api.trackPreferences.selection(item), next.positionSeconds)
+                }
+                prefetched = prepared
+                currentCoroutineContext().ensureActive()
+                buffer.preload(api.mediaUrl(prepared.session.playlistUrl, source),
+                    ((prepared.position - prepared.session.start).coerceAtLeast(0.0) * 1000).toLong()) {
+                    autoplay && foreground && !mutableState.value.loading && mutableState.value.error == null && hasPreloadBuffer()
+                }
+                // Keep ownership of the session until it is consumed or explicitly cancelled.
+                kotlinx.coroutines.awaitCancellation()
+            } catch (error: ClientException) {
+                Log.w("PlysPlayback", "Could not prepare the next episode (${error.failure})")
+            } catch (error: IOException) {
+                Log.w("PlysPlayback", "Could not buffer the next episode (${error.javaClass.simpleName})")
+            } finally {
+                val unused = prepared
+                if (unused != null && prefetched === unused) {
+                    prefetched = null
+                    withContext(NonCancellable) {
+                        try { api.stop(unused.session.id, source) }
+                        catch (error: ClientException) {
+                            Log.w("PlysPlayback", "Could not stop the prepared episode (${error.failure})")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun cancelPreload() {
+        val cancelling = preloadJob
+        cancelling?.cancelAndJoin()
+        if (preloadJob === cancelling) preloadJob = null
     }
 
     /** Seeks relative to the current position, or to the position already requested while a seek is loading. */
@@ -333,13 +450,22 @@ class PlayerController(
                 attempt {
                     attempt(notify = true) { report(ended = mutableState.value.ended) }
                     stopSession()
-                    val nextItem = api.item(next.id, source)
+                    val prepared = prefetched?.takeIf {
+                        it.item.id == next.id && it.selection == api.trackPreferences.selection(it.item)
+                    }
+                    if (prepared != null) {
+                        prefetched = null
+                        preloadJob?.cancel()
+                        preloadJob = null
+                    } else cancelPreload()
+                    preloadAttempt = null
+                    val nextItem = prepared?.item ?: api.item(next.id, source)
                     selection = api.trackPreferences.selection(nextItem)
                     mutableState.value = PlayerState(
                         nextItem, next.positionSeconds, nextItem.playableVersion?.durationSeconds ?: 0.0, selection = selection,
                     )
                     lastReported = -1.0
-                    openSession(next.positionSeconds)
+                    if (prepared != null) attachPlayback(prepared) else openSession(next.positionSeconds)
                 }
             }
         }
@@ -354,6 +480,7 @@ class PlayerController(
         stopSubtitles()
         scope.launch {
             operations.withLock {
+                cancelPreload()
                 attempt(notify = true) { report(ended = mutableState.value.ended) }
                 player.stop()
                 attempt(notify = true) { stopSession() }
@@ -372,6 +499,8 @@ class PlayerController(
         scope.launch {
             operations.withLock {
                 attempt {
+                    cancelPreload()
+                    preloadAttempt = null
                     attempt(notify = true) { report(ended = mutableState.value.ended) }
                     player.stop()
                     stopSession()
@@ -385,7 +514,11 @@ class PlayerController(
         stopSubtitles()
         selection = selection.normalized(mutableState.value.item)
         mutableState.value = mutableState.value.copy(selection = selection)
-        val version = selection.version(mutableState.value.item)
+        attachPlayback(preparePlayback(mutableState.value.item, selection, position))
+    }
+
+    private suspend fun preparePlayback(item: ItemDetail, selection: PlaybackSelection, position: Double): PreparedPlayback {
+        val version = selection.version(item)
             ?: throw ClientException(fr.plys.tv.data.Failure.NOT_FOUND)
         val localHdr = !localHdrFailed && !displaySupportsHdr10(application)
         val request = if (localHdr) toneMapRequest(version, Build.VERSION.SDK_INT) else null
@@ -393,10 +526,19 @@ class PlayerController(
         val localCodec = if (request != null || shield) version.videoCodec.lowercase(java.util.Locale.ROOT) else null
         val caps = deviceCaps(application, localCodec)
         val opened = api.start(version.id, position, caps, source, selection.audioIndex, selection.subtitleIndex, selection.externalSubtitleId)
-        localHdrActive = shouldUseLocalHdr(localCodec, caps.hdr, opened.copyVideo)
-        toneMap.set(if (localHdrActive) request else null)
+        val localHdrActive = shouldUseLocalHdr(localCodec, caps.hdr, opened.copyVideo)
+        return PreparedPlayback(item, selection, position, opened, localHdrActive, if (localHdrActive) request else null)
+    }
+
+    private suspend fun attachPlayback(prepared: PreparedPlayback) {
+        stopSubtitles()
+        val opened = prepared.session
+        val position = prepared.position
+        localHdrActive = prepared.localHdr
+        toneMap.set(prepared.toneMap)
         player.clearMediaItems()
         session = opened
+        sessionExpired = false
         ready = false
         if (!foreground || closing) {
             stopSession()
@@ -412,8 +554,9 @@ class PlayerController(
             .setMimeType(MimeTypes.APPLICATION_M3U8)
         val subtitle = if (opened.subtitleUrl != null && !opened.burnedSubtitle) api.subtitleFile(opened.subtitleUrl, source) else null
         if (!foreground || closing || disposing) { stopSession(); return }
-        val mediaSource = DefaultMediaSourceFactory(DefaultHttpDataSource.Factory()
-            .setConnectTimeoutMs(15_000).setReadTimeoutMs(30_000))
+        val dataSource = withContext(IO) { buffer.playbackSource() }
+        if (!foreground || closing || disposing) { stopSession(); return }
+        val mediaSource = DefaultMediaSourceFactory(dataSource)
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
             .createMediaSource(item.build())
         // HLS is an EVENT playlist and only contains the portion starting at session.start.
@@ -513,6 +656,7 @@ class PlayerController(
         scope.launch {
             try {
                 operations.withLock {
+                    cancelPreload()
                     attempt(notify = true) { report(ended = mutableState.value.ended) }
                     attempt(notify = true) { stopSession() }
                 }

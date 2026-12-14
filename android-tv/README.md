@@ -109,6 +109,30 @@ HTTPS certificates must be trusted by Android.
 When autoplay is enabled, the next episode starts immediately at the end of the
 current one, without a countdown, as in the web player. When disabled, playback
 stops at the end and the next episode remains available through the player controls.
+On Android TV, automatic transitions keep the controls hidden, including while
+the next episode loads; playback errors still reveal the controls.
+
+On Android TV, the player targets a refill below 50 seconds, including after a
+pause, with a 60-second upper target. Time takes precedence over Media3's default
+byte target, within a memory budget of one third of the app heap, capped at
+128 MiB. High-bitrate titles may therefore buffer less than 50 seconds; loading
+resumes as soon as playback frees memory, without waiting for an empty buffer.
+Once 50 seconds are buffered (or the rest of the title is fully
+buffered), autoplay can prepare 15 seconds of the next episode, from its resume
+position, with the account's audio and subtitle preferences.
+
+Prefetching yields between segments whenever the current buffer falls below
+that threshold. It uses a disk cache limited to 256 MiB and no second decoder;
+the same server session and cached segments are reused when advancing.
+Disabling autoplay, seeking, changing tracks or leaving the player cancels the
+preparation. A failed prefetch is logged and leaves the normal next-episode
+action available. Preparation uses an additional server session and can be
+refused when the server's video-transcoding limit is reached.
+
+While the player stays in the foreground, it refreshes the current and prepared
+sessions every 30 seconds, including while paused, so they do not expire after
+five minutes without stream requests. Backgrounding the app still stops its
+sessions.
 
 ### HDR Playback
 

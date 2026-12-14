@@ -120,8 +120,12 @@ private class SubtitlePlacement {
         if (view.paddingBottom != bottom) view.setPadding(0, 0, 0, bottom)
     }
 }
-internal fun playbackControlsVisible(requested: Boolean, loading: Boolean, seekInProgress: Boolean): Boolean =
-    requested || (loading && !seekInProgress)
+internal fun playbackControlsVisible(
+    requested: Boolean,
+    loading: Boolean,
+    seekInProgress: Boolean,
+    autoAdvancing: Boolean = false,
+): Boolean = !autoAdvancing && (requested || (loading && !seekInProgress))
 
 @Composable
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -168,6 +172,8 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
     val scope = rememberCoroutineScope()
     // The preference is the user's, shared with the web player.
     var autoplay by remember { mutableStateOf(api.autoplayNext) }
+    var autoAdvancing by remember(model) { mutableStateOf(false) }
+    LaunchedEffect(model, autoplay) { model.setAutoplay(autoplay) }
     val upNext = state.ended && state.item.next != null && autoplay && state.error == null && !state.loading
     fun toggleAutoplay() {
         val wanted = !autoplay
@@ -176,7 +182,14 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
     }
     LaunchedEffect(model, state.item.id, upNext) {
         if (!upNext) return@LaunchedEffect
+        autoAdvancing = true
+        showControls = false
+        menu = ""
+        model.closeSubtitleSearch()
         model.next()
+    }
+    LaunchedEffect(state.loading, state.ended, state.error) {
+        if ((!state.loading && !state.ended) || state.error != null) autoAdvancing = false
     }
     // Every seek press (left and right while the controls are hidden, the remote's seek keys, the rewind and forward
     // buttons) adds to one offset, applied once the presses stop: one server session is opened, not one per press.
@@ -195,7 +208,10 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
     }
     val rootFocus = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
-    val visible = playbackControlsVisible(controlsRequested, state.loading, seekInProgress)
+    val visible = playbackControlsVisible(
+        controlsRequested, state.loading, seekInProgress,
+        autoAdvancing = (upNext || autoAdvancing) && state.error == null,
+    )
     LaunchedEffect(interaction, state.paused, state.loading, state.error, state.ended, menu, subtitleSearch != null) {
         if (!state.paused && !state.loading && state.error == null && !state.ended && menu.isEmpty() && subtitleSearch == null) {
             delay(5000)
