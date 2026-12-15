@@ -2581,6 +2581,7 @@ components:
         positionSeconds: { type: number }
         durationSeconds: { type: number }
         updatedAt: { type: string, format: date-time }
+        seriesTmdbId: { type: integer, description: "TMDB ID of the series of an episode, when known; the federated home shows one next-up card per series across servers" }
     Settings:
       type: object
       required: [tmdbConfigured, metadataLanguage]

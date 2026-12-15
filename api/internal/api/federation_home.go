@@ -96,6 +96,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		return strings.Compare(left.Source.ServerID.String()+left.ID.String(), right.Source.ServerID.String()+right.ID.String())
 	}
 	slices.SortStableFunc(response.ContinueWatching, order)
+	response.NextUp = mergeNextUp(response.NextUp, response.ContinueWatching, s.Identity.ID)
 	slices.SortStableFunc(response.NextUp, order)
 	response.ContinueWatching = response.ContinueWatching[:min(len(response.ContinueWatching), homeRailSize)]
 	response.NextUp = response.NextUp[:min(len(response.NextUp), homeRailSize)]
@@ -123,4 +124,79 @@ func (s *Server) fetchPeerHome(ctx context.Context, peer store.Peer, userID uuid
 		}
 	}
 	return response, nil
+}
+
+// episodeRank orders the episodes of a series by season, then episode.
+func episodeRank(item homeItemDTO) int64 {
+	var season, episode int64
+	if item.SeasonNumber != nil {
+		season = int64(*item.SeasonNumber)
+	}
+	if item.EpisodeNumber != nil {
+		episode = int64(*item.EpisodeNumber)
+	}
+	return season*100000 + episode
+}
+
+// mergeNextUp keeps one "next up" card per series when the user watches it on several servers. Each server only knows
+// the episodes watched on it, so the card that is furthest in the series wins (ties go to this server, then to the
+// most recent activity) and carries the most recent activity of the series for the ordering. A series whose episode
+// at or after that point is already in "continue watching" is left out, as each server does for its own episodes.
+// Series without a TMDB ID cannot be matched across servers and are kept as they are.
+func mergeNextUp(nextUp, continueWatching []sourcedHomeItem, localID uuid.UUID) []sourcedHomeItem {
+	resumed := map[int32]int64{}
+	for _, item := range continueWatching {
+		if item.Kind != "episode" || item.SeriesTMDBID == nil {
+			continue
+		}
+		if rank, ok := resumed[*item.SeriesTMDBID]; !ok || episodeRank(item.homeItemDTO) > rank {
+			resumed[*item.SeriesTMDBID] = episodeRank(item.homeItemDTO)
+		}
+	}
+	merged := make([]sourcedHomeItem, 0, len(nextUp))
+	bySeries := map[int32]int{}
+	for _, item := range nextUp {
+		if item.SeriesTMDBID == nil {
+			merged = append(merged, item)
+			continue
+		}
+		key := *item.SeriesTMDBID
+		index, seen := bySeries[key]
+		if !seen {
+			bySeries[key] = len(merged)
+			merged = append(merged, item)
+			continue
+		}
+		current := merged[index]
+		latest := current.UpdatedAt
+		if item.UpdatedAt.After(latest) {
+			latest = item.UpdatedAt
+		}
+		if preferNextUp(item, current, localID) {
+			current = item
+		}
+		current.UpdatedAt = latest
+		merged[index] = current
+	}
+	kept := merged[:0]
+	for _, item := range merged {
+		if item.SeriesTMDBID != nil {
+			if rank, ok := resumed[*item.SeriesTMDBID]; ok && rank >= episodeRank(item.homeItemDTO) {
+				continue
+			}
+		}
+		kept = append(kept, item)
+	}
+	return kept
+}
+
+// preferNextUp reports whether candidate should replace current as the "next up" card of their series.
+func preferNextUp(candidate, current sourcedHomeItem, localID uuid.UUID) bool {
+	if left, right := episodeRank(candidate.homeItemDTO), episodeRank(current.homeItemDTO); left != right {
+		return left > right
+	}
+	if (candidate.Source.ServerID == localID) != (current.Source.ServerID == localID) {
+		return candidate.Source.ServerID == localID
+	}
+	return candidate.UpdatedAt.After(current.UpdatedAt)
 }

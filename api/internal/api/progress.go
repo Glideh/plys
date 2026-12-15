@@ -331,6 +331,8 @@ type homeItemDTO struct {
 	PositionSeconds float64   `json:"positionSeconds"`
 	DurationSeconds float64   `json:"durationSeconds"`
 	UpdatedAt       time.Time `json:"updatedAt"`
+	// SeriesTMDBID identifies the series of an episode across servers, so that the federated home shows it once.
+	SeriesTMDBID *int32 `json:"seriesTmdbId,omitempty"`
 }
 
 func (s *Server) continueWatching(w http.ResponseWriter, r *http.Request) {
@@ -361,6 +363,9 @@ func (s *Server) localContinueWatching(ctx context.Context, userID uuid.UUID, is
 			EpisodeNumber: row.EpisodeNumber, PosterURL: poster,
 			PositionSeconds: row.PositionSeconds, DurationSeconds: ptrValue(row.DurationSeconds), UpdatedAt: row.UpdatedAt,
 		})
+		if row.Kind == "episode" {
+			items[len(items)-1].SeriesTMDBID = row.SeriesTmdbID
+		}
 	}
 	return items, nil
 }
@@ -390,7 +395,7 @@ func (s *Server) localNextUp(ctx context.Context, userID uuid.UUID, isAdmin bool
 		}
 		items = append(items, homeItemDTO{
 			ID: row.ID, Kind: row.Kind, Title: row.Title, ShowTitle: row.ShowTitle, SeasonNumber: row.SeasonNumber,
-			EpisodeNumber: row.EpisodeNumber, PosterURL: poster, UpdatedAt: row.UpdatedAt,
+			EpisodeNumber: row.EpisodeNumber, PosterURL: poster, UpdatedAt: row.UpdatedAt, SeriesTMDBID: row.SeriesTmdbID,
 		})
 	}
 	return items, nil

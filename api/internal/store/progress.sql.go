@@ -44,7 +44,8 @@ func (q *Queries) GetProgress(ctx context.Context, arg GetProgressParams) (GetPr
 const listContinueWatching = `-- name: ListContinueWatching :many
 SELECT i.id, i.kind, i.title, i.season_number, i.episode_number,
        COALESCE(gp.title, par.title, '')::text AS show_title, COALESCE(gp.poster_path, par.poster_path, i.poster_path) AS poster_path,
-       i.thumb_path, p.position_seconds, p.duration_seconds, p.updated_at
+       i.thumb_path, p.position_seconds, p.duration_seconds, p.updated_at,
+       gp.tmdb_id AS series_tmdb_id
 FROM playback_progress p
 JOIN items i ON i.id = p.item_id
 JOIN libraries l ON l.id = i.library_id
@@ -78,6 +79,7 @@ type ListContinueWatchingRow struct {
 	PositionSeconds float64
 	DurationSeconds *float64
 	UpdatedAt       time.Time
+	SeriesTmdbID    *int32
 }
 
 func (q *Queries) ListContinueWatching(ctx context.Context, arg ListContinueWatchingParams) ([]ListContinueWatchingRow, error) {
@@ -106,6 +108,7 @@ func (q *Queries) ListContinueWatching(ctx context.Context, arg ListContinueWatc
 			&i.PositionSeconds,
 			&i.DurationSeconds,
 			&i.UpdatedAt,
+			&i.SeriesTmdbID,
 		); err != nil {
 			return nil, err
 		}
@@ -143,7 +146,8 @@ upcoming AS (
 )
 SELECT i.id, i.kind, i.title, i.season_number, i.episode_number,
        s.title AS show_title, s.poster_path AS poster_path, i.thumb_path,
-       0::float8 AS position_seconds, 0::float8 AS duration_seconds, n.last_at::timestamptz AS updated_at
+       0::float8 AS position_seconds, 0::float8 AS duration_seconds, n.last_at::timestamptz AS updated_at,
+       s.tmdb_id AS series_tmdb_id
 FROM upcoming n
 JOIN items i ON i.id = n.id
 JOIN items s ON s.id = n.series_id
@@ -171,6 +175,7 @@ type ListNextUpRow struct {
 	PositionSeconds float64
 	DurationSeconds float64
 	UpdatedAt       time.Time
+	SeriesTmdbID    *int32
 }
 
 // For each series with a watched episode: the first episode after the furthest watched one.
@@ -201,6 +206,7 @@ func (q *Queries) ListNextUp(ctx context.Context, arg ListNextUpParams) ([]ListN
 			&i.PositionSeconds,
 			&i.DurationSeconds,
 			&i.UpdatedAt,
+			&i.SeriesTmdbID,
 		); err != nil {
 			return nil, err
 		}

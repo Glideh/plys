@@ -40,7 +40,8 @@ ORDER BY COALESCE(i.season_number, 0) = 0, i.season_number, i.episode_number, i.
 -- name: ListContinueWatching :many
 SELECT i.id, i.kind, i.title, i.season_number, i.episode_number,
        COALESCE(gp.title, par.title, '')::text AS show_title, COALESCE(gp.poster_path, par.poster_path, i.poster_path) AS poster_path,
-       i.thumb_path, p.position_seconds, p.duration_seconds, p.updated_at
+       i.thumb_path, p.position_seconds, p.duration_seconds, p.updated_at,
+       gp.tmdb_id AS series_tmdb_id
 FROM playback_progress p
 JOIN items i ON i.id = p.item_id
 JOIN libraries l ON l.id = i.library_id
@@ -82,7 +83,8 @@ upcoming AS (
 )
 SELECT i.id, i.kind, i.title, i.season_number, i.episode_number,
        s.title AS show_title, s.poster_path AS poster_path, i.thumb_path,
-       0::float8 AS position_seconds, 0::float8 AS duration_seconds, n.last_at::timestamptz AS updated_at
+       0::float8 AS position_seconds, 0::float8 AS duration_seconds, n.last_at::timestamptz AS updated_at,
+       s.tmdb_id AS series_tmdb_id
 FROM upcoming n
 JOIN items i ON i.id = n.id
 JOIN items s ON s.id = n.series_id
