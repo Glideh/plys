@@ -1,9 +1,9 @@
 # Release: publishes the version in VERSION from master.
 #   - started by the Tests workflow after a develop commit with a new VERSION has been promoted to master;
 #     master, or manually on master to re-run the current VERSION;
-#   - the tests already passed on that exact commit, so it builds the APK and pushes the Docker images, then
-#     creates or moves the x.y.z tag to this commit, then creates or updates the GitHub release (notes =
-#     commits since the previous version tag grouped by Area, plus the APK).
+#   - the tests already passed on that exact commit, so it builds the TV and phone APKs and pushes the Docker
+#     images, then creates or moves the x.y.z tag to this commit, then creates or updates the GitHub release
+#     (notes = commits since the previous version tag grouped by Area, plus `plys-tv.apk` and `plys-mobile.apk`).
 name: Release
 
 on:
@@ -34,7 +34,16 @@ jobs:
 
   android-tv:
     needs: version
-    uses: ./.github/workflows/android-tv.yml
+    uses: ./.github/workflows/android.yml
+    with:
+      app: tv
+    secrets: inherit
+
+  android-mobile:
+    needs: version
+    uses: ./.github/workflows/android.yml
+    with:
+      app: mobile
     secrets: inherit
 
   docker:
@@ -46,7 +55,7 @@ jobs:
 
   publish:
     name: Tag and GitHub release
-    needs: [version, android-tv, docker]
+    needs: [version, android-tv, android-mobile, docker]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -60,8 +69,9 @@ jobs:
           fetch-tags: true
       - uses: actions/download-artifact@v8
         with:
-          name: android-tv-apk
+          pattern: android-*-apk
           path: apk
+          merge-multiple: true
       - name: Create or move the tag
         run: |
           git tag --force "$VERSION" "$GITHUB_SHA"
@@ -73,18 +83,22 @@ jobs:
             echo
             echo "**Docker images**: \`glide/plys-api:$VERSION\`, \`glide/plys-web:$VERSION\`"
             echo
-            echo "**Android TV**: \`app-release.apk\` below."
+            echo "**Android TV**: \`plys-tv.apk\` below."
+            echo
+            echo "**Android phone**: \`plys-mobile.apk\` below (Android 8.0 or newer)."
           } > notes.md
           cat notes.md
+      # TV apps up to 0.7.17 install the first APK of the latest release, so the TV APK is always uploaded first, on its
+      # own: on an update every asset is removed, then the APKs are uploaded again in that order.
       - name: Create or update the GitHub release
         run: |
           if gh release view "$VERSION" > /dev/null 2>&1; then
             gh release edit "$VERSION" --title "$VERSION" --notes-file notes.md
-            gh release upload "$VERSION" apk/app-release.apk --clobber
-            assets="$(gh release view "$VERSION" --json assets --jq '.assets[].name')"
-            if grep -Fxq 'app-debug.apk' <<< "$assets"; then
-              gh release delete-asset "$VERSION" app-debug.apk --yes
-            fi
+            gh release view "$VERSION" --json assets --jq '.assets[].name' | while read -r asset; do
+              gh release delete-asset "$VERSION" "$asset" --yes
+            done
           else
-            gh release create "$VERSION" apk/app-release.apk --verify-tag --title "$VERSION" --notes-file notes.md
+            gh release create "$VERSION" --verify-tag --title "$VERSION" --notes-file notes.md
           fi
+          gh release upload "$VERSION" apk/plys-tv.apk
+          gh release upload "$VERSION" apk/plys-mobile.apk

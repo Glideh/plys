@@ -1,24 +1,46 @@
-# Android TV: builds the signed release APK and uploads it as the `android-tv-apk` artifact.
-# Called by the Release workflow, which attaches the APK to the GitHub release.
-# The app updates itself from these releases, and Android only accepts an update signed with the installed app's
-# key: the APK is signed with the pinned keystore of the `release` environment (ANDROID_KEYSTORE_BASE64,
-# ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). All are required.
-name: Android TV
+# Android: builds the signed release APK of one app and uploads it as the `android-<app>-apk` artifact, holding
+# `plys-tv.apk` (TV app, android-tv/) or `plys-mobile.apk` (phone app, android/).
+# Called by the Release workflow for each app, which attaches both APKs to the GitHub release; each app updates
+# itself from the APK with its own name there.
+# Android only accepts an update signed with the installed app's key: both apps are signed with the pinned keystore
+# of the `release` environment (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
+# ANDROID_KEY_PASSWORD). All are required.
+name: Android
 
 on:
   workflow_call:
+    inputs:
+      app:
+        description: tv or mobile
+        type: string
+        required: true
   workflow_dispatch:
+    inputs:
+      app:
+        description: App to build
+        type: choice
+        options: [tv, mobile]
+        default: tv
 
 permissions:
   contents: read
 
 jobs:
   apk:
-    name: Build APK
+    name: Build APK (${{ inputs.app }})
     runs-on: ubuntu-24.04
     environment: release
+    env:
+      APP: ${{ inputs.app }}
+      APP_DIR: ${{ inputs.app == 'mobile' && 'android' || 'android-tv' }}
     steps:
       - uses: actions/checkout@v7
+      - name: Check the app
+        run: |
+          if [[ "$APP" != tv && "$APP" != mobile ]]; then
+            echo "::error::app must be tv or mobile (got '$APP')."
+            exit 1
+          fi
       - name: Run as the runner user
         run: printf 'UID=%s\nGID=%s\n' "$(id -u)" "$(id -g)" > .env
       # Gradle user home kept between releases: downloaded dependencies, transformed (dexed) libraries and the build
@@ -29,8 +51,8 @@ jobs:
             ${{ runner.temp }}/android-gradle/caches
             !${{ runner.temp }}/android-gradle/caches/**/*.lock
             !${{ runner.temp }}/android-gradle/caches/**/gc.properties
-          key: android-gradle-release-v1-${{ hashFiles('android-tv/*.gradle.kts', 'android-tv/app/*.gradle.kts', 'android-tv/gradle.properties') }}
-          restore-keys: android-gradle-release-v1-
+          key: android-gradle-release-${{ inputs.app }}-v1-${{ hashFiles(format('{0}/*.gradle.kts', env.APP_DIR), format('{0}/app/*.gradle.kts', env.APP_DIR), format('{0}/gradle.properties', env.APP_DIR)) }}
+          restore-keys: android-gradle-release-${{ inputs.app }}-v1-
       - run: docker compose --profile android build android-build
       - name: Pinned signing key
         env:
@@ -41,19 +63,23 @@ jobs:
             exit 1
           fi
           umask 077
-          printf '%s' "$KEYSTORE" | base64 --decode > android-tv/release.keystore
+          printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.keystore"
       - name: Build
         env:
           ANDROID_GRADLE_CACHE: ${{ runner.temp }}/android-gradle
+          PLYS_KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
           PLYS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           PLYS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           PLYS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./scripts/build-android-signed.sh
+        run: |
+          ./scripts/build-android-signed.sh "$APP"
+          mkdir -p "$RUNNER_TEMP/apk"
+          cp "$APP_DIR/app/build/outputs/apk/release/app-release.apk" "$RUNNER_TEMP/apk/plys-$APP.apk"
       - name: Remove the keystore
         if: always()
-        run: rm -f android-tv/release.keystore
+        run: rm -f "$RUNNER_TEMP/release.keystore"
       - uses: actions/upload-artifact@v7
         with:
-          name: android-tv-apk
-          path: android-tv/app/build/outputs/apk/release/app-release.apk
+          name: android-${{ inputs.app }}-apk
+          path: ${{ runner.temp }}/apk/plys-${{ inputs.app }}.apk
           if-no-files-found: error

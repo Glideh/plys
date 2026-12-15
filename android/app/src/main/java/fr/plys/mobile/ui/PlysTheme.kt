@@ -1,0 +1,114 @@
+package fr.plys.mobile.ui
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import fr.plys.mobile.R
+import kotlin.math.hypot
+
+/**
+ * Design tokens shared with the web client (`web/src/style.css`): blue-grey surfaces, the slate-blue brand accent
+ * (oklch, hue 230, chroma 0.1, converted to sRGB) and lifted secondary text. Keep both in sync when the brand changes.
+ */
+object Plys {
+    val Surface950 = Color(0xFF10141B)
+    val Surface900 = Color(0xFF161B24)
+    val Surface800 = Color(0xFF1D2430)
+    val Surface700 = Color(0xFF28303E)
+    val Surface600 = Color(0xFF343E4F)
+
+    val Accent300 = Color(0xFF9ADBFC)
+    val Accent400 = Color(0xFF75CAF2)
+    val Accent500 = Color(0xFF5EB3DA)
+    val Accent600 = Color(0xFF3D94BA)
+
+    val Text = Color(0xFFE2E8F0)
+    val TextStrong = Color(0xFFF8FAFC)
+    val Muted = Color(0xFFAAB4C3)
+    val Subtle = Color(0xFF8C97A8)
+    val Error = Color(0xFFFFB4AB)
+    val Warning = Color(0xFFFCD34D)
+    /** Filled watchlist heart, readable on both the dark and the focused (light) button. */
+    val Favorite = Color(0xFFF43F5E)
+
+    /** Subtle outline of resting cards and fields, like the web's `ring-white/5`. */
+    val Hairline = Color.White.copy(alpha = 0.06f)
+
+    val Small = RoundedCornerShape(8.dp)
+    val Card = RoundedCornerShape(12.dp)
+    val Large = RoundedCornerShape(16.dp)
+
+    /** Gradients of the home library tiles, as on the web home page. */
+    val MoviesGradient = Brush.linearGradient(listOf(Accent500.copy(alpha = 0.45f), Color(0xFF0369A1).copy(alpha = 0.3f), Color(0xFF3730A3).copy(alpha = 0.4f)))
+    val SeriesGradient = Brush.linearGradient(listOf(Color(0xFF818CF8).copy(alpha = 0.45f), Color(0xFF7C3AED).copy(alpha = 0.3f), Color(0xFF334155).copy(alpha = 0.4f)))
+    val OtherGradient = Brush.linearGradient(listOf(Color(0xFFFB7185).copy(alpha = 0.38f), Color(0xFFBE185D).copy(alpha = 0.22f), Color(0xFF334155).copy(alpha = 0.4f)))
+}
+
+@OptIn(ExperimentalTextApi::class)
+private val nunito = FontFamily(listOf(400, 500, 600, 700, 800).map { weight ->
+    Font(R.font.nunito, weight = FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
+})
+
+private fun TextStyle.nunito() = copy(fontFamily = nunito, letterSpacing = 0.sp, color = Color.Unspecified)
+
+/** Headings are bold and slightly tightened, like the web's `h1`–`h3`. */
+private fun TextStyle.heading(weight: Int = 700) = nunito().copy(fontWeight = FontWeight(weight), letterSpacing = (-0.01).em)
+
+@Composable
+fun PlysTheme(content: @Composable () -> Unit) {
+    val base = androidx.compose.material3.Typography()
+    androidx.compose.material3.MaterialTheme(
+        typography = androidx.compose.material3.Typography(
+            displayLarge = base.displayLarge.heading(800), displayMedium = base.displayMedium.heading(800), displaySmall = base.displaySmall.heading(),
+            headlineLarge = base.headlineLarge.heading(), headlineMedium = base.headlineMedium.heading(), headlineSmall = base.headlineSmall.heading(),
+            titleLarge = base.titleLarge.heading(), titleMedium = base.titleMedium.heading(600), titleSmall = base.titleSmall.heading(600),
+            bodyLarge = base.bodyLarge.nunito(), bodyMedium = base.bodyMedium.nunito(), bodySmall = base.bodySmall.nunito(),
+            labelLarge = base.labelLarge.nunito(), labelMedium = base.labelMedium.nunito(), labelSmall = base.labelSmall.nunito(),
+        ),
+        shapes = androidx.compose.material3.Shapes(
+            extraSmall = RoundedCornerShape(4.dp), small = Plys.Small, medium = Plys.Small,
+            large = Plys.Card, extraLarge = Plys.Large,
+        ),
+        colorScheme = androidx.compose.material3.darkColorScheme(
+            background = Plys.Surface950, onBackground = Plys.Text,
+            surface = Plys.Surface900, onSurface = Plys.Text,
+            primary = Plys.Accent400, onPrimary = Plys.Surface950,
+            secondaryContainer = Plys.Accent600.copy(alpha = 0.35f), onSecondaryContainer = Plys.TextStrong,
+            surfaceVariant = Plys.Surface800, onSurfaceVariant = Plys.Muted, error = Plys.Error,
+            outline = Plys.Surface600, surfaceContainer = Plys.Surface900,
+        ),
+    ) {
+        Surface(color = Plys.Surface950, contentColor = Plys.Text) {
+            Box(Modifier.fillMaxSize().drawWithCache {
+                val glow = Brush.radialGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.035f), Color.Transparent),
+                    radius = hypot(size.width, size.height) / 2f,
+                )
+                onDrawBehind { drawRect(glow) }
+            }) {
+                CompositionLocalProvider(
+                    LocalContentColor provides Plys.Text,
+                    androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.MaterialTheme.typography.bodyLarge,
+                    content = content,
+                )
+            }
+        }
+    }
+}

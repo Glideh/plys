@@ -169,7 +169,8 @@ The server must provide the video's color transfer for local tone mapping to be 
 The app reads the latest GitHub release at launch and then once a day while it
 runs (with the release's ETag, so an unchanged release costs nothing). A newer
 version shows an entry above "Sign out" in the side rail: selecting it downloads
-the APK and opens the system installer. Android asks once to allow Plys to
+the release's `plys-tv.apk` (the same release also holds the phone app's
+`plys-mobile.apk`) and opens the system installer. Android asks once to allow Plys to
 install unknown apps.
 
 Android only accepts an update signed with the installed app's key. Release APKs

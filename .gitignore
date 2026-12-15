@@ -8,6 +8,11 @@ android-tv/.kotlin/
 android-tv/**/build/
 android-tv/local.properties
 android-tv/*.keystore
+android/.gradle/
+android/.kotlin/
+android/**/build/
+android/local.properties
+android/*.keystore
 
 # Claude Code
 CLAUDE.md

@@ -1,4 +1,4 @@
-# Tests: Go vet + tests (with PostgreSQL and ffmpeg), web type checks + tests, Android unit tests + lint.
+# Tests: Go vet + tests (with PostgreSQL and ffmpeg), web type checks + tests, Android TV and phone unit tests + lint.
 # On a push to develop whose VERSION differs from master's, a green run then promotes the commit: master is
 # fast-forwarded to it and the Release workflow is started on master. master only receives tested commits
 # this way, so it has no push trigger here and the release does not run the tests again.
@@ -76,8 +76,18 @@ jobs:
       - run: npm test
 
   android:
-    name: Android TV (unit tests, lint)
+    name: ${{ matrix.name }} (unit tests, lint)
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Android TV
+            dir: android-tv
+            service: android-build
+          - name: Android phone
+            dir: android
+            service: android-mobile-build
     steps:
       - uses: actions/checkout@v7
       - name: Run as the runner user
@@ -85,15 +95,16 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/android-gradle/caches/modules-2
-          key: android-gradle-v1-${{ hashFiles('android-tv/*.gradle.kts', 'android-tv/app/*.gradle.kts') }}
-          restore-keys: android-gradle-v1-
+          key: android-gradle-${{ matrix.dir }}-v1-${{ hashFiles(format('{0}/*.gradle.kts', matrix.dir), format('{0}/app/*.gradle.kts', matrix.dir)) }}
+          restore-keys: android-gradle-${{ matrix.dir }}-v1-
       - run: docker compose --profile android build android-build
       - name: Run unit tests and lint
         env:
           ANDROID_GRADLE_CACHE: ${{ runner.temp }}/android-gradle
+          SERVICE: ${{ matrix.service }}
         run: |
           for attempt in 1 2 3; do
-            if docker compose --profile android run --rm android-build :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug :app:lintRelease 2>&1 | tee "$RUNNER_TEMP/android-gradle.log"; then
+            if docker compose --profile android run --rm "$SERVICE" :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug :app:lintRelease 2>&1 | tee "$RUNNER_TEMP/android-gradle.log"; then
               exit 0
             fi
             if [[ "$attempt" == 3 ]] || ! grep -Fq 'Received status code 429 from server' "$RUNNER_TEMP/android-gradle.log"; then
@@ -106,8 +117,8 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: android-reports
-          path: android-tv/app/build/reports/
+          name: ${{ matrix.dir }}-reports
+          path: ${{ matrix.dir }}/app/build/reports/
           if-no-files-found: ignore
 
   promote:

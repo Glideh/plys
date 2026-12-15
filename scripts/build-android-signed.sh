@@ -2,12 +2,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [[ $# -ne 0 ]]; then
-  echo "Usage: $0" >&2
+# Builds a signed release APK of the TV app (android-tv/, default) or of the phone app (android/).
+#   ./scripts/build-android-signed.sh [tv|mobile]
+# Both apps are signed with the same key. The keystore defaults to release.keystore in the app's directory
+# (PLYS_KEYSTORE_FILE to use another path).
+case "${1:-tv}" in
+  tv) dir=android-tv service=android-build ;;
+  mobile) dir=android service=android-mobile-build ;;
+  *) echo "Usage: $0 [tv|mobile]" >&2; exit 1 ;;
+esac
+if [[ $# -gt 1 ]]; then
+  echo "Usage: $0 [tv|mobile]" >&2
   exit 1
 fi
 
-keystore="${PLYS_KEYSTORE_FILE:-android-tv/release.keystore}"
+keystore="${PLYS_KEYSTORE_FILE:-$dir/release.keystore}"
 if [[ ! -f "$keystore" || ! -r "$keystore" ]]; then
   echo "Keystore not found or not readable: $keystore" >&2
   exit 1
@@ -50,6 +59,6 @@ export PLYS_KEYSTORE=/run/plys-release.keystore
 docker compose --profile android run --rm \
   -v "$keystore:$PLYS_KEYSTORE:ro" \
   -e PLYS_KEYSTORE -e PLYS_KEYSTORE_PASSWORD -e PLYS_KEY_ALIAS -e PLYS_KEY_PASSWORD \
-  android-build :app:assembleRelease
+  "$service" :app:assembleRelease
 
-echo "Signed APK: android-tv/app/build/outputs/apk/release/app-release.apk"
+echo "Signed APK: $dir/app/build/outputs/apk/release/app-release.apk"

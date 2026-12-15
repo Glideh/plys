@@ -1,0 +1,596 @@
+package fr.plys.mobile.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import fr.plys.mobile.data.personCatalogQuery
+import fr.plys.mobile.data.CastMember
+import fr.plys.mobile.PlysApplication
+import fr.plys.mobile.data.ClientException
+import fr.plys.mobile.data.Failure
+import fr.plys.mobile.data.ItemDetail
+import fr.plys.mobile.data.ItemPage
+import fr.plys.mobile.data.Library
+import fr.plys.mobile.data.CatalogKind
+import fr.plys.mobile.data.CatalogCount
+import fr.plys.mobile.data.CatalogQuery
+import fr.plys.mobile.data.HomeResponse
+import fr.plys.mobile.data.WatchlistItem
+import fr.plys.mobile.data.WatchlistResponse
+import fr.plys.mobile.data.ItemCard
+import fr.plys.mobile.data.ServerRef
+import fr.plys.mobile.data.TitleCopy
+import fr.plys.mobile.data.VersionChoice
+import fr.plys.mobile.data.MIN_SEARCH_LENGTH
+import fr.plys.mobile.data.SearchResult
+import fr.plys.mobile.data.PlaybackSelection
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+sealed interface Screen {
+    /** Shown at launch while a stored session is restored, so a signed-in user never sees the sign-in form. */
+    data object Splash : Screen
+    data object Login : Screen
+    data object Libraries : Screen
+    data class Home(val data: HomeResponse, val navigation: HomeNavigation = HomeNavigation()) : Screen
+    data class Watchlist(val data: WatchlistResponse) : Screen
+    /** The global search, opened from the rail: empty at first, back returns to where it was opened from. */
+    data object Search : Screen
+    /** [list] holds the titles loaded for [query]: each catalog screen keeps its own while it stays in the history. */
+    data class Catalog(val library: Library, val page: ItemPage, val query: CatalogQuery, val list: CatalogList, val focusedId: String? = null,
+        val focusedIndex: Int = 0, val focusedPosition: Int? = null) : Screen
+    // target is the episode a series or season plays next: its versions drive the audio and subtitle choices.
+    // copies are the items every server holds for a playable title, the shown one included: their versions are
+    // offered together, and picking one held by another server shows that server's copy.
+    data class Detail(
+        val item: ItemDetail, val source: ServerRef? = null, val sources: List<ServerRef> = emptyList(),
+        val selection: PlaybackSelection = PlaybackSelection(), val target: ItemDetail? = null,
+        val copies: List<TitleCopy> = emptyList(),
+    ) : Screen {
+        val playable: ItemDetail get() = target ?: item
+
+        /** Versions of the playable item across every server holding it, the shown copy's always up to date. */
+        val versionChoices: List<VersionChoice> get() {
+            val shown = TitleCopy(source, playable)
+            val all = if (target != null || copies.isEmpty()) listOf(shown) else copies.map { if (isShown(it)) shown else it }
+            return all.flatMap { copy -> copy.item.versions.map { VersionChoice(copy, it) } }
+        }
+
+        /** Series and seasons have no version to merge: they switch server as a whole. */
+        val serverChoices: List<ServerRef> get() = if (item.children.isNotEmpty() && sources.size > 1) sources else emptyList()
+
+        fun isShown(copy: TitleCopy): Boolean = copy.source?.serverId == source?.serverId && copy.item.id == item.id
+    }
+}
+
+/** The global search, of the home screen and of the search page; [result] keeps the previous matches while a new search runs. */
+data class SearchState(
+    val query: String = "",
+    val result: SearchResult? = null,
+    val loading: Boolean = false,
+    val error: ClientException? = null,
+) {
+    val term: String get() = query.trim()
+    val active: Boolean get() = term.codePointCount(0, term.length) >= MIN_SEARCH_LENGTH
+}
+
+data class CatalogState(
+    val screen: Screen = Screen.Splash,
+    val loading: Boolean = false,
+    val error: ClientException? = null,
+    val canRetry: Boolean = true,
+    val playback: ItemDetail? = null,
+    val playbackPosition: Double = 0.0,
+    val playbackSource: ServerRef? = null,
+    val playbackSelection: PlaybackSelection = PlaybackSelection(),
+    val libraries: List<Library> = emptyList(),
+    val catalogCounts: Map<CatalogKind, CatalogCount> = emptyMap(),
+    /** Latest additions of each kind, shown on the home screen. */
+    val recent: Map<CatalogKind, List<ItemCard>> = emptyMap(),
+    val search: SearchState = SearchState(),
+    /** The search entry of the rail was selected: the search page focuses its field and opens the keyboard. */
+    val searchFocusRequested: Boolean = false,
+    /** Version of the signed-in server, empty until it answered. */
+    val serverVersion: String = "",
+)
+
+private const val RECENT_ITEMS = 20
+private const val SEARCH_DEBOUNCE_MS = 350L
+
+class CatalogViewModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
+    val api = (application as PlysApplication).api
+    val updater = (application as PlysApplication).updater
+    val cast = (application as PlysApplication).cast
+    private val mutableState = MutableStateFlow(CatalogState())
+    val state = mutableState.asStateFlow()
+    private val history = mutableListOf<Screen>()
+    private var retryAction: suspend () -> Unit = { restore() }
+    private var activeJob: Job? = null
+    private var countsJob: Job? = null
+    private var searchJob: Job? = null
+    private var generation = 0
+    /** Every catalog list created and not closed yet; one is closed as soon as no screen reachable with back holds it. */
+    private val openLists = mutableSetOf<CatalogList>()
+
+    init {
+        perform { restore() }
+        viewModelScope.launch { state.collect { releaseCatalogLists() } }
+    }
+
+    private suspend fun restore() {
+        if (!api.signedIn && !api.restore()) {
+            mutableState.value = mutableState.value.copy(screen = Screen.Login)
+            return
+        }
+        loadHome()
+        savedState.get<String>("catalogQuery")?.let { raw ->
+            val stored = runCatching { Json.decodeFromString<CatalogQuery>(raw) }.getOrNull()
+            if (stored != null) {
+                val position = savedState.get<Int>("focusedPosition") ?: stored.offset
+                val query = stored.copy(offset = position / 40 * 40)
+                val page = api.catalog(query)
+                navigate(Screen.Catalog(Library(query.kind.value, query.kind.value, query.kind.value), page, query, catalogList(query, page),
+                    savedState["focusedItem"], position - query.offset, position.takeIf { savedState.get<String>("focusedItem") != null }))
+            }
+        }
+    }
+
+    fun login(server: String, username: String, password: String) = perform(retryable = false) {
+        resetForSignIn()
+        api.login(server, username, password)
+        loadHome()
+    }
+
+    private fun resetForSignIn() {
+        countsJob?.cancel()
+        clearSearch()
+        mutableState.value = mutableState.value.copy(libraries = emptyList(), catalogCounts = emptyMap(), recent = emptyMap(), serverVersion = "")
+        clearCatalogState()
+    }
+
+    private suspend fun loadHome(previous: Screen.Home? = null) {
+        countsJob?.cancel()
+        refreshLibraries()
+        if (previous == null) mutableState.value = mutableState.value.copy(screen = Screen.Home(HomeResponse()))
+        try {
+            val data = api.home()
+            mutableState.value = mutableState.value.copy(screen = previous?.copy(data = data) ?: Screen.Home(data))
+        } catch (error: ClientException) {
+            if (!api.signedIn) throw error
+            mutableState.value = mutableState.value.copy(error = error, canRetry = true)
+            retryAction = { loadHome(previous) }
+        }
+        refreshCatalogCounts()
+        refreshServerVersion()
+    }
+
+    /** Informative only: the rail simply shows nothing when the server does not answer. */
+    private fun refreshServerVersion() {
+        viewModelScope.launch {
+            try {
+                val version = api.serverInfo().version
+                mutableState.value = mutableState.value.copy(serverVersion = version)
+            } catch (_: ClientException) {}
+        }
+    }
+
+    /** One request per kind gives both its title count and its latest additions. */
+    private fun refreshCatalogCounts() {
+        countsJob?.cancel()
+        countsJob = viewModelScope.launch {
+            for (kind in CatalogKind.entries) {
+                try {
+                    val page = api.catalog(CatalogQuery(kind, sort = "added"), limit = RECENT_ITEMS)
+                    val state = mutableState.value
+                    mutableState.value = state.copy(
+                        catalogCounts = state.catalogCounts + (kind to CatalogCount(page.total, page.unavailableServers > 0)),
+                        recent = state.recent + (kind to page.items),
+                    )
+                } catch (_: ClientException) {}
+            }
+        }
+    }
+
+    fun home() = perform { clearCatalogState(); clearSearch(); history.clear(); loadHome() }
+
+    fun openLibraries() = perform {
+        refreshLibraries()
+        navigate(Screen.Libraries)
+    }
+
+    private suspend fun refreshLibraries() {
+        val libraries = api.libraries()
+        mutableState.value = mutableState.value.copy(libraries = libraries)
+    }
+
+    fun setLibraryPinned(library: Library, pinned: Boolean) = perform {
+        api.setLibraryPinned(library.id, pinned)
+        val state = mutableState.value
+        mutableState.value = state.copy(libraries = state.libraries.map { if (it.id == library.id) it.copy(pinned = pinned) else it })
+    }
+
+    /**
+     * Searches every kind while the viewer types, once the query is long enough; only the last query is answered.
+     * [force] runs it again even when the query did not change, to retry after an error.
+     */
+    fun search(query: String, force: Boolean = false) {
+        val current = mutableState.value.search
+        val next = current.copy(query = query)
+        if (!next.active) {
+            searchJob?.cancel()
+            mutableState.value = mutableState.value.copy(search = SearchState(query))
+            return
+        }
+        if (!force && next.term == current.term && (current.loading || current.result != null)) {
+            mutableState.value = mutableState.value.copy(search = next)
+            return
+        }
+        searchJob?.cancel()
+        mutableState.value = mutableState.value.copy(search = next.copy(loading = true, error = null))
+        searchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            try {
+                val result = api.search(next.term)
+                mutableState.value = mutableState.value.copy(search = mutableState.value.search.copy(result = result, loading = false))
+            } catch (error: ClientException) {
+                if (!api.signedIn) {
+                    history.clear()
+                    mutableState.value = mutableState.value.copy(screen = Screen.Login, error = error, search = SearchState())
+                } else {
+                    mutableState.value = mutableState.value.copy(search = mutableState.value.search.copy(error = error, loading = false))
+                }
+            }
+        }
+    }
+
+    fun clearSearch() = search("")
+
+    /**
+     * The search entry of the rail: a page of its own, empty at first, stacked over the current screen so that back
+     * returns to it. Selected again on the search page, it only gives the field the focus back with the query kept.
+     */
+    fun openSearch() {
+        if (mutableState.value.loading) return
+        if (mutableState.value.screen != Screen.Search) {
+            clearSearch()
+            navigate(Screen.Search)
+        }
+        mutableState.value = mutableState.value.copy(searchFocusRequested = true, error = null)
+    }
+
+    fun searchFocusHandled() {
+        mutableState.value = mutableState.value.copy(searchFocusRequested = false)
+    }
+
+    fun openKind(kind: CatalogKind) = openCatalog(CatalogQuery(kind))
+
+    /** The catalog filtered on a person of the detail page; back returns to the title. */
+    fun openPerson(item: ItemDetail, category: String, person: CastMember) {
+        val id = person.id ?: return
+        api.rememberFilterLabel(category, id.toString(), person.name)
+        openCatalog(personCatalogQuery(item.kind, category, id))
+    }
+
+    /** The full listing of one kind for the current search, from the home screen. */
+    fun openSearchKind(kind: CatalogKind) = openCatalog(CatalogQuery(kind, query = mutableState.value.search.term))
+
+    private fun openCatalog(query: CatalogQuery) = perform {
+        val kind = query.kind
+        val page = api.catalog(query)
+        navigate(Screen.Catalog(Library(kind.value, kind.value, kind.value), page, query, catalogList(query, page)))
+        savedState["catalogQuery"] = Json.encodeToString(query)
+    }
+
+    fun openWatchlist() = perform { navigate(Screen.Watchlist(api.watchlist())) }
+
+    fun openWatchlistItem(item: WatchlistItem) = openItem(item.source.itemId.ifBlank { item.id }, item.source)
+
+    fun playWatchlistItem(item: WatchlistItem) = playItem(item.source.itemId.ifBlank { item.id }, item.source)
+
+    fun logout() = perform {
+        countsJob?.cancel()
+        clearSearch()
+        mutableState.value = mutableState.value.copy(catalogCounts = emptyMap(), recent = emptyMap())
+        api.logout()
+        clearCatalogState()
+        history.clear()
+        mutableState.value = mutableState.value.copy(screen = Screen.Login)
+    }
+
+    fun openLibrary(library: Library) = perform {
+        val query = CatalogQuery(CatalogKind.entries.first { it.value == library.kind }, libraryId = library.id)
+        val page = api.catalog(query)
+        navigate(Screen.Catalog(library, page, query, catalogList(query, page)))
+    }
+
+    fun changeQuery(query: CatalogQuery) = perform(replace = true) {
+        val screen = mutableState.value.screen as? Screen.Catalog ?: return@perform
+        val page = api.catalog(query)
+        // The listing left is not reachable with back: its list is closed once replaced.
+        mutableState.value = mutableState.value.copy(screen = screen.copy(query = query, page = page, list = catalogList(query, page),
+            focusedId = null, focusedIndex = 0, focusedPosition = null))
+        savedState["catalogQuery"] = Json.encodeToString(query)
+        savedState.remove<String>("focusedItem")
+        savedState.remove<Int>("focusedPosition")
+    }
+
+    fun rememberFocus(id: String, index: Int = 0) {
+        val screen = mutableState.value.screen as? Screen.Catalog ?: return
+        if (screen.focusedId == id) return
+        val position = screen.list.positions[id] ?: (screen.query.offset + index)
+        mutableState.value = mutableState.value.copy(screen = screen.copy(focusedId = id, focusedIndex = index, focusedPosition = position))
+        savedState["focusedItem"] = id
+        savedState["focusedPosition"] = position
+    }
+
+    fun openCard(card: ItemCard) {
+        val source = card.sources.firstOrNull()
+        openItem(source?.itemId?.takeIf { it.isNotBlank() } ?: card.id, source, card.sources)
+    }
+
+    fun openItem(id: String, source: ServerRef? = null, sources: List<ServerRef> = emptyList()) = perform {
+        val item = api.item(id, source)
+        val grouped = titleSources(item, sources)
+        val copies = copies(item, source, grouped)
+        val shown = shownCopy(item, source, copies)
+        val shownItem = withTitleWatchlist(shown.item, shown.source)
+        val target = playTarget(shownItem, shown.source)
+        navigate(Screen.Detail(shownItem, shown.source, grouped, api.trackPreferences.selection(target ?: shownItem), target, copies))
+    }
+
+    /**
+     * A paired server only knows the copies it holds: the user's own server tells whether the title is in the
+     * watchlist through any copy, on any server.
+     */
+    private suspend fun withTitleWatchlist(item: ItemDetail, source: ServerRef?): ItemDetail {
+        val tmdbId = item.tmdbId
+        if (item.inWatchlist || !item.canWatchlist || tmdbId == null || source?.serverUrl.isNullOrBlank()) return item
+        return try { item.copy(inWatchlist = api.titleInWatchlist(item.kind, tmdbId)) } catch (_: ClientException) { item }
+    }
+
+    /** A copy that cannot play is not shown first when another server's can. */
+    private fun shownCopy(item: ItemDetail, source: ServerRef?, copies: List<TitleCopy>): TitleCopy =
+        copies.takeIf { item.playableVersion == null }?.firstOrNull { it.item.playableVersion != null } ?: TitleCopy(source, item)
+
+    /** The remote's play key on a card: plays what its detail page would, without opening it. */
+    fun playCard(card: ItemCard) {
+        val source = card.sources.firstOrNull()
+        playItem(source?.itemId?.takeIf { it.isNotBlank() } ?: card.id, source, card.sources)
+    }
+
+    /**
+     * Plays a title straight away, as its detail page's play button would with the preferred tracks: a film or an
+     * episode from where it was left, a series or a season from its next episode.
+     */
+    fun playItem(id: String, source: ServerRef? = null, sources: List<ServerRef> = emptyList()) = perform {
+        val item = api.item(id, source)
+        val shown = shownCopy(item, source, copies(item, source, titleSources(item, sources)))
+        val playable = playTarget(shown.item, shown.source) ?: shown.item
+        if (playable.playableVersion == null) throw ClientException(fr.plys.mobile.data.Failure.NOT_FOUND)
+        mutableState.value = mutableState.value.copy(
+            playback = playable,
+            playbackPosition = shown.item.playTarget?.positionSeconds ?: playable.positionSeconds,
+            playbackSource = shown.source,
+            playbackSelection = api.trackPreferences.selection(playable),
+        )
+    }
+
+    /**
+     * Every server's copies of a top-level title, as a catalog card lists them: opened from anywhere else (watchlist,
+     * home, breadcrumb), the title is grouped the same way. Empty for seasons, episodes and unmatched titles.
+     */
+    private suspend fun titleSources(item: ItemDetail, known: List<ServerRef>): List<ServerRef> {
+        val tmdbId = item.tmdbId
+        if (known.isNotEmpty() || !item.canWatchlist || tmdbId == null) return known
+        // The user's server lists them on its own items; a paired server only knows its own copies.
+        if (item.sources.isNotEmpty()) return item.sources
+        return try { api.titleSources(item.kind, tmdbId).sources } catch (_: ClientException) { emptyList() }
+    }
+
+    /** The items each server holds for a playable title, the given one first; servers that fail to answer are left out. */
+    private suspend fun copies(item: ItemDetail, source: ServerRef?, sources: List<ServerRef>): List<TitleCopy> {
+        if (item.children.isNotEmpty() || sources.size < 2) return emptyList()
+        val others = sources
+            // Item IDs are unique across servers: the given item is left out even when its source is unknown.
+            .filterNot { it.itemId == item.id || (it.serverId == source?.serverId && it.itemId.isBlank()) }
+            .filter { it.itemId.isNotBlank() }
+            .distinctBy { it.serverId to it.itemId }
+            .mapNotNull { other ->
+                try { TitleCopy(other, api.item(other.itemId, other)) } catch (_: ClientException) { null }
+            }
+        return if (others.isEmpty()) emptyList() else listOf(TitleCopy(source, item)) + others
+    }
+
+    /** Shows a series or season as another server holds it. */
+    fun selectSource(source: ServerRef) = perform {
+        val screen = mutableState.value.screen as? Screen.Detail ?: return@perform
+        val item = withTitleWatchlist(api.item(source.itemId, source), source)
+        val target = playTarget(item, source)
+        mutableState.value = mutableState.value.copy(screen = screen.copy(item = item, source = source, selection = api.trackPreferences.selection(target ?: item), target = target))
+    }
+
+    /** Picks a version; one held by another server shows that server's copy, with its own progress and watched state. */
+    fun selectVersion(choice: VersionChoice) {
+        val screen = mutableState.value.screen as? Screen.Detail ?: return
+        val copy = choice.copy
+        val next = if (screen.target != null || screen.isShown(copy)) screen
+            else screen.copy(
+                // The watchlist holds the title, not one copy of it.
+                item = copy.item.copy(inWatchlist = screen.item.inWatchlist), source = copy.source,
+                // Keeps what was loaded for the copy left, so coming back to it shows its latest state.
+                copies = screen.copies.map { if (screen.isShown(it)) TitleCopy(screen.source, screen.item) else it },
+            )
+        mutableState.value = mutableState.value.copy(screen = next.copy(selection = api.trackPreferences.selection(next.playable, choice.version.id)))
+    }
+
+    /** The episode a series or season would play; null for playable items or when it cannot be loaded. */
+    private suspend fun playTarget(item: ItemDetail, source: ServerRef?): ItemDetail? {
+        val target = item.playTarget?.takeIf { item.playableVersion == null && it.id != item.id } ?: return null
+        return try { api.item(target.id, source) } catch (_: ClientException) { null }
+    }
+
+    private suspend fun refreshed(screen: Screen.Detail, keepSelection: Boolean = true): Screen.Detail {
+        val item = withTitleWatchlist(api.item(screen.item.id, screen.source), screen.source)
+        val target = playTarget(item, screen.source)
+        // Keep the selection while the same episode stays next; a new episode follows the user's rules.
+        val selection = when {
+            !keepSelection -> api.trackPreferences.selection(target ?: item)
+            target == null -> screen.selection.normalized(item)
+            screen.target?.id == target.id -> screen.selection.normalized(target)
+            else -> api.trackPreferences.selection(target)
+        }
+        return screen.copy(item = item, target = target, selection = selection)
+    }
+
+    /** A track picked on the detail page also teaches the rules the next titles open with. */
+    fun selectPlayback(selection: PlaybackSelection) {
+        val screen = mutableState.value.screen as? Screen.Detail ?: return
+        val previous = screen.selection.normalized(screen.playable)
+        val picked = selection.normalized(screen.playable)
+        learnedRules(screen.playable, previous, picked)?.let(api::learnTrackRules)
+        val next = api.trackPreferences.afterPick(screen.playable, previous, picked)
+        mutableState.value = mutableState.value.copy(screen = screen.copy(selection = next))
+    }
+
+    fun toggleWatched() = perform {
+        val screen = mutableState.value.screen as? Screen.Detail ?: return@perform
+        api.setWatched(screen.item.id, !screen.item.watched, screen.source)
+        mutableState.value = mutableState.value.copy(screen = refreshed(screen))
+    }
+
+    fun toggleWatchlist() = perform {
+        val screen = mutableState.value.screen as? Screen.Detail ?: return@perform
+        val listed = !screen.item.inWatchlist
+        val tmdbId = screen.item.tmdbId
+        // Removing goes through the user's server, which removes every copy of the title, whichever server holds it.
+        if (!listed && tmdbId != null) api.removeTitleFromWatchlist(screen.item.kind, tmdbId)
+        else api.setWatchlisted(screen.item.id, listed, screen.source)
+        mutableState.value = mutableState.value.copy(screen = screen.copy(item = screen.item.copy(inWatchlist = listed)))
+    }
+
+    fun play(item: ItemDetail, restart: Boolean = false) = perform {
+        val target = item.playTarget
+        val screen = mutableState.value.screen as? Screen.Detail
+        val source = screen?.source
+        val chosenFor = screen?.playable ?: item
+        val playable = if (target == null) item
+            else screen?.target?.takeIf { it.id == target.id } ?: api.item(target.id, source)
+        val selection = screen?.selection ?: api.trackPreferences.selection(chosenFor)
+        if (playable.playableVersion == null) {
+            throw ClientException(fr.plys.mobile.data.Failure.NOT_FOUND)
+        }
+        mutableState.value = mutableState.value.copy(
+            playback = playable,
+            playbackPosition = if (restart) 0.0 else target?.positionSeconds ?: playable.positionSeconds,
+            playbackSource = source,
+            playbackSelection = if (playable.id == chosenFor.id) selection.normalized(playable) else api.trackPreferences.selection(playable),
+        )
+    }
+
+    fun closePlayer() {
+        mutableState.value = mutableState.value.copy(playback = null)
+        val screen = mutableState.value.screen
+        if (screen is Screen.Detail) perform {
+            mutableState.value = mutableState.value.copy(screen = refreshed(screen, keepSelection = false))
+        }
+        // Played from the home with the play key: the resume and next-up rows follow what was just watched.
+        if (screen is Screen.Home) viewModelScope.launch {
+            try {
+                val data = api.home()
+                if (mutableState.value.screen is Screen.Home) mutableState.value = mutableState.value.copy(screen = Screen.Home(data))
+            } catch (_: ClientException) {}
+        }
+    }
+
+    fun retry() = perform(action = retryAction)
+
+    fun back(): Boolean {
+        if (mutableState.value.loading) return true
+        if (history.isEmpty()) return false
+        // The search page shares its query with the home screen's field: leaving it does not leave a search behind.
+        if (mutableState.value.screen == Screen.Search) clearSearch()
+        val screen = history.removeAt(history.lastIndex)
+        if (screen is Screen.Home) clearCatalogState()
+        // Back to a catalog shows it as it was left, with its own query, titles and focus.
+        if (screen is Screen.Catalog) saveCatalogState(screen)
+        mutableState.value = mutableState.value.copy(screen = screen, error = null)
+        perform {
+            val refreshed = when (screen) {
+                Screen.Splash, Screen.Login, Screen.Search -> screen
+                is Screen.Home -> { loadHome(screen); mutableState.value.screen }
+                Screen.Libraries -> { refreshLibraries(); screen }
+                is Screen.Watchlist -> Screen.Watchlist(api.watchlist())
+                is Screen.Catalog -> screen
+                is Screen.Detail -> refreshed(screen)
+            }
+            mutableState.value = mutableState.value.copy(screen = refreshed)
+        }
+        return true
+    }
+
+    val canGoBack: Boolean get() = history.isNotEmpty()
+
+    private fun clearCatalogState() {
+        savedState.remove<String>("catalogQuery")
+        savedState.remove<String>("focusedItem")
+        savedState.remove<Int>("focusedPosition")
+    }
+
+    private fun saveCatalogState(screen: Screen.Catalog) {
+        savedState["catalogQuery"] = Json.encodeToString(screen.query)
+        if (screen.focusedId != null && screen.focusedPosition != null) {
+            savedState["focusedItem"] = screen.focusedId
+            savedState["focusedPosition"] = screen.focusedPosition
+        } else {
+            savedState.remove<String>("focusedItem")
+            savedState.remove<Int>("focusedPosition")
+        }
+    }
+
+    private fun catalogList(query: CatalogQuery, page: ItemPage): CatalogList =
+        CatalogList(viewModelScope, api, query, page).also { openLists += it }
+
+    /** Closes the lists of the catalog screens back no longer leads to, freeing their loaded titles. */
+    private fun releaseCatalogLists() {
+        val inUse = catalogListsInUse(history, mutableState.value.screen)
+        val unused = openLists.filterNot { it in inUse }
+        unused.forEach { it.close() }
+        openLists -= unused.toSet()
+    }
+
+    private fun navigate(screen: Screen) {
+        history.add(mutableState.value.screen)
+        mutableState.value = mutableState.value.copy(screen = screen)
+    }
+
+    private fun perform(retryable: Boolean = true, replace: Boolean = false, action: suspend () -> Unit) {
+        if (mutableState.value.loading && !replace) return
+        if (mutableState.value.screen is Screen.Home) countsJob?.cancel()
+        if (replace) activeJob?.cancel()
+        val current = ++generation
+        if (retryable) retryAction = action
+        mutableState.value = mutableState.value.copy(loading = true, error = null, canRetry = retryable)
+        activeJob = viewModelScope.launch {
+            try {
+                action()
+            } catch (error: ClientException) {
+                if (!api.signedIn) {
+                    history.clear()
+                    mutableState.value = mutableState.value.copy(screen = Screen.Login)
+                } else if (mutableState.value.screen == Screen.Login || mutableState.value.screen == Screen.Splash) {
+                    retryAction = { restore() }
+                    mutableState.value = mutableState.value.copy(screen = Screen.Home(HomeResponse()), canRetry = true)
+                }
+                mutableState.value = mutableState.value.copy(error = error)
+            } finally {
+                if (generation == current) mutableState.value = mutableState.value.copy(loading = false)
+            }
+        }
+    }
+}

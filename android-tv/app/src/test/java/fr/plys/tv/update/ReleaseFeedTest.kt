@@ -35,15 +35,16 @@ class ReleaseFeedTest {
         assertFalse(isNewer("0.8.0", "dev"))
     }
 
-    @Test fun onlyNewerStableReleasesWithAnApkAreOffered() {
-        assertEquals(AvailableUpdate("0.7.5", "https://example.test/app-debug.apk", 1234),
-            availableUpdate(release("0.7.5", "notes.txt", "app-debug.apk"), "0.7.4"))
-        assertEquals(AvailableUpdate("0.7.5", "https://example.test/app-release.apk", 1234),
-            availableUpdate(release("0.7.5", "notes.txt", "app-release.apk"), "0.7.4"))
-        assertNull(availableUpdate(release("0.7.4", "app-debug.apk"), "0.7.4"))
+    @Test fun onlyNewerStableReleasesWithThisAppsApkAreOffered() {
+        assertEquals(AvailableUpdate("0.7.5", "https://example.test/$RELEASE_APK", 1234),
+            availableUpdate(release("0.7.5", "notes.txt", "plys-tv.apk", "plys-mobile.apk"), "0.7.4"))
+        assertEquals(AvailableUpdate("0.7.5", "https://example.test/$RELEASE_APK", 1234),
+            availableUpdate(release("0.7.5", "plys-mobile.apk", "plys-tv.apk"), "0.7.4"))
+        assertNull(availableUpdate(release("0.7.5", "app-release.apk", "app-debug.apk"), "0.7.4"))
+        assertNull(availableUpdate(release("0.7.4", RELEASE_APK), "0.7.4"))
         assertNull(availableUpdate(release("0.7.5", "notes.txt"), "0.7.4"))
-        assertNull(availableUpdate(release("0.7.5", "app-debug.apk", draft = true), "0.7.4"))
-        assertNull(availableUpdate(release("0.7.5", "app-debug.apk", prerelease = true), "0.7.4"))
+        assertNull(availableUpdate(release("0.7.5", RELEASE_APK, draft = true), "0.7.4"))
+        assertNull(availableUpdate(release("0.7.5", RELEASE_APK, prerelease = true), "0.7.4"))
     }
 
     @Test fun parsesTheGithubPayload() {

@@ -1,14 +1,22 @@
 #!/usr/bin/env bash
-# Checks the repository can be released and prints the version: VERSION holds x.y.z and the README
-# embeds the two deploy Compose files verbatim (its first and second YAML blocks).
+# Checks the repository can be released and prints the version: VERSION holds x.y.z with numbers below 1000 (the
+# phone app derives its version code from it), both Android apps carry it (scripts/bump.sh writes it), and the
+# README embeds the two deploy Compose files verbatim (its first and second YAML blocks).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 version="$(tr -d '[:space:]' < VERSION)"
-if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "VERSION must contain x.y.z, got '$version'" >&2
+if [[ ! "$version" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+  echo "VERSION must contain x.y.z with numbers below 1000, got '$version'" >&2
   exit 1
 fi
+
+for pair in "versionName:android-tv/app/build.gradle.kts" "val appVersion:android/app/build.gradle.kts"; do
+  if ! grep -Eq "^ *${pair%%:*} = \"${version//./\\.}\"$" "${pair#*:}"; then
+    echo "${pair#*:} does not carry version $version: run scripts/bump.sh." >&2
+    exit 1
+  fi
+done
 
 readme_block() { awk -v n="$1" '/^```yaml$/{c++; f=(c==n); next} /^```$/{f=0} f' README.md; }
 for pair in "1:deploy/compose/compose.minimal.yaml" "2:deploy/compose/compose.prod.yaml"; do

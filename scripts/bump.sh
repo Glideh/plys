@@ -37,6 +37,8 @@ sed -i "s/\(e\.g\. \`\)$esc\(\` to stay\)/\1$new\2/" README.md
 gradle=android-tv/app/build.gradle.kts
 code="$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' "$gradle")"
 sed -i "s/versionName = \"[^\"]*\"/versionName = \"$new\"/; s/versionCode = $code\$/versionCode = $((code + 1))/" "$gradle"
+# The phone app derives its version code from its version.
+sed -i "s/^val appVersion = \"[^\"]*\"\$/val appVersion = \"$new\"/" android/app/build.gradle.kts
 
 echo "$new" > VERSION
 

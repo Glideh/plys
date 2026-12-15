@@ -2,7 +2,7 @@
 
 # Plys
 
-Plys is a self-hosted media library for your own movies, series and other videos. Install it on a home server, then watch from a web browser or an Android TV.
+Plys is a self-hosted media library for your own movies, series and other videos. Install it on a home server, then watch from a web browser, an Android TV or an Android phone.
 
 - **Libraries** of movies, series and other videos, organized from the folder and file names.
 - **Metadata** from TMDB: posters, synopses, cast and ratings, with manual editing and custom posters.
@@ -12,7 +12,7 @@ Plys is a self-hosted media library for your own movies, series and other videos
 - **Transcoding** on the CPU, or on an Intel or AMD GPU when there is one.
 - **Users**, can be invited.
 - **Federation**: pair with other Plys servers to play each other's shared libraries seamlessly.
-- **Android TV app**, with all the non admin features.
+- **Android TV and Android phone apps**, with all the non admin features; the phone app also casts to DLNA renderers.
 - **Languages**: English, French and Brazilian Portuguese.
 
 ## What is better than other media libraries
@@ -220,11 +220,20 @@ Set these in `.env` when needed (complete installation):
 
 The app runs on Android TV and Google TV, Android 8.0 or newer.
 
-1. Download `app-release.apk` from the [latest release](https://github.com/Glideh/plys/releases/latest) (older releases use `app-debug.apk`).
-2. Install it on the TV, for example with a file manager app or `adb install app-release.apk`; Android asks to allow apps from unknown sources.
+1. Download `plys-tv.apk` from the [latest release](https://github.com/Glideh/plys/releases/latest) (releases up to 0.7.17 name it `app-release.apk`).
+2. Install it on the TV, for example with a file manager app or `adb install plys-tv.apk`; Android asks to allow apps from unknown sources.
 3. Sign in with the server address, such as `http://192.168.1.10:8096`, and an account created on the web.
 
 The app then checks for new releases by itself: when one is available, an entry above *Sign out* in the side menu installs it. More details in the [Android TV README](android-tv/README.md).
+
+## Android phone
+
+The app runs on Android phones, Android 8.0 or newer.
+
+1. Download `plys-mobile.apk` from the [latest release](https://github.com/Glideh/plys/releases/latest) and open it on the phone; Android asks to allow apps from unknown sources.
+2. Sign in with the server address and an account created on the web.
+
+The app then checks for new releases by itself and offers them in the top bar's menu. Installations of 0.1.x, released from the former `plys-android` repository, update by installing `plys-mobile.apk` once by hand. More details in the [Android phone README](android/README.md).
 
 ## Exposing Plys to the internet
 

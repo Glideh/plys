@@ -41,9 +41,15 @@ fun isNewer(candidate: String, installed: String): Boolean {
     return false
 }
 
+/**
+ * This app's APK among the release assets. The TV and phone apps are published in the same release, so the
+ * asset is picked by its name, never as the first APK found.
+ */
+const val RELEASE_APK = "plys-tv.apk"
+
 fun availableUpdate(release: GithubRelease, installed: String): AvailableUpdate? {
     if (release.draft || release.prerelease || !isNewer(release.tagName, installed)) return null
-    val apk = release.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) } ?: return null
+    val apk = release.assets.firstOrNull { it.name.equals(RELEASE_APK, ignoreCase = true) } ?: return null
     return AvailableUpdate(release.tagName.trim().removePrefix("v"), apk.url, apk.size)
 }
 

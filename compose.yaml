@@ -90,6 +90,14 @@ services:
       - android-home:/root/.android
     security_opt: ["no-new-privileges:true"]
 
+  # Android phone app (android/): same build image as the TV app, only the workspace differs.
+  android-mobile-build:
+    <<: *android-build
+    volumes:
+      - ./android:/workspace
+      - ${ANDROID_GRADLE_CACHE:-android-gradle}:/root/.gradle
+      - android-home:/root/.android
+
   android-emulator:
     <<: *android-build
     image: plys-android-emulator:dev
