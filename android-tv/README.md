@@ -96,6 +96,28 @@ have access to the host's USB devices. Use `--release` before the device identif
 to build and install the signed release variant. Updating an existing installation
 requires the same signing key.
 
+For **Wireless debugging** with a pairing code, first select **Pair device with
+pairing code** on the TV and leave that dialog open. Run the following command
+with the address and pairing port shown in that dialog, then enter the code
+locally when ADB asks for it:
+
+```sh
+docker compose --profile android run --rm \
+  --user "$(id -u):$(id -g)" -e HOME=/root \
+  --entrypoint adb android-build pair DEVICE_IP:PAIRING_PORT
+```
+
+This uses the installer's persistent ADB key. Next, run
+`./scripts/install-android.sh DEVICE_IP:CONNECTION_PORT` with the address and
+port on the main **Wireless debugging** screen, not the pairing dialog's port.
+The connection port can change when wireless debugging is restarted. This mode
+uses the pairing code rather than the legacy ADB authorization prompt.
+
+The initial ADB connection is limited to 30 seconds, followed by up to 60 seconds
+to wait for an authorized device. If the connection fails, check the current
+port, pairing and network reachability before retrying. Compose warnings about
+existing Android cache volumes do not prevent an ADB connection.
+
 Initialize the server and create an account through the web client first. Sign in
 on the TV with the server's root URL. After entering the URL, choose **Phone** to
 sign in by scanning a QR code instead of typing your credentials on the TV.

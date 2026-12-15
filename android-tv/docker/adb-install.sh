@@ -8,7 +8,10 @@ if [[ -n "$device" ]]; then
     adb_args=(-s "$device")
     if [[ "$device" == *:* ]]; then
         echo "Connecting to $device. Approve the ADB authorization on the device if prompted."
-        adb connect "$device" || true
+        if ! timeout 30s adb connect "$device"; then
+            echo "ADB connection failed or timed out after 30 seconds. Check the address and port and approve any authorization prompt on the TV. Wireless debugging requires 'adb pair' first, using its pairing port, then connection using its separate connection port." >&2
+            exit 1
+        fi
     fi
 fi
 
