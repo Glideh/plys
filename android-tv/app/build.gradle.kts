@@ -12,8 +12,8 @@ android {
         applicationId = "fr.plys.tv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 28
-        versionName = "0.7.16"
+        versionCode = 29
+        versionName = "0.7.17"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["appLabel"] = "@string/app_name"
         // Scheme of the links into the app; the debug app has its own, so both can be installed side by side.
