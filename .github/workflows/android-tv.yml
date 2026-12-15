@@ -21,6 +21,16 @@ jobs:
       - uses: actions/checkout@v7
       - name: Run as the runner user
         run: printf 'UID=%s\nGID=%s\n' "$(id -u)" "$(id -g)" > .env
+      # Gradle user home kept between releases: downloaded dependencies, transformed (dexed) libraries and the build
+      # cache. Without it every release starts cold and spends most of its time downloading and dexing libraries.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ${{ runner.temp }}/android-gradle/caches
+            !${{ runner.temp }}/android-gradle/caches/**/*.lock
+            !${{ runner.temp }}/android-gradle/caches/**/gc.properties
+          key: android-gradle-release-v1-${{ hashFiles('android-tv/*.gradle.kts', 'android-tv/app/*.gradle.kts', 'android-tv/gradle.properties') }}
+          restore-keys: android-gradle-release-v1-
       - run: docker compose --profile android build android-build
       - name: Pinned signing key
         env:
@@ -34,6 +44,7 @@ jobs:
           printf '%s' "$KEYSTORE" | base64 --decode > android-tv/release.keystore
       - name: Build
         env:
+          ANDROID_GRADLE_CACHE: ${{ runner.temp }}/android-gradle
           PLYS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           PLYS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           PLYS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
