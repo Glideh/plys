@@ -105,6 +105,82 @@ func TestRemoteUsersAreShadowRows(t *testing.T) {
 	}
 }
 
+func TestRemoteUserAvatarsAreMirrored(t *testing.T) {
+	env, peer, admin := pairedEnv(t)
+	me := do(t, env.h, http.MethodGet, "/api/v1/me", admin, nil).body
+	adminID := uuid.MustParse(me["id"].(string))
+	aliceID := uuid.New()
+	syncPath := "/api/v1/admin/federation/peers/" + peer.id.String() + "/sync"
+	avatarPath := "/api/v1/images/avatars/" + aliceID.String()
+	sync := func() map[string]any {
+		t.Helper()
+		if r := do(t, env.h, http.MethodPost, syncPath, admin, nil); r.status != http.StatusOK {
+			t.Fatalf("sync: %d %v", r.status, r.body)
+		}
+		return findUser(do(t, env.h, http.MethodGet, "/api/v1/users", admin, nil).body["items"].([]any), "alice")
+	}
+
+	first := time.Date(2026, 1, 2, 3, 4, 5, 123456000, time.UTC)
+	peer.avatars = map[uuid.UUID][]byte{aliceID: encodeAvatarPNG(t, avatarTestImage(256, 256)), adminID: encodeAvatarPNG(t, avatarTestImage(256, 256))}
+	// The admin's ID is listed too: a peer must not be able to set the avatar of a user it does not own.
+	peer.users = []peerUserDTO{{ID: aliceID, Username: "alice", AvatarUpdatedAt: &first}, {ID: adminID, Username: "mallory", AvatarUpdatedAt: &first}}
+	// The first listing starts a background sync; wait for it so that later downloads are counted reliably.
+	do(t, env.h, http.MethodGet, "/api/v1/users", admin, nil)
+	waitForUser(t, env, admin, "alice")
+	alice := sync()
+	if alice["avatarUpdatedAt"] != first.Format(time.RFC3339Nano) {
+		t.Fatalf("shadow user avatar version: %v", alice)
+	}
+	if rec := avatarRequest(env.h, http.MethodGet, avatarPath, "", nil); rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("serve shadow avatar: %d", rec.Code)
+	}
+	if rec := avatarRequest(env.h, http.MethodGet, "/api/v1/images/avatars/"+adminID.String(), "", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("a peer set the avatar of a local user: %d", rec.Code)
+	}
+
+	downloads := peer.avatarDownloads.Load()
+	sync()
+	if got := peer.avatarDownloads.Load(); got != downloads {
+		t.Fatalf("unchanged avatar downloaded again: %d -> %d", downloads, got)
+	}
+
+	// A failed download keeps the current avatar and is retried at the next sync.
+	second := first.Add(time.Hour)
+	peer.users = []peerUserDTO{{ID: aliceID, Username: "alice", AvatarUpdatedAt: &second}}
+	delete(peer.avatars, aliceID)
+	if alice = sync(); alice["avatarUpdatedAt"] != first.Format(time.RFC3339Nano) {
+		t.Fatalf("failed download changed the avatar version: %v", alice)
+	}
+	peer.avatars[aliceID] = encodeAvatarPNG(t, avatarTestImage(300, 200))
+	if alice = sync(); alice["avatarUpdatedAt"] != second.Format(time.RFC3339Nano) {
+		t.Fatalf("changed avatar not mirrored: %v", alice)
+	}
+
+	peer.users = []peerUserDTO{{ID: aliceID, Username: "alice"}}
+	if alice = sync(); alice["avatarUpdatedAt"] != nil {
+		t.Fatalf("removed avatar still versioned: %v", alice)
+	}
+	if rec := avatarRequest(env.h, http.MethodGet, avatarPath, "", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("removed avatar still served: %d", rec.Code)
+	}
+}
+
+func TestPeerUsersExportAvatarVersion(t *testing.T) {
+	env, peer, admin := pairedEnv(t)
+	if rec := avatarRequest(env.h, http.MethodPut, "/api/v1/me/avatar", admin, encodeAvatarPNG(t, avatarTestImage(256, 256))); rec.Code != http.StatusOK {
+		t.Fatalf("upload avatar: %d", rec.Code)
+	}
+	rec := httptest.NewRecorder()
+	env.h.ServeHTTP(rec, signedPeerRequest(peer.id, peer.priv, time.Now()))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("peer users: %d", rec.Code)
+	}
+	items := decodeJSONBody(t, rec)["items"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["avatarUpdatedAt"] == nil {
+		t.Fatalf("avatar version not exported: %v", items)
+	}
+}
+
 func TestListingUsersRefreshesPeerUsers(t *testing.T) {
 	env, peer, admin := pairedEnv(t)
 	peer.users = []peerUserDTO{{ID: uuid.New(), Username: "alice"}}

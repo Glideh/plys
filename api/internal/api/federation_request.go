@@ -5,8 +5,10 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -85,6 +87,8 @@ func (s *Server) authenticatePeer(r *http.Request) (store.Peer, error) {
 type peerUserDTO struct {
 	ID       uuid.UUID `json:"id"`
 	Username string    `json:"username"`
+	// AvatarUpdatedAt is set when the user has an avatar; peers re-download it when it changes.
+	AvatarUpdatedAt *time.Time `json:"avatarUpdatedAt,omitempty"`
 }
 
 // peerUsers lists this server's own users for a paired peer. Shadow users are never re-exported.
@@ -105,7 +109,7 @@ func (s *Server) peerUsers(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]peerUserDTO, 0, len(users))
 	for _, u := range users {
-		out = append(out, peerUserDTO{ID: u.ID, Username: u.Username})
+		out = append(out, peerUserDTO{ID: u.ID, Username: u.Username, AvatarUpdatedAt: u.AvatarUpdatedAt})
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"items": out})
 }
@@ -133,6 +137,10 @@ func (s *Server) syncPeerUsers(ctx context.Context, peer store.Peer) (int, error
 		}
 		seen[u.ID] = true
 	}
+	avatars, err := s.fetchPeerAvatars(ctx, peer, list.Items)
+	if err != nil {
+		return 0, err
+	}
 
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
@@ -153,12 +161,119 @@ func (s *Server) syncPeerUsers(ctx context.Context, peer store.Peer) (int, error
 				return err
 			}
 		}
+		// A listed ID that belongs to a local user or to another peer was not upserted: its avatar is left alone.
+		owned, err := q.ListRemoteUserIDs(ctx, &peer.ID)
+		if err != nil {
+			return err
+		}
+		mine := make(map[uuid.UUID]bool, len(owned))
+		for _, id := range owned {
+			mine[id] = true
+		}
+		for _, a := range avatars {
+			if !mine[a.userID] {
+				continue
+			}
+			if a.data == nil {
+				err = q.DeleteUserAvatar(ctx, a.userID)
+			} else {
+				err = q.UpsertUserAvatar(ctx, store.UpsertUserAvatarParams{UserID: a.userID, Data: a.data})
+			}
+			if err != nil {
+				return err
+			}
+			if _, err := q.SetUserAvatarUpdatedAt(ctx, store.SetUserAvatarUpdatedAtParams{ID: a.userID, AvatarUpdatedAt: a.updatedAt}); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 	if err != nil {
 		return 0, err
 	}
 	return len(list.Items), nil
+}
+
+// peerAvatar is a shadow user avatar to store; a nil data removes it.
+type peerAvatar struct {
+	userID    uuid.UUID
+	updatedAt *time.Time
+	data      []byte
+}
+
+// fetchPeerAvatars downloads the avatars that changed on the peer since the last sync. Shadow users are compared on their
+// stored avatarUpdatedAt, so an unchanged avatar is not downloaded again. An avatar that cannot be downloaded is skipped
+// and retried at the next sync: it must not fail the user sync.
+func (s *Server) fetchPeerAvatars(ctx context.Context, peer store.Peer, users []peerUserDTO) ([]peerAvatar, error) {
+	ids := make([]uuid.UUID, len(users))
+	for i, u := range users {
+		ids[i] = u.ID
+	}
+	rows, err := s.q.ListUserAvatarVersions(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	known := make(map[uuid.UUID]store.ListUserAvatarVersionsRow, len(rows))
+	for _, row := range rows {
+		known[row.ID] = row
+	}
+	var out []peerAvatar
+	for _, u := range users {
+		row, exists := known[u.ID]
+		if exists && (row.OriginPeerID == nil || *row.OriginPeerID != peer.ID) {
+			// A local user or another peer's user: the sync will not upsert it either.
+			continue
+		}
+		if sameTime(row.AvatarUpdatedAt, u.AvatarUpdatedAt) {
+			continue
+		}
+		if u.AvatarUpdatedAt == nil {
+			out = append(out, peerAvatar{userID: u.ID})
+			continue
+		}
+		data, err := s.fetchPeerAvatar(ctx, peer, u)
+		if err != nil {
+			slog.WarnContext(ctx, "peer avatar download failed", "peer_id", peer.ID, "user_id", u.ID, "error", err)
+			continue
+		}
+		out = append(out, peerAvatar{userID: u.ID, updatedAt: u.AvatarUpdatedAt, data: data})
+	}
+	return out, nil
+}
+
+// fetchPeerAvatar reads one avatar from the peer's public image endpoint and re-encodes it like a local upload.
+func (s *Server) fetchPeerAvatar(ctx context.Context, peer store.Peer, u peerUserDTO) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, peerTimeout)
+	defer cancel()
+	target := peer.Url + "/api/v1/images/avatars/" + u.ID.String() + "?v=" + url.QueryEscape(u.AvatarUpdatedAt.Format(time.RFC3339Nano))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
+	}
+	s.signPeerRequest(req)
+	resp, err := s.httpClient().Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, peerStatusError(resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxAvatarBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxAvatarBytes {
+		return nil, errInvalidPeerData
+	}
+	return processAvatar(data)
+}
+
+func sameTime(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Equal(*b)
 }
 
 // refreshStalePeerUsers claims the peers due for a user sync and re-reads them in the background.

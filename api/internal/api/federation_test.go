@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -25,6 +26,9 @@ type fakePeer struct {
 	users []peerUserDTO
 	// unpaired makes signed endpoints answer 401, like a peer that has not added this server.
 	unpaired bool
+	// avatars is served by GET /api/v1/images/avatars/{id}; avatarDownloads counts those requests.
+	avatars         map[uuid.UUID][]byte
+	avatarDownloads atomic.Int32
 }
 
 func newFakePeer(t *testing.T) *fakePeer {
@@ -57,6 +61,17 @@ func newFakePeer(t *testing.T) *fakePeer {
 			users = []peerUserDTO{}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"items": users})
+	})
+	mux.HandleFunc("GET /api/v1/images/avatars/{id}", func(w http.ResponseWriter, r *http.Request) {
+		p.avatarDownloads.Add(1)
+		id, err := uuid.Parse(r.PathValue("id"))
+		data, ok := p.avatars[id]
+		if err != nil || !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(data)
 	})
 	p.handler = mux
 	p.srv = httptest.NewTLSServer(mux)

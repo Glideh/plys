@@ -131,12 +131,13 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User,
 }
 
 const listLocalUsers = `-- name: ListLocalUsers :many
-SELECT id, username FROM users WHERE origin_peer_id IS NULL ORDER BY lower(username)
+SELECT id, username, avatar_updated_at FROM users WHERE origin_peer_id IS NULL ORDER BY lower(username)
 `
 
 type ListLocalUsersRow struct {
-	ID       uuid.UUID
-	Username string
+	ID              uuid.UUID
+	Username        string
+	AvatarUpdatedAt *time.Time
 }
 
 // Public listing served to paired peers: no credential or contact data.
@@ -149,7 +150,7 @@ func (q *Queries) ListLocalUsers(ctx context.Context) ([]ListLocalUsersRow, erro
 	var items []ListLocalUsersRow
 	for rows.Next() {
 		var i ListLocalUsersRow
-		if err := rows.Scan(&i.ID, &i.Username); err != nil {
+		if err := rows.Scan(&i.ID, &i.Username, &i.AvatarUpdatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -213,6 +214,36 @@ func (q *Queries) ListRemoteUserIDs(ctx context.Context, originPeerID *uuid.UUID
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserAvatarVersions = `-- name: ListUserAvatarVersions :many
+SELECT id, origin_peer_id, avatar_updated_at FROM users WHERE id = ANY($1::uuid[])
+`
+
+type ListUserAvatarVersionsRow struct {
+	ID              uuid.UUID
+	OriginPeerID    *uuid.UUID
+	AvatarUpdatedAt *time.Time
+}
+
+func (q *Queries) ListUserAvatarVersions(ctx context.Context, ids []uuid.UUID) ([]ListUserAvatarVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listUserAvatarVersions, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUserAvatarVersionsRow
+	for rows.Next() {
+		var i ListUserAvatarVersionsRow
+		if err := rows.Scan(&i.ID, &i.OriginPeerID, &i.AvatarUpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

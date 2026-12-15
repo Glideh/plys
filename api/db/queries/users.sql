@@ -22,10 +22,13 @@ SELECT * FROM users WHERE lower(username) = lower(@username) AND origin_peer_id 
 
 -- name: ListLocalUsers :many
 -- Public listing served to paired peers: no credential or contact data.
-SELECT id, username FROM users WHERE origin_peer_id IS NULL ORDER BY lower(username);
+SELECT id, username, avatar_updated_at FROM users WHERE origin_peer_id IS NULL ORDER BY lower(username);
 
 -- name: ListRemoteUserIDs :many
 SELECT id FROM users WHERE origin_peer_id = @origin_peer_id;
+
+-- name: ListUserAvatarVersions :many
+SELECT id, origin_peer_id, avatar_updated_at FROM users WHERE id = ANY(@ids::uuid[]);
 
 -- name: UpsertRemoteUser :exec
 INSERT INTO users (id, username, password_hash, role, origin_peer_id)
