@@ -18,6 +18,7 @@ import PosterCard from '@/components/PosterCard.vue'
 import HorizontalRail from '@/components/HorizontalRail.vue'
 import TmdbCollectionRail from '@/components/TmdbCollectionRail.vue'
 import { useErrorMessage } from '@/composables/useErrorMessage'
+import { useMenuInViewport } from '@/composables/useMenuInViewport'
 import { useAuthStore } from '@/stores/auth'
 import { channelLayout, formatBytes, formatRuntime, languageKey, languageName } from '@/utils/format'
 import { formatClock } from '@/utils/player'
@@ -56,6 +57,9 @@ const infoOpen = ref(false)
 const refreshing = ref(false)
 const actionsOpen = ref(false)
 const actionsMenu = ref<HTMLElement | null>(null)
+const actionsPanel = ref<HTMLElement | null>(null)
+// On narrow viewports the button can sit near the right edge: keep the menu on screen.
+const actionsPanelStyle = useMenuInViewport(actionsPanel, actionsOpen)
 const route = useRoute()
 // Null when this server holds the item; otherwise the paired server the page is read from.
 const server = serverFromQuery(route.query)
@@ -518,8 +522,10 @@ async function onMatched(merged: boolean) {
                 </BaseButton>
                 <div
                   v-if="actionsOpen"
+                  ref="actionsPanel"
                   role="menu"
-                  class="absolute left-0 z-20 mt-2 w-64 rounded-lg bg-surface-800 p-1 shadow-lg ring-1 ring-white/10"
+                  :style="actionsPanelStyle"
+                  class="absolute left-0 z-20 mt-2 w-64 max-w-[calc(100vw-1rem)] rounded-lg bg-surface-800 p-1 shadow-lg ring-1 ring-white/10"
                   @click="actionsOpen = false"
                 >
                   <button v-if="hasLocation" type="button" role="menuitem" class="block w-full rounded-md px-3 py-2 text-left text-sm text-slate-300 transition hover:bg-white/5 hover:text-slate-100" @click="infoOpen = true">
