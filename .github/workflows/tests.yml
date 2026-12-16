@@ -1,4 +1,5 @@
-# Tests: Go vet + tests (with PostgreSQL and ffmpeg), web type checks + tests, Android TV and phone unit tests + lint.
+# Tests: Go vet + tests (with PostgreSQL and ffmpeg), web type checks + tests, Android TV and phone unit tests + lint,
+# iOS unit tests on a simulator.
 # On a push to develop whose VERSION differs from master's, a green run then promotes the commit: master is
 # fast-forwarded to it and the Release workflow is started on master. master only receives tested commits
 # this way, so it has no push trigger here and the release does not run the tests again.
@@ -121,9 +122,24 @@ jobs:
           path: ${{ matrix.dir }}/app/build/reports/
           if-no-files-found: ignore
 
+  ios:
+    name: iOS (unit tests)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v7
+      - name: Generate the Xcode project
+        run: brew install xcodegen && xcodegen generate
+      - name: Run unit tests
+        run: |
+          device="$(xcrun simctl list devices available -j | python3 -c 'import json, sys; devices = json.load(sys.stdin)["devices"]; print(next(d["udid"] for runtime, entries in devices.items() if "iOS" in runtime for d in entries if d["name"].startswith("iPhone")))')"
+          xcodebuild test -project Plys.xcodeproj -scheme Plys -destination "id=$device" CODE_SIGNING_ALLOWED=NO
+
   promote:
     name: Promote to master
-    needs: [api, web, android]
+    needs: [api, web, android, ios]
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-24.04
     permissions:

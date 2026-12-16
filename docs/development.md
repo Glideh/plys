@@ -52,6 +52,17 @@ docker compose --profile android run --rm android-mobile-build :app:testDebugUni
 
 See the [Android TV README](../android-tv/README.md) for the emulator, installing on a TV and signing, and the [Android phone README](../android/README.md).
 
+### iOS
+
+The iPhone and iPad app (`ios/`) needs a Mac with Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen); it is not built in Docker. The Xcode project is generated from `ios/project.yml` and is not versioned:
+
+```sh
+cd ios && xcodegen generate
+xcodebuild test -project Plys.xcodeproj -scheme Plys -destination 'platform=iOS Simulator,name=iPhone 17'
+```
+
+See the [iOS README](../ios/README.md).
+
 ### Federation
 
 `docker compose -f deploy/compose/compose.peer.yaml up -d` starts a second, independent instance on the same machine (front-end :5175, API :8081) to test server pairing.
@@ -62,7 +73,8 @@ See the [Android TV README](../android-tv/README.md) for the emulator, installin
 - `web/`: Vue 3, Vite, TypeScript, Pinia, Tailwind and vue-i18n. Translations in `web/src/i18n` (`en`, `fr`, `pt-BR`).
 - `android-tv/`: Android TV client (Kotlin, Compose for TV, Media3).
 - `android/`: Android phone client (Kotlin, Compose, Media3, DLNA casting), based on the TV app.
-- `docs/openapi.yaml`: the API contract shared by the web and Android clients.
+- `ios/`: iPhone and iPad client (Swift, SwiftUI, AVFoundation, AirPlay), based on the Android phone app.
+- `docs/openapi.yaml`: the API contract shared by the web, Android and iOS clients.
 - `deploy/compose/compose.minimal.yaml` and `deploy/compose/compose.prod.yaml`: the two end-user compose files, embedded verbatim in the README as its first and second `yaml` blocks. Update the README when editing them: the release checks refuse to publish if they differ.
 
 Horizontal web lists use `HorizontalRail`: hidden scrollbars, native touchpad/touch and keyboard scrolling, and previous/next buttons overlaid at the left/right edges when content overflows, without adding a row. Only the buttons intercept pointer events; the rest of the overlay leaves cards and scrolling accessible. Buttons move by the number of whole cards that fit in the viewport and respect reduced-motion preferences. Vertical scrollbars remain unchanged.
@@ -71,7 +83,7 @@ Horizontal web lists use `HorizontalRail`: hidden scrollbars, native touchpad/to
 
 Commit messages follow `Area - Summary` (for example `Release - 0.7.4`).
 
-1. On `develop`, run `./scripts/bump.sh [patch|minor|major]` (minor by default). It writes the version to `VERSION` and to the files that repeat it (web package, OpenAPI, `.env.example`, README, the TV app's `versionName`/`versionCode` and the phone app's version, from which its version code is derived).
+1. On `develop`, run `./scripts/bump.sh [patch|minor|major]` (minor by default). It writes the version to `VERSION` and to the files that repeat it (web package, OpenAPI, `.env.example`, README, the TV app's `versionName`/`versionCode`, the phone app's version, from which its version code is derived, and the iOS app's `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` in `ios/project.yml`).
 2. Commit and push to `develop`.
 3. The **Tests** workflow runs. When it passes and `VERSION` differs from `master`'s, it fast-forwards `master` to that commit and starts the **Release** workflow, which builds the Android TV and phone APKs and the Docker images, tags `x.y.z` and creates the GitHub release with `plys-tv.apk`, `plys-mobile.apk` and notes grouped by area. Each app updates itself from the APK with its own name.
 

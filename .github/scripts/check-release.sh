@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks the repository can be released and prints the version: VERSION holds x.y.z with numbers below 1000 (the
-# phone app derives its version code from it), both Android apps carry it (scripts/bump.sh writes it), and the
-# README embeds the two deploy Compose files verbatim (its first and second YAML blocks).
+# phone apps derive their version code from it), both Android apps and the iOS app carry it (scripts/bump.sh writes
+# it), and the README embeds the two deploy Compose files verbatim (its first and second YAML blocks).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -17,6 +17,11 @@ for pair in "versionName:android-tv/app/build.gradle.kts" "val appVersion:androi
     exit 1
   fi
 done
+
+if ! grep -Eq "^    MARKETING_VERSION: \"${version//./\\.}\"$" ios/project.yml; then
+  echo "ios/project.yml does not carry version $version: run scripts/bump.sh." >&2
+  exit 1
+fi
 
 readme_block() { awk -v n="$1" '/^```yaml$/{c++; f=(c==n); next} /^```$/{f=0} f' README.md; }
 for pair in "1:deploy/compose/compose.minimal.yaml" "2:deploy/compose/compose.prod.yaml"; do

@@ -83,7 +83,7 @@ function mediaTitle({ media }: PlaybackHistoryEntry) {
   return [media.seriesTitle, number, title].filter(Boolean).join(' · ')
 }
 
-const PLATFORM_ICONS = { web: Globe, androidtv: Tv, android: Smartphone, other: MonitorPlay }
+const PLATFORM_ICONS = { web: Globe, androidtv: Tv, android: Smartphone, ios: Smartphone, other: MonitorPlay }
 
 /** Copied, transcoded or absent, for the video and audio icons of a history entry. */
 function trackState(details: PlaybackDetails, track: 'video' | 'audio') {

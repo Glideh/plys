@@ -71,7 +71,7 @@ export interface AdminPlaybackSession extends PlaybackDetails {
   lastAccess: string
 }
 
-export type PlaybackPlatform = 'web' | 'androidtv' | 'android' | 'other'
+export type PlaybackPlatform = 'web' | 'androidtv' | 'android' | 'ios' | 'other'
 
 /** Sessions of a user, file and platform that follow each other closely (seeks, track changes) share an entry. */
 export interface PlaybackHistoryEntry extends PlaybackDetails {

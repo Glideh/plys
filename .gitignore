@@ -13,6 +13,9 @@ android/.kotlin/
 android/**/build/
 android/local.properties
 android/*.keystore
+ios/*.xcodeproj/
+ios/build/
+ios/DerivedData/
 
 # Claude Code
 CLAUDE.md

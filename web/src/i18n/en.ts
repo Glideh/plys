@@ -303,7 +303,7 @@ export default {
       averageSpeed: 'Average speed: {speed}',
       slow: 'FFmpeg was slower than playback on average',
       fast: 'FFmpeg kept up with playback on average',
-      platforms: { web: 'Web', androidtv: 'Android TV', android: 'Android', other: 'Other' },
+      platforms: { web: 'Web', androidtv: 'Android TV', android: 'Android', ios: 'iOS', other: 'Other' },
       video: { copy: 'Video copied', transcode: 'Video transcoded' },
       audio: { copy: 'Audio copied', transcode: 'Audio transcoded' },
     },

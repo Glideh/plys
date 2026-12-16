@@ -16,6 +16,7 @@ func TestPlaybackPlatform(t *testing.T) {
 		"Plys-TV/0.8.0":      playback.PlatformAndroidTV,
 		"okhttp/4.12.0":      playback.PlatformAndroidTV,
 		"Plys-Android/1.0.0": playback.PlatformAndroid,
+		"Plys-iOS/0.7.17":    playback.PlatformIOS,
 		"":                   playback.PlatformOther,
 		"curl/8.5.0":         playback.PlatformOther,
 	} {

@@ -39,6 +39,8 @@ code="$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' "$gradle")"
 sed -i "s/versionName = \"[^\"]*\"/versionName = \"$new\"/; s/versionCode = $code\$/versionCode = $((code + 1))/" "$gradle"
 # The phone app derives its version code from its version.
 sed -i "s/^val appVersion = \"[^\"]*\"\$/val appVersion = \"$new\"/" android/app/build.gradle.kts
+# The iOS app's build number is derived the same way.
+sed -i "s/^    MARKETING_VERSION: .*/    MARKETING_VERSION: \"$new\"/; s/^    CURRENT_PROJECT_VERSION: .*/    CURRENT_PROJECT_VERSION: \"$((major * 1000000 + minor * 1000 + patch))\"/" ios/project.yml
 
 echo "$new" > VERSION
 

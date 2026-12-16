@@ -1,0 +1,91 @@
+# The Xcode project of the iOS app, generated with XcodeGen (`xcodegen generate` in this folder): Plys.xcodeproj is
+# not versioned. scripts/bump.sh writes MARKETING_VERSION and CURRENT_PROJECT_VERSION.
+name: Plys
+options:
+  bundleIdPrefix: fr.plys
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "0.7.17"
+    CURRENT_PROJECT_VERSION: "7017"
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEAD_CODE_STRIPPING: YES
+targets:
+  Plys:
+    type: application
+    platform: iOS
+    sources:
+      - path: Plys
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.plys.mobile
+        PRODUCT_NAME: Plys
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Plys/Info.plist
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: Plys/Info.plist
+      properties:
+        CFBundleDisplayName: Plys
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, fr, pt-BR]
+        ITSAppUsesNonExemptEncryption: false
+        LSRequiresIPhoneOS: true
+        UIApplicationSupportsIndirectInputEvents: true
+        UIRequiresFullScreen: false
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIUserInterfaceStyle: Dark
+        UIAppFonts: [Nunito.ttf]
+        # The player keeps playing on AirPlay devices while the phone is locked.
+        UIBackgroundModes: [audio]
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: BrandMark
+          UIImageRespectsSafeAreaInsets: true
+        # Self-hosted servers are often reached over HTTP on the local network; the sign-in form warns about it.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Plys connects to your media server on the local network.
+        # The app stays upright on a phone, the player rotates; tablets follow the device.
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+  PlysTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: PlysTests
+    dependencies:
+      - target: Plys
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.plys.mobile.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Plys.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Plys
+        BUNDLE_LOADER: $(TEST_HOST)
+schemes:
+  Plys:
+    build:
+      targets:
+        Plys: all
+        PlysTests: [test]
+    test:
+      targets: [PlysTests]
+      gatherCoverageData: false

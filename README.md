@@ -235,6 +235,10 @@ The app runs on Android phones, Android 8.0 or newer.
 
 The app then checks for new releases by itself and offers them in the top bar's menu. Installations of 0.1.x, released from the former `plys-android` repository, update by installing `plys-mobile.apk` once by hand. More details in the [Android phone README](android/README.md).
 
+## iPhone and iPad
+
+The app runs on iOS and iPadOS 17 or newer. It is not published on the App Store yet: build it from `ios/` with Xcode, as described in the [iOS README](ios/README.md), then sign in with the server address and an account created on the web.
+
 ## Exposing Plys to the internet
 
 > **Warning:** Until the administrator account is created, the first visitor can claim the server and, with it, read the media folders and pair it with any server. Create the account on the local network before opening any port.
