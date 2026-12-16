@@ -85,7 +85,7 @@ Commit messages follow `Area - Summary` (for example `Release - 0.7.4`).
 
 1. On `develop`, run `./scripts/bump.sh [patch|minor|major]` (minor by default). It writes the version to `VERSION` and to the files that repeat it (web package, OpenAPI, `.env.example`, README, the TV app's `versionName`/`versionCode`, the phone app's version, from which its version code is derived, and the iOS app's `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` in `ios/project.yml`).
 2. Commit and push to `develop`.
-3. The **Tests** workflow runs. When it passes and `VERSION` differs from `master`'s, it fast-forwards `master` to that commit and starts the **Release** workflow, which builds the Android TV and phone APKs and the Docker images, tags `x.y.z` and creates the GitHub release with `plys-tv.apk`, `plys-mobile.apk` and notes grouped by area. Each app updates itself from the APK with its own name.
+3. The **Tests** workflow runs. When it passes and `VERSION` differs from `master`'s, it fast-forwards `master` to that commit and starts the **Release** workflow, which builds the Android TV and phone APKs, the unsigned iOS IPA and the Docker images, tags `x.y.z` and creates the GitHub release with `plys-tv.apk`, `plys-mobile.apk`, `plys-ios.ipa` and notes grouped by area. Each Android app updates itself from the APK with its own name; the IPA is installed by hand with a sideloading tool.
 
 Never commit to `master` directly. The Release workflow can also be started by hand on `master` to re-run the current version.
 

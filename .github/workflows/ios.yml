@@ -1,0 +1,46 @@
+# iOS: builds the unsigned release IPA of the iPhone and iPad app (ios/) and uploads it as the `ios-ipa` artifact,
+# holding `plys-ios.ipa`.
+# Called by the Release workflow, which attaches it to the GitHub release. The IPA is not signed: it is meant for
+# sideloading tools (AltStore, SideStore, Sideloadly...), which sign it with the user's own Apple ID on install.
+name: iOS
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    name: Build IPA
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v7
+      - name: Generate the Xcode project
+        run: brew install xcodegen && xcodegen generate
+      - name: Build
+        run: |
+          xcodebuild build -project Plys.xcodeproj -scheme Plys -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/ios-build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      # An IPA is a zip holding the app under Payload/; ditto keeps the bundle's symlinks and permissions, without
+      # macOS resource forks or extended attributes (no __MACOSX entries).
+      - name: Package the IPA
+        run: |
+          app="$RUNNER_TEMP/ios-build/Build/Products/Release-iphoneos/Plys.app"
+          if [ ! -d "$app" ]; then
+            echo "::error::$app was not built."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" "$RUNNER_TEMP/out"
+          cp -R "$app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && ditto -c -k --norsrc --noextattr --keepParent Payload "$RUNNER_TEMP/out/plys-ios.ipa")
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios-ipa
+          path: ${{ runner.temp }}/out/plys-ios.ipa
+          if-no-files-found: error

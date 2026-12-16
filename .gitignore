@@ -16,6 +16,8 @@ android/*.keystore
 ios/*.xcodeproj/
 ios/build/
 ios/DerivedData/
+ios/Payload/
+ios/*.ipa
 
 # Claude Code
 CLAUDE.md

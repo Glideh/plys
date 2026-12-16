@@ -43,6 +43,19 @@ open Plys.xcodeproj
 
 Pick a development team in the target's *Signing & Capabilities* to run it on a device.
 
+## Release
+
+The Release workflow (`.github/workflows/ios.yml`) builds the app without signing and attaches it to each GitHub
+release as `plys-ios.ipa`. Sideloading tools (AltStore, SideStore, Sideloadly...) sign it with the user's Apple ID
+when installing it. The same build by hand:
+
+```sh
+xcodebuild build -project Plys.xcodeproj -scheme Plys -configuration Release -destination 'generic/platform=iOS' \
+  -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/Plys.app Payload/
+ditto -c -k --norsrc --noextattr --keepParent Payload plys-ios.ipa
+```
+
 ## Tests
 
 ```sh
