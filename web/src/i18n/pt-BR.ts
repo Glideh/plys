@@ -163,6 +163,7 @@ export default {
     subtitles: 'Legendas',
     none: 'Nenhuma',
     forced: 'forçada',
+    subtitleTranscode: 'Exige transcodificação no servidor (legendas gravadas na imagem)',
     originalVersion: 'original',
     unreadable: 'Arquivo ilegível',
     fileName: 'Arquivo | Arquivos',

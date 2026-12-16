@@ -18,6 +18,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.window.Dialog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
@@ -162,6 +163,10 @@ fun versionChoiceLabel(choice: VersionChoice, withServer: Boolean): String {
 @Composable
 fun MediaTrack.subtitleLabel(): String = if (forced) "${trackLabel()} (${stringResource(R.string.forced)})" else trackLabel()
 
+/** Image subtitles (PGS, VobSub) are burned into the picture, so the server has to transcode the video. */
+@Composable
+fun MediaTrack.transcodeWarning(): String? = if (imageBased) stringResource(R.string.subtitle_transcode) else null
+
 /** An audio track's label, marked when it is in the original language of [item]. */
 @Composable
 fun MediaTrack.audioLabel(item: ItemDetail): String {
@@ -230,7 +235,7 @@ fun PlaybackSelectionControls(screen: Screen.Detail, model: CatalogViewModel) {
             val off = chosen.subtitleIndex == null && chosen.externalSubtitleId == null
             item { Choice(none, off) { model.selectPlayback(chosen.copy(subtitleIndex = null, externalSubtitleId = null)); menu = "" } }
             items(subtitles, key = { it.index }) { track ->
-                Choice(track.subtitleLabel(), track.index == chosen.subtitleIndex) {
+                Choice(track.subtitleLabel(), track.index == chosen.subtitleIndex, warning = track.transcodeWarning()) {
                     model.selectPlayback(chosen.copy(subtitleIndex = track.index, externalSubtitleId = null)); menu = ""
                 }
             }
@@ -262,11 +267,18 @@ private fun SelectionLine(name: String, value: String, tall: Boolean, onClick: (
     }
 }
 
-/** One entry of a choice dialog; the current one is checked and takes the focus when the dialog opens. */
+/**
+ * One entry of a choice dialog; the current one is checked and takes the focus when the dialog opens.
+ * A [warning] shows a warning sign before the check, described by that text.
+ */
 @Composable
-fun Choice(label: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+fun Choice(label: String, selected: Boolean, enabled: Boolean = true, warning: String? = null, onClick: () -> Unit) {
     PlysButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().focusInitially(selected)) {
         Text(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (warning != null) {
+            androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+            Icon(Icons.Outlined.WarningAmber, contentDescription = warning, tint = Plys.Warning, modifier = Modifier.size(22.dp))
+        }
         androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
         Box(Modifier.size(22.dp)) {
             if (selected) Icon(Icons.Outlined.Check, contentDescription = null, tint = androidx.compose.material3.LocalContentColor.current, modifier = Modifier.fillMaxSize())

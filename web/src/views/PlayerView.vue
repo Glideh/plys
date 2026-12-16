@@ -630,7 +630,12 @@ function pickExternal(sub: ExternalSubtitle) {
               </li>
               <li v-for="s in version?.subtitles ?? []" :key="s.index" role="none">
                 <button type="button" role="menuitemradio" :aria-checked="s.index === subtitleIndex" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-white/10" @click="pick('subtitles', s.index)">
-                  <span class="w-4 text-accent-400">{{ s.index === subtitleIndex ? '✓' : '' }}</span>{{ trackLabel(s) }}
+                  <span class="w-4 shrink-0 text-accent-400">{{ s.index === subtitleIndex ? '✓' : '' }}</span>
+                  <span class="min-w-0 flex-1">{{ trackLabel(s) }}</span>
+                  <span v-if="s.imageBased" class="shrink-0 text-amber-400" :title="t('catalog.subtitleTranscode')" data-testid="subtitle-transcode">
+                    <svg viewBox="0 0 20 20" fill="currentColor" class="size-4" aria-hidden="true"><path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495ZM10 5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 5Zm0 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clip-rule="evenodd" /></svg>
+                    <span class="sr-only">{{ t('catalog.subtitleTranscode') }}</span>
+                  </span>
                 </button>
               </li>
               <li v-for="s in externalSubtitles" :key="s.id" role="none" class="flex items-center">

@@ -8,6 +8,7 @@
     <string name="none">Aucun</string>
     <string name="original_version">VO</string>
     <string name="forced">forcés</string>
+    <string name="subtitle_transcode">Nécessite un transcodage sur le serveur (sous-titres incrustés dans l’image)</string>
     <string name="cast">Acteurs</string>
     <string name="error_home_unavailable">Ce serveur ne fournit pas l’API de l’accueil. Vérifiez son adresse et mettez à jour le serveur Plys. Les catalogues restent accessibles.</string>
     <string name="title_count_pending">Titres : —</string>

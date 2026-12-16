@@ -163,6 +163,7 @@ export default {
     subtitles: 'Subtitles',
     none: 'None',
     forced: 'forced',
+    subtitleTranscode: 'Requires transcoding on the server (subtitles burned into the picture)',
     originalVersion: 'original',
     unreadable: 'Unreadable file',
     fileName: 'File | Files',

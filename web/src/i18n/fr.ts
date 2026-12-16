@@ -161,6 +161,7 @@ export default {
     subtitles: 'Sous-titres',
     none: 'Aucun',
     forced: 'forcés',
+    subtitleTranscode: 'Nécessite un transcodage sur le serveur (sous-titres incrustés dans l’image)',
     originalVersion: 'VO',
     unreadable: 'Fichier illisible',
     fileName: 'Fichier | Fichiers',

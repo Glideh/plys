@@ -215,8 +215,14 @@ function versionLabel(c: VersionChoice): string {
 }
 
 function subtitleLabel(s: Track): string {
-  return trackLabel(s) + (s.forced ? ` (${t('catalog.forced')})` : '')
+  // An <option> cannot hold an icon: image subtitles get a warning sign, explained by the note under the list.
+  return trackLabel(s) + (s.forced ? ` (${t('catalog.forced')})` : '') + (s.imageBased ? ' ⚠' : '')
 }
+/** Image subtitles (PGS, VobSub) are burned into the picture, so the server has to transcode the video. */
+const subtitleNeedsTranscode = computed(() => {
+  const choice = subtitleChoice.value
+  return choice.startsWith('i') && !!version.value?.subtitles.find((s) => `i${s.index}` === choice)?.imageBased
+})
 function externalLabel(s: ExternalSubtitle): string {
   return [languageName(s.language, locale.value) ?? s.language, s.hearingImpaired ? t('subtitleSearch.hearingImpairedShort') : null, s.release]
     .filter(Boolean)
@@ -573,10 +579,18 @@ async function onMatched(merged: boolean) {
                   :class="selectClass"
                 >
                   <option value="">{{ t('catalog.none') }}</option>
-                  <option v-for="s in version.subtitles" :key="s.index" :value="`i${s.index}`">{{ subtitleLabel(s) }}</option>
+                  <option
+                    v-for="s in version.subtitles"
+                    :key="s.index"
+                    :value="`i${s.index}`"
+                    :title="s.imageBased ? t('catalog.subtitleTranscode') : undefined"
+                  >
+                    {{ subtitleLabel(s) }}
+                  </option>
                   <option v-for="s in version.externalSubtitles ?? []" :key="s.id" :value="`e${s.id}`">{{ externalLabel(s) }}</option>
                 </select>
                 <span v-else :class="readonlyClass">{{ t('catalog.none') }}</span>
+                <p v-if="subtitleNeedsTranscode" class="mt-1 text-xs text-amber-400" data-testid="subtitle-transcode">⚠ {{ t('catalog.subtitleTranscode') }}</p>
               </dd>
               <template v-if="version.error">
                 <dt class="text-amber-400">{{ t('catalog.unreadable') }}</dt>
