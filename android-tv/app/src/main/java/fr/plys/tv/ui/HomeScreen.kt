@@ -26,6 +26,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.graphicsLayer
@@ -119,8 +122,41 @@ class HomeNavigation {
     private val rows = mutableMapOf<String, LazyListState>()
     internal var focused: Pair<String, String>? = null
     internal var typed by mutableStateOf(false)
+    /** The focusable elements as last shown, row by row, to find where the focused one was once it is gone. */
+    internal var shown: HomeRows = emptyList()
+    /** The element that takes the focus because the focused one left the screen. */
+    internal var replacement by mutableStateOf<Pair<String, String>?>(null)
+
+    /**
+     * When the element that held the focus is no longer shown (a title marked as watched leaves the resume row while
+     * the home is refreshed), another one must take the focus: otherwise nothing on screen holds it and the rail does.
+     */
+    internal fun update(rows: HomeRows) {
+        if (rows == shown) return
+        homeFocusReplacement(focused, shown, rows) { row(it).firstVisibleItemIndex }?.let { replacement = it }
+        shown = rows
+    }
 
     fun row(key: String): LazyListState = rows.getOrPut(key) { LazyListState() }
+}
+
+/** The keys of the focusable elements of the home, row by row, in screen order. */
+internal typealias HomeRows = List<Pair<String, List<String>>>
+
+/**
+ * The element that replaces [focused] once it is missing from [current]: the one now at its place in its row, else
+ * the visible one of the row that took the row's place, else of the row before. Null while [focused] is still shown.
+ */
+internal fun homeFocusReplacement(focused: Pair<String, String>?, previous: HomeRows, current: HomeRows, firstVisible: (String) -> Int = { 0 }): Pair<String, String>? {
+    val (row, item) = focused ?: return null
+    val rows = current.filter { it.second.isNotEmpty() }
+    if (rows.isEmpty() || rows.any { it.first == row && item in it.second }) return null
+    fun at(key: String, index: Int) = rows.firstOrNull { it.first == key }?.let { (_, items) -> key to items[index.coerceIn(0, items.lastIndex)] }
+    val position = previous.indexOfFirst { it.first == row }
+    at(row, previous.getOrNull(position)?.second?.indexOf(item) ?: 0)?.let { return it }
+    val after = previous.drop(position + 1).map { it.first }
+    val before = previous.take(maxOf(position, 0)).map { it.first }.reversed()
+    return (after + before).firstNotNullOfOrNull { key -> at(key, firstVisible(key)) } ?: at(rows.first().first, 0)
 }
 
 @Composable
@@ -128,7 +164,15 @@ private fun Modifier.homeFocus(navigation: HomeNavigation?, row: String, item: S
     if (navigation == null) return focusInitially(requestInitial)
     val target = row to item
     val restore = remember(navigation) { navigation.focused?.let { it == target } ?: requestInitial }
-    return focusInitially(restore).onFocusChanged { if (it.hasFocus) navigation.focused = target }
+    val requester = remember { FocusRequester() }
+    val replaces = navigation.replacement == target
+    LaunchedEffect(replaces) { if (replaces) requester.requestFocus() }
+    return focusInitially(restore).focusRequester(requester).onFocusChanged {
+        if (it.hasFocus) {
+            navigation.focused = target
+            navigation.replacement = null
+        }
+    }
 }
 
 /**
@@ -147,6 +191,9 @@ fun HomeScreen(
     // Once the viewer has typed, rows that come and go with the results must not take the focus from the field.
     BackHandler(search.query.isNotEmpty()) { model.clearSearch() }
     val firstRail = data.continueWatching.ifEmpty { data.nextUp }
+    val pinnedLibraries = libraries.filter { it.pinned == true }
+    val rows = homeRows(data, recent, search, pinnedLibraries)
+    SideEffect { navigation.update(rows) }
     LazyColumn(Modifier.fillMaxSize(), state = navigation.column, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 8.dp, bottom = 48.dp)) {
         item("search") { GlobalSearchField(search, modifier = Modifier.homeFocus(navigation, "search", "field")) { navigation.typed = true; model.search(it) } }
         if (search.active) {
@@ -179,7 +226,6 @@ fun HomeScreen(
                 }
             }
         }
-        val pinnedLibraries = libraries.filter { it.pinned == true }
         if (pinnedLibraries.isNotEmpty()) item("library-shortcuts") {
             LazyRow(Modifier.glowBleed(), state = navigation.row("library-shortcuts"),
                 horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = HomeRowPadding) {
@@ -206,6 +252,20 @@ fun HomeScreen(
             }
         }
     }
+}
+
+private fun homeRows(data: HomeResponse, recent: Map<CatalogKind, List<ItemCard>>, search: SearchState, pinnedLibraries: List<Library>): HomeRows {
+    val field = "search" to listOf("field")
+    if (search.active) return listOf(field) + search.result?.groups.orEmpty().filter { it.catalogKind != null }.map { group ->
+        "search-${group.kind}" to group.items.map { it.id } + listOfNotNull("all".takeIf { group.total > group.items.size })
+    }
+    return listOf(
+        field,
+        "continue" to data.continueWatching.map { it.source.serverId + it.id },
+        "next" to data.nextUp.map { it.source.serverId + it.id },
+        "libraries" to CatalogKind.entries.map { it.value } + "all",
+        "library-shortcuts" to pinnedLibraries.map { it.id },
+    ) + CatalogKind.entries.map { kind -> "recent-${kind.value}" to recent[kind].orEmpty().map { it.id } }
 }
 
 /**
