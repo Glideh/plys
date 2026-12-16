@@ -183,6 +183,7 @@ export default {
     libraryFilter: 'Library',
     allLibraries: 'All libraries',
     unidentified: 'Unidentified',
+    download: 'Download file',
     fixMatch: 'Fix identification',
     refresh: 'Refresh metadata',
     matchSearch: 'Title',

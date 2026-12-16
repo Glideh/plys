@@ -181,6 +181,7 @@ export default {
     libraryFilter: 'Bibliothèque',
     allLibraries: 'Toutes les bibliothèques',
     unidentified: 'Non identifié',
+    download: 'Télécharger le fichier',
     fixMatch: 'Corriger l’identification',
     refresh: 'Actualiser les métadonnées',
     matchSearch: 'Titre',

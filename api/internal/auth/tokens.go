@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	issuerName     = "toto"
-	accessAudience = "api"
+	issuerName       = "toto"
+	accessAudience   = "api"
+	downloadAudience = "download"
 )
 
 type Claims struct {
@@ -53,6 +54,44 @@ func (i *Issuer) Parse(token string) (*Claims, error) {
 		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
 		jwt.WithIssuer(issuerName),
 		jwt.WithAudience(accessAudience),
+		jwt.WithExpirationRequired(),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return claims, nil
+}
+
+// DownloadClaims let the holder of a download link fetch one file for a user. They carry their own audience, so
+// they are never accepted as access tokens (and access tokens are never accepted as download links).
+type DownloadClaims struct {
+	FileID uuid.UUID `json:"fid"`
+	jwt.RegisteredClaims
+}
+
+// IssueDownload signs a link to download fileID on behalf of userID, valid for ttl.
+func (i *Issuer) IssueDownload(userID, fileID uuid.UUID, ttl time.Duration) (string, error) {
+	now := time.Now()
+	claims := DownloadClaims{
+		FileID: fileID,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    issuerName,
+			Subject:   userID.String(),
+			Audience:  jwt.ClaimStrings{downloadAudience},
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
+		},
+	}
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(i.secret)
+}
+
+func (i *Issuer) ParseDownload(token string) (*DownloadClaims, error) {
+	claims := &DownloadClaims{}
+	_, err := jwt.ParseWithClaims(token, claims,
+		func(*jwt.Token) (any, error) { return i.secret, nil },
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithIssuer(issuerName),
+		jwt.WithAudience(downloadAudience),
 		jwt.WithExpirationRequired(),
 	)
 	if err != nil {

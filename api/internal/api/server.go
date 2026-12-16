@@ -129,6 +129,8 @@ func (s *Server) Routes() http.Handler {
 		r.Get("/federation/catalog/kinds/{kind}/filters", s.peerCatalogFilterOptions)
 		r.Get("/federation/catalog/titles/{kind}/{tmdbId}", s.peerTitleIDs)
 		r.Get("/federation/watchlist", s.peerWatchlist)
+		// Signed links, opened by the browser without a bearer token (see createDownload).
+		r.Get("/downloads/{token}", s.serveDownload)
 		r.Group(func(r chi.Router) {
 			r.Use(s.peerCORS)
 			r.Get("/stream/{sid}/subtitles/{track}", s.streamSubtitle)
@@ -144,6 +146,7 @@ func (s *Server) Routes() http.Handler {
 			r.Options("/items/{id}/subtitles/search", noContent)
 			r.Options("/playback/sessions", noContent)
 			r.Options("/playback/sessions/{id}", noContent)
+			r.Options("/downloads", noContent)
 			r.Group(func(r chi.Router) {
 				r.Use(s.federatedOrLocal)
 				r.Get("/items/{id}", s.getItem)
@@ -156,6 +159,7 @@ func (s *Server) Routes() http.Handler {
 				r.Post("/items/{id}/subtitles", s.downloadSubtitle)
 				r.Post("/playback/sessions", s.startPlayback)
 				r.Delete("/playback/sessions/{id}", s.stopPlayback)
+				r.Post("/downloads", s.createDownload)
 			})
 		})
 

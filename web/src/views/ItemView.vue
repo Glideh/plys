@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Check, Ellipsis, Heart, Info, RotateCcw } from '@lucide/vue'
+import { downloadLink, startDownload } from '@/api/downloads'
 import { catalogApi, type CardSource, type ChildItem, type ExternalSubtitle, type ItemDetail, type PlaybackSelection, type Track, type Version } from '@/api/catalog'
 import { personCatalogRoute } from '@/api/catalogFilters'
 import { loadLocalServer, localServerId, serverApi, serverFromQuery, serverQuery, type ServerRef } from '@/api/federation'
@@ -237,6 +238,11 @@ const directorPeople = computed(() => (item.value?.directorCredits?.length ? ite
 const hasOwnMetadata = computed(() => ['movie', 'series', 'video'].includes(item.value?.kind ?? ''))
 // Movies and videos can be grouped with other titles in a collection.
 const collectable = computed(() => item.value?.kind === 'movie' || item.value?.kind === 'video')
+/** Metadata actions, for admins on the items this server holds. */
+const adminActions = computed(() => auth.isAdmin && !server && hasOwnMetadata.value)
+/** Any user can save the file of the selected version, from the server holding it. */
+const downloadable = computed(() => !!selected.value && !selected.value.version.error)
+const downloading = ref(false)
 const backdrop = computed(() => item.value?.backdropUrl ?? (item.value?.kind === 'episode' ? item.value.thumbUrl : null))
 // Seasons and episodes have no backdrop of their own: the series' one is not loaded to keep a single request.
 const poster = computed(() => (item.value?.kind === 'episode' || item.value?.kind === 'video' ? null : item.value?.posterUrl))
@@ -373,6 +379,19 @@ async function toggleWatchlist() {
 /** Share of an episode already watched, for the bar on its thumbnail. */
 function childProgress(c: ChildItem): number | null {
   return c.positionSeconds && c.runtimeMinutes ? c.positionSeconds / (c.runtimeMinutes * 60) : null
+}
+
+async function download() {
+  const c = selected.value
+  if (!c) return
+  downloading.value = true
+  try {
+    startDownload(await downloadLink(c.server, c.version.id))
+  } catch (err) {
+    error.value = errorMessage(err)
+  } finally {
+    downloading.value = false
+  }
 }
 
 async function refresh() {
@@ -512,10 +531,10 @@ async function onMatched(merged: boolean) {
               >
                 <Heart v-if="!togglingWatchlist" class="size-5" :fill="item.inWatchlist ? 'currentColor' : 'none'" aria-hidden="true" />
               </BaseButton>
-              <BaseButton v-if="hasLocation && !(auth.isAdmin && !server && hasOwnMetadata)" class="!px-2.5" :aria-label="t('catalog.details')" :title="t('catalog.details')" @click="infoOpen = true">
+              <BaseButton v-if="hasLocation && !adminActions" class="!px-2.5" :aria-label="t('catalog.details')" :title="t('catalog.details')" @click="infoOpen = true">
                 <Info class="size-5" aria-hidden="true" />
               </BaseButton>
-              <div v-if="auth.isAdmin && !server && hasOwnMetadata" ref="actionsMenu" class="relative">
+              <div v-if="adminActions || downloadable" ref="actionsMenu" class="relative">
                 <BaseButton
                   class="!px-2.5"
                   aria-haspopup="menu"
@@ -534,21 +553,34 @@ async function onMatched(merged: boolean) {
                   class="absolute left-0 z-20 mt-2 w-64 max-w-[calc(100vw-1rem)] rounded-lg bg-surface-800 p-1 shadow-lg ring-1 ring-white/10"
                   @click="actionsOpen = false"
                 >
-                  <button v-if="hasLocation" type="button" role="menuitem" class="block w-full rounded-md px-3 py-2 text-left text-sm text-slate-300 transition hover:bg-white/5 hover:text-slate-100" @click="infoOpen = true">
-                    {{ t('catalog.details') }}
+                  <button
+                    v-if="downloadable"
+                    type="button"
+                    role="menuitem"
+                    :disabled="downloading"
+                    class="block w-full rounded-md px-3 py-2 text-left text-sm text-slate-300 transition hover:bg-white/5 hover:text-slate-100 disabled:opacity-50"
+                    data-testid="download-version"
+                    @click="download"
+                  >
+                    {{ t('catalog.download') }}
                   </button>
-                  <button type="button" role="menuitem" class="block w-full rounded-md px-3 py-2 text-left text-sm text-slate-300 transition hover:bg-white/5 hover:text-slate-100" @click="editOpen = true">
-                    {{ t('catalog.editMetadata') }}
-                  </button>
-                  <button v-if="collectable" type="button" role="menuitem" class="block w-full rounded-md px-3 py-2 text-left text-sm text-slate-300 transition hover:bg-white/5 hover:text-slate-100" @click="collectionOpen = true">
-                    {{ t('catalog.collection') }}
-                  </button>
-                  <button v-if="item.kind !== 'video'" type="button" role="menuitem" class="block w-full rounded-md px-3 py-2 text-left text-sm text-slate-300 transition hover:bg-white/5 hover:text-slate-100" @click="matchOpen = true">
-                    {{ t('catalog.fixMatch') }}
-                  </button>
-                  <button type="button" role="menuitem" :disabled="refreshing" class="block w-full rounded-md px-3 py-2 text-left text-sm text-slate-300 transition hover:bg-white/5 hover:text-slate-100 disabled:opacity-50" @click="refresh">
-                    {{ t('catalog.refresh') }}
-                  </button>
+                  <template v-if="adminActions">
+                    <button v-if="hasLocation" type="button" role="menuitem" class="block w-full rounded-md px-3 py-2 text-left text-sm text-slate-300 transition hover:bg-white/5 hover:text-slate-100" @click="infoOpen = true">
+                      {{ t('catalog.details') }}
+                    </button>
+                    <button type="button" role="menuitem" class="block w-full rounded-md px-3 py-2 text-left text-sm text-slate-300 transition hover:bg-white/5 hover:text-slate-100" @click="editOpen = true">
+                      {{ t('catalog.editMetadata') }}
+                    </button>
+                    <button v-if="collectable" type="button" role="menuitem" class="block w-full rounded-md px-3 py-2 text-left text-sm text-slate-300 transition hover:bg-white/5 hover:text-slate-100" @click="collectionOpen = true">
+                      {{ t('catalog.collection') }}
+                    </button>
+                    <button v-if="item.kind !== 'video'" type="button" role="menuitem" class="block w-full rounded-md px-3 py-2 text-left text-sm text-slate-300 transition hover:bg-white/5 hover:text-slate-100" @click="matchOpen = true">
+                      {{ t('catalog.fixMatch') }}
+                    </button>
+                    <button type="button" role="menuitem" :disabled="refreshing" class="block w-full rounded-md px-3 py-2 text-left text-sm text-slate-300 transition hover:bg-white/5 hover:text-slate-100 disabled:opacity-50" @click="refresh">
+                      {{ t('catalog.refresh') }}
+                    </button>
+                  </template>
                 </div>
               </div>
             </div>

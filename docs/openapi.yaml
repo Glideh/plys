@@ -1684,6 +1684,56 @@ paths:
         "204": { description: Stopped }
         "404": { $ref: "#/components/responses/Error" }
 
+  /downloads:
+    post:
+      operationId: createDownload
+      summary: Sign a link to download the original file of a version
+      description: |
+        Accepts a local access token or a federated token, like `startPlayback`. The returned `url` (relative to
+        the server answering) downloads the file without any other credential, so the browser can save it as a
+        plain link; it is valid for 6 hours and stops working once its user loses access to the library.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [versionId]
+              properties:
+                versionId: { type: string, format: uuid, description: "Id of a version returned by `getItem`" }
+      responses:
+        "201":
+          description: Download link
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, expiresAt]
+                properties:
+                  url: { type: string, example: /api/v1/downloads/eyJhbGciOi... }
+                  expiresAt: { type: string, format: date-time }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /downloads/{token}:
+    get:
+      operationId: getDownload
+      summary: Download the file of a signed link (`createDownload`)
+      description: >
+        Public: the signed token is the credential. The file is sent as an attachment under its name on disk,
+        with `Range` support so that interrupted downloads resume.
+      security: []
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The file
+          content:
+            application/octet-stream: {}
+        "206": { description: Requested byte range }
+        "404": { $ref: "#/components/responses/Error" }
+
   /stream/{sid}/{file}:
     get:
       operationId: getStreamFile

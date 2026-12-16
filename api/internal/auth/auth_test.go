@@ -69,6 +69,33 @@ func TestAccessTokenRejections(t *testing.T) {
 	}
 }
 
+func TestDownloadTokens(t *testing.T) {
+	iss := NewIssuer([]byte("0123456789abcdef0123456789abcdef"), time.Minute)
+	user, file := uuid.New(), uuid.New()
+	tok, err := iss.IssueDownload(user, file, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims, err := iss.ParseDownload(tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claims.Subject != user.String() || claims.FileID != file {
+		t.Fatalf("unexpected claims %+v", claims)
+	}
+	if _, err := iss.Parse(tok); err == nil {
+		t.Error("a download link must not be accepted as an access token")
+	}
+	access, _, _ := iss.Issue(user, RoleUser)
+	if _, err := iss.ParseDownload(access); err == nil {
+		t.Error("an access token must not be accepted as a download link")
+	}
+	old, _ := iss.IssueDownload(user, file, -time.Minute)
+	if _, err := iss.ParseDownload(old); err == nil {
+		t.Error("expired download link must be rejected")
+	}
+}
+
 func mustHash(t *testing.T) string {
 	t.Helper()
 	h, err := HashPassword("x")
