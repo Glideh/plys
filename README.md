@@ -249,10 +249,10 @@ The app then checks for new releases by itself and offers them in the top bar's 
 
 The app runs on iOS and iPadOS 17 or newer. It is not published on the App Store yet.
 
-1. Download `plys-ios.ipa` from the [latest release](https://github.com/Glideh/plys/releases/latest). It is not signed: install it with a sideloading tool such as [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io), which signs it with your Apple ID. Or build it from `ios/` with Xcode, as described in the [iOS README](ios/README.md).
+1. Download `plys-ios.ipa` from a [release](https://github.com/Glideh/plys/releases) that includes it; automatic iOS builds are currently paused, so the latest release may not have one. It is not signed: install it with a sideloading tool such as [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io), which signs it with your Apple ID. Or build it with Xcode as described in the [iOS README](ios/README.md).
 2. Sign in with the server address and an account created on the web.
 
-The app does not update itself: install the IPA of each new release the same way.
+The app does not update itself: install a newer IPA the same way when available.
 
 ## Exposing Plys to the internet
 

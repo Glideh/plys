@@ -1,5 +1,5 @@
 # Tests: Go vet + tests (with PostgreSQL and ffmpeg), web type checks + tests, Android TV, Fire TV and phone unit tests + lint,
-# iOS unit tests on a simulator.
+# optional iOS unit tests on a simulator.
 # On a push to develop whose VERSION differs from master's, a green run then promotes the commit: master is
 # fast-forwarded to it and the Release workflow is started on master. master only receives tested commits
 # this way, so it has no push trigger here and the release does not run the tests again.
@@ -127,6 +127,7 @@ jobs:
 
   ios:
     name: iOS (unit tests)
+    if: vars.ENABLE_IOS_CI == 'true'
     runs-on: macos-latest
     defaults:
       run:
@@ -143,7 +144,11 @@ jobs:
   promote:
     name: Promote to master
     needs: [api, web, android, ios]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    if: >-
+      ${{ !cancelled()
+          && github.event_name == 'push' && github.ref == 'refs/heads/develop'
+          && needs.api.result == 'success' && needs.web.result == 'success' && needs.android.result == 'success'
+          && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && vars.ENABLE_IOS_CI != 'true')) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

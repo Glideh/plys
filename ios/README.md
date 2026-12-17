@@ -45,9 +45,10 @@ Pick a development team in the target's *Signing & Capabilities* to run it on a 
 
 ## Release
 
-The Release workflow (`.github/workflows/ios.yml`) builds the app without signing and attaches it to each GitHub
-release as `plys-ios.ipa`. Sideloading tools (AltStore, SideStore, Sideloadly...) sign it with the user's Apple ID
-when installing it. The same build by hand:
+Automatic IPA publication is paused unless the repository's GitHub Actions variable `ENABLE_IOS_CI` is set to `true`.
+Run the [iOS workflow](../.github/workflows/ios.yml) manually to get the unsigned `plys-ios.ipa` as a workflow artifact.
+Sideloading tools (AltStore, SideStore, Sideloadly...) sign it with the user's Apple ID when installing it.
+The same build by hand:
 
 ```sh
 xcodebuild build -project Plys.xcodeproj -scheme Plys -configuration Release -destination 'generic/platform=iOS' \
@@ -62,7 +63,7 @@ ditto -c -k --norsrc --noextattr --keepParent Payload plys-ios.ipa
 xcodebuild test -project Plys.xcodeproj -scheme Plys -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
-CI runs them on a macOS runner, next to the Android apps' tests.
+CI only runs them on a macOS runner when `ENABLE_IOS_CI` is set to `true`.
 
 ## Versioning
 

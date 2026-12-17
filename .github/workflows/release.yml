@@ -1,10 +1,8 @@
 # Release: publishes the version in VERSION from master.
 #   - started by the Tests workflow after a develop commit with a new VERSION has been promoted to master;
-#     master, or manually on master to re-run the current VERSION;
-#   - the tests already passed on that exact commit, so it builds the TV, Fire TV and phone APKs and the unsigned iOS IPA and
-#     pushes the Docker images, then creates or moves the x.y.z tag to this commit, then creates or updates the
-#     GitHub release (notes = commits since the previous version tag grouped by Area, plus `plys-tv.apk`,
-#     `plys-fire.apk`, `plys-mobile.apk` and `plys-ios.ipa`).
+#     or started manually on master to re-run the current VERSION;
+#   - the tests already passed on that exact commit, so it builds the TV, Fire TV and phone APKs (and optionally an
+#     unsigned iOS IPA) and pushes the Docker images, then creates or moves the x.y.z tag and publishes the release.
 name: Release
 
 on:
@@ -56,6 +54,7 @@ jobs:
 
   ios:
     needs: version
+    if: vars.ENABLE_IOS_CI == 'true'
     uses: ./.github/workflows/ios.yml
 
   docker:
@@ -68,12 +67,18 @@ jobs:
   publish:
     name: Tag and GitHub release
     needs: [version, android-tv, android-fire, android-mobile, ios, docker]
+    if: >-
+      ${{ !cancelled() && needs.version.result == 'success' && needs.docker.result == 'success'
+          && needs.android-tv.result == 'success' && needs.android-fire.result == 'success'
+          && needs.android-mobile.result == 'success'
+          && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && vars.ENABLE_IOS_CI != 'true')) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
       GH_TOKEN: ${{ github.token }}
+      PUBLISH_IOS: ${{ needs.ios.result == 'success' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -85,11 +90,16 @@ jobs:
           path: apk
           merge-multiple: true
       - uses: actions/download-artifact@v8
+        if: needs.ios.result == 'success'
         with:
           name: ios-ipa
           path: ipa
       - name: Create or move the tag
         run: |
+          existing_tag="$(git tag --list "$VERSION" --points-at "$GITHUB_SHA")"
+          if [[ "$PUBLISH_IOS" == "false" && "$existing_tag" == "$VERSION" ]]; then
+            echo "KEEP_EXISTING_IPA=true" >> "$GITHUB_ENV"
+          fi
           git tag --force "$VERSION" "$GITHUB_SHA"
           git push --force origin "refs/tags/$VERSION"
       - name: Release notes
@@ -104,17 +114,22 @@ jobs:
             echo "**Fire TV**: \`plys-fire.apk\` below (Fire OS 7 or newer), to sideload."
             echo
             echo "**Android phone**: \`plys-mobile.apk\` below (Android 8.0 or newer)."
-            echo
-            echo "**iPhone and iPad**: \`plys-ios.ipa\` below (iOS 17 or newer), unsigned: install it with a sideloading tool such as AltStore or Sideloadly."
+            if [[ "$PUBLISH_IOS" == "true" ]]; then
+              echo
+              echo "**iPhone and iPad**: \`plys-ios.ipa\` below (iOS 17 or newer), unsigned: install it with a sideloading tool such as AltStore or Sideloadly."
+            fi
           } > notes.md
           cat notes.md
       # TV apps up to 0.7.17 install the first APK of the latest release, so the TV APK is always uploaded first, on its
-      # own: on an update every asset is removed, then the APKs and the IPA are uploaded again in that order.
+      # own. Keep an existing IPA when rerunning the same tagged commit without building iOS.
       - name: Create or update the GitHub release
         run: |
           if gh release view "$VERSION" > /dev/null 2>&1; then
             gh release edit "$VERSION" --title "$VERSION" --notes-file notes.md
             gh release view "$VERSION" --json assets --jq '.assets[].name' | while read -r asset; do
+              if [[ "$KEEP_EXISTING_IPA" == "true" && "$asset" == "plys-ios.ipa" ]]; then
+                continue
+              fi
               gh release delete-asset "$VERSION" "$asset" --yes
             done
           else
@@ -123,4 +138,6 @@ jobs:
           gh release upload "$VERSION" apk/plys-tv.apk
           gh release upload "$VERSION" apk/plys-fire.apk
           gh release upload "$VERSION" apk/plys-mobile.apk
-          gh release upload "$VERSION" ipa/plys-ios.ipa
+          if [[ "$PUBLISH_IOS" == "true" ]]; then
+            gh release upload "$VERSION" ipa/plys-ios.ipa
+          fi
