@@ -405,6 +405,10 @@ export default {
     shown: '{shown} dossiers sur {total}',
     more: 'Afficher plus',
     back: 'Retour',
+    usedBy: 'Utilisé par {libraries}',
+    within: 'Dans {libraries}',
+    contains: "Contient un dossier de bibliothèque",
+    thisLibrary: 'Cette bibliothèque',
   },
   aliases: {
     label: 'Alias',

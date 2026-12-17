@@ -406,6 +406,10 @@ export default {
     shown: '{shown} de {total} pastas',
     more: 'Mostrar mais',
     back: 'Voltar',
+    usedBy: 'Usada por {libraries}',
+    within: 'Em {libraries}',
+    contains: 'Contém uma pasta de biblioteca',
+    thisLibrary: 'Esta biblioteca',
   },
   aliases: {
     label: 'Apelido',

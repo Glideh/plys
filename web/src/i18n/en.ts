@@ -406,6 +406,10 @@ export default {
     shown: '{shown} of {total} folders',
     more: 'Show more',
     back: 'Back',
+    usedBy: 'Used by {libraries}',
+    within: 'In {libraries}',
+    contains: 'Holds a library folder',
+    thisLibrary: 'This library',
   },
   aliases: {
     label: 'Alias',

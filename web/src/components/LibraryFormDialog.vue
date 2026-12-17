@@ -6,6 +6,7 @@ import { libraryKinds, librariesApi, type Library, type LibraryKind } from '@/ap
 import { metadataLanguageNames, metadataLanguages, settingsApi } from '@/api/settings'
 import { usersApi } from '@/api/users'
 import { useErrorMessage } from '@/composables/useErrorMessage'
+import type { FolderSource } from '@/utils/folders'
 import BaseButton from './BaseButton.vue'
 import BaseDialog from './BaseDialog.vue'
 import ErrorAlert from './ErrorAlert.vue'
@@ -13,7 +14,7 @@ import FolderPicker from './FolderPicker.vue'
 import TextField from './TextField.vue'
 
 /** Edits the given library, or creates one when null. */
-const props = defineProps<{ library: Library | null }>()
+const props = defineProps<{ library: Library | null; libraries?: Library[] }>()
 const emit = defineEmits<{ saved: [library: Library] }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
@@ -35,6 +36,14 @@ const loading = ref(false)
 const error = ref('')
 
 // Admins always see every library, so only regular users can be granted access.
+// Folders of the other libraries, plus the ones already listed in this form, marked in the folder picker.
+const folderSources = computed<FolderSource[]>(() => [
+  ...(props.libraries ?? [])
+    .filter((l) => l.id !== props.library?.id)
+    .flatMap((l) => (l.paths ?? []).map((path) => ({ path, library: l.name }))),
+  ...paths.value.map((path) => ({ path, library: name.value.trim() || t('picker.thisLibrary') })),
+])
+
 const grantableUsers = computed(() => users.value.filter((u) => u.role !== 'admin'))
 const accessOptions = [
   { restricted: false, label: 'libraries.openAccess', help: 'libraries.openAccessHelp' },
@@ -91,7 +100,7 @@ async function submit() {
 
 <template>
   <BaseDialog v-model:open="open" :title="picking ? t('libraries.addFolder') : library ? t('libraries.edit') : t('libraries.new')" wide>
-    <FolderPicker v-if="picking" v-model:path="pickedPath" />
+    <FolderPicker v-if="picking" v-model:path="pickedPath" :sources="folderSources" />
     <!-- Hidden rather than unmounted while picking, so the fields keep their state. -->
     <form v-show="!picking" id="library-form" class="space-y-6" @submit.prevent="submit">
       <TextField v-model="name" :label="t('libraries.name')" required :maxlength="100" />

@@ -204,7 +204,7 @@ onUnmounted(() => clearTimeout(pollTimer))
       </li>
     </ul>
 
-    <LibraryFormDialog v-model:open="formOpen" :library="editing" @saved="onSaved" />
+    <LibraryFormDialog v-model:open="formOpen" :library="editing" :libraries="libraries" @saved="onSaved" />
     <ConfirmDialog
       v-model:open="deleteOpen"
       :title="t('libraries.deleteTitle')"
