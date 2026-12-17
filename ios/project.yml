@@ -9,8 +9,8 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "0.7.17"
-    CURRENT_PROJECT_VERSION: "7017"
+    MARKETING_VERSION: "0.7.18"
+    CURRENT_PROJECT_VERSION: "7018"
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: minimal
     ENABLE_USER_SCRIPT_SANDBOXING: YES
