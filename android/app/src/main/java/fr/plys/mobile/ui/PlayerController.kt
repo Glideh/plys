@@ -516,10 +516,15 @@ class PlayerController(
         if (mutableState.value.loading || closing || disposing) return
         val next = mutableState.value.item.next ?: return
         mutableState.value = mutableState.value.copy(loading = true, error = null)
+        player.pause()
+        stopSubtitles()
         scope.launch {
             operations.withLock {
                 attempt {
                     attempt(notify = true) { report(ended = mutableState.value.ended) }
+                    // Stopped before its items are cleared: clearing a prepared player ends it, which would mark the
+                    // next episode as paused and keep it stopped once loaded (#111).
+                    player.stop()
                     stopSession()
                     val prepared = prefetched?.takeIf {
                         it.item.id == next.id && it.selection == api.trackPreferences.selection(it.item)
