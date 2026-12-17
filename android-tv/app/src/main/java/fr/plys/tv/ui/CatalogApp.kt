@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.RemoveDone
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -386,6 +387,7 @@ fun Action(label: Int, enabled: Boolean = true, modifier: Modifier = Modifier, p
         R.string.add_to_watchlist -> Icons.Outlined.FavoriteBorder
         R.string.remove_from_watchlist -> Icons.Filled.Favorite
         R.string.next_episode, R.string.play_next_now -> Icons.Outlined.SkipNext
+        R.string.subtitle_options -> Icons.Outlined.Tune
         else -> null
     }
     // Read inside the button content, the content color follows the focus: light at rest, dark on the focused light button.

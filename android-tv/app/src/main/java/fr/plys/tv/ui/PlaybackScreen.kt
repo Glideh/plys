@@ -163,13 +163,22 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
     var showControls by remember { mutableStateOf(true) }
     var controlsHeight by remember { mutableIntStateOf(0) }
     var interaction by remember { mutableIntStateOf(0) }
-    var menu by remember { mutableStateOf("") }
+    // The open pages of the player menu, the last one shown; empty while it is closed.
+    var menu by remember { mutableStateOf(emptyList<PlayerMenu>()) }
+    fun showMenu(path: List<PlayerMenu>) {
+        // The online search lives as long as its page.
+        if (PlayerMenu.SubtitleSearch in menu && PlayerMenu.SubtitleSearch !in path) model.closeSubtitleSearch()
+        menu = path
+    }
+    fun openMenu(page: PlayerMenu) = showMenu(menu + page)
+    fun menuBack() = showMenu(menu.dropLast(1))
+    fun closeMenu() = showMenu(emptyList())
     val subtitleStore = remember { SubtitleStyleStore(context.applicationContext) }
     var subtitleStyle by remember { mutableStateOf(subtitleStore.read()) }
     fun setSubtitleStyle(style: SubtitleStyle) {
         subtitleStyle = style
         subtitleStore.save(style)
-        menu = ""
+        menuBack()
     }
     val placement = remember { SubtitlePlacement() }
     val typeface = remember { subtitleTypeface(context) }
@@ -188,7 +197,7 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
         if (!upNext) return@LaunchedEffect
         autoAdvancing = true
         showControls = false
-        menu = ""
+        closeMenu()
         model.closeSubtitleSearch()
         model.next()
     }
@@ -371,75 +380,106 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
                 // Presses add up like left and right; seeking while a seek loads moves from the position already requested.
                 IconAction(Icons.Outlined.Replay10, R.string.rewind) { queueSeek(-DPAD_SEEK_SECONDS) }
                 IconAction(Icons.Outlined.Forward10, R.string.forward, enabled = !state.ended) { queueSeek(DPAD_SEEK_SECONDS) }
-                if (version != null && version.audio.size > 1) IconAction(Icons.Outlined.Audiotrack, R.string.audio) { menu = "audio" }
-                if (version != null && (version.subtitles.isNotEmpty() || version.externalSubtitles.isNotEmpty() || state.item.subtitleSearch)) IconAction(Icons.Outlined.Subtitles, R.string.subtitles) { menu = "subtitles" }
-                IconAction(Icons.Outlined.Speed, R.string.quality) { menu = "quality" }
+                if (version != null && version.audio.size > 1) IconAction(Icons.Outlined.Audiotrack, R.string.audio) { showMenu(listOf(PlayerMenu.Audio)) }
+                if (version != null && (version.subtitles.isNotEmpty() || version.externalSubtitles.isNotEmpty() || state.item.subtitleSearch)) IconAction(Icons.Outlined.Subtitles, R.string.subtitles) { showMenu(listOf(PlayerMenu.Subtitles)) }
+                IconAction(Icons.Outlined.Speed, R.string.quality) { showMenu(listOf(PlayerMenu.Quality)) }
                 if (state.item.next != null) IconAction(Icons.Outlined.SkipNext, R.string.next_episode) { model.next() }
                 if (state.item.next != null) AutoplayToggle(autoplay, ::toggleAutoplay)
                 if (state.loading) CircularProgressIndicator(Modifier.size(28.dp), color = Plys.Accent400, strokeWidth = 3.dp)
             }
         }
     }
-    if (menu == "quality") ChoiceDialog(stringResource(R.string.quality), { menu = "" }) {
-        item {
-            Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.detected_bandwidth,
-                    if (state.detectedBandwidth > 0) formatBitrate(state.detectedBandwidth) else stringResource(R.string.bandwidth_measuring)),
-                    style = MaterialTheme.typography.bodyMedium, color = Plys.Muted)
-                val current = streamQuality(state).ifBlank { stringResource(R.string.bandwidth_unknown) }
-                Text(stringResource(R.string.stream_bitrate, current) +
-                    (if (state.maxBitrate > 0) " · " + stringResource(R.string.bandwidth_limited, formatBitrate(state.maxBitrate)) else ""),
-                    style = MaterialTheme.typography.bodyMedium, color = Plys.Muted)
-            }
-        }
-        item { Choice(stringResource(R.string.bandwidth_auto), state.bandwidth == null) { model.setBandwidth(null); menu = "" } }
-        items(BANDWIDTH_LIMITS) { limit ->
-            val label = if (limit == 0L) stringResource(R.string.bandwidth_original) else stringResource(R.string.bandwidth_limit, formatBitrate(limit))
-            Choice(label, state.bandwidth == limit) { model.setBandwidth(limit); menu = "" }
-        }
-    }
     val version = state.selection.version(state.item)
-    if (version != null) when (menu) {
-        "audio" -> ChoiceDialog(stringResource(R.string.audio), { menu = "" }) {
-            items(version.audio, key = { it.index }) { track ->
-                Choice(track.audioLabel(state.item), track.index == state.selection.audioIndex) { model.select(state.selection.copy(audioIndex = track.index)); menu = "" }
-            }
-        }
-        // Text size, background and search are not subtitles: they sit beside the back button rather than in the list.
-        "subtitles" -> ChoiceDialog(stringResource(R.string.subtitles), { menu = "" }, actions = {
-            if (state.item.subtitleSearch) ChoiceDialogAction(Icons.Outlined.Search, stringResource(R.string.subtitles_search)) {
-                menu = ""; model.searchSubtitles(defaultSubtitleLanguage())
-            }
-            ChoiceDialogAction(Icons.Outlined.FormatSize, stringResource(R.string.subtitle_size_value, stringResource(subtitleStyle.size.label))) { menu = "subtitle_size" }
-            ChoiceDialogAction(Icons.Outlined.FormatColorFill, stringResource(R.string.subtitle_background_value, stringResource(subtitleStyle.background.label))) { menu = "subtitle_background" }
-        }) {
-            val off = state.selection.subtitleIndex == null && state.selection.externalSubtitleId == null
-            item { Choice(stringResource(R.string.no_subtitles), off) { model.select(state.selection.copy(subtitleIndex = null, externalSubtitleId = null)); menu = "" } }
-            if (version.subtitles.isNotEmpty() || version.externalSubtitles.isNotEmpty()) item { ChoiceSeparator() }
-            items(version.subtitles, key = { it.index }) { track ->
-                Choice(track.subtitleLabel(), track.index == state.selection.subtitleIndex, warning = track.transcodeWarning()) {
-                    model.select(state.selection.copy(subtitleIndex = track.index, externalSubtitleId = null)); menu = ""
+    // A downloaded subtitle is selected at once: the search ends and the menu closes on it.
+    LaunchedEffect(subtitleSearch == null) {
+        if (subtitleSearch == null && PlayerMenu.SubtitleSearch in menu) menu = emptyList()
+    }
+    MenuDialog(menu, ::menuBack) { page ->
+        when (page) {
+            PlayerMenu.Quality -> MenuPage(stringResource(R.string.quality), ::menuBack) {
+                item {
+                    Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(stringResource(R.string.detected_bandwidth,
+                            if (state.detectedBandwidth > 0) formatBitrate(state.detectedBandwidth) else stringResource(R.string.bandwidth_measuring)),
+                            style = MaterialTheme.typography.bodyMedium, color = Plys.Muted)
+                        val current = streamQuality(state).ifBlank { stringResource(R.string.bandwidth_unknown) }
+                        Text(stringResource(R.string.stream_bitrate, current) +
+                            (if (state.maxBitrate > 0) " · " + stringResource(R.string.bandwidth_limited, formatBitrate(state.maxBitrate)) else ""),
+                            style = MaterialTheme.typography.bodyMedium, color = Plys.Muted)
+                    }
+                }
+                item { Choice(stringResource(R.string.bandwidth_auto), state.bandwidth == null) { model.setBandwidth(null); closeMenu() } }
+                items(BANDWIDTH_LIMITS) { limit ->
+                    val label = if (limit == 0L) stringResource(R.string.bandwidth_original) else stringResource(R.string.bandwidth_limit, formatBitrate(limit))
+                    Choice(label, state.bandwidth == limit) { model.setBandwidth(limit); closeMenu() }
                 }
             }
-            items(version.externalSubtitles, key = { it.id }) { subtitle ->
-                Choice(subtitle.label(), subtitle.id == state.selection.externalSubtitleId) {
-                    model.select(state.selection.copy(subtitleIndex = null, externalSubtitleId = subtitle.id)); menu = ""
+            PlayerMenu.Audio -> MenuPage(stringResource(R.string.audio), ::menuBack) {
+                if (version != null) items(version.audio, key = { it.index }) { track ->
+                    Choice(track.audioLabel(state.item), track.index == state.selection.audioIndex) {
+                        model.select(state.selection.copy(audioIndex = track.index)); closeMenu()
+                    }
                 }
             }
-        }
-        "subtitle_size" -> ChoiceDialog(stringResource(R.string.subtitle_size), { menu = "subtitles" }) {
-            items(SubtitleSize.entries) { size ->
-                Choice(stringResource(size.label), size == subtitleStyle.size) { setSubtitleStyle(subtitleStyle.copy(size = size)) }
+            // Only "Off" and the subtitles are listed; the search and the text style are one level down, in the options.
+            PlayerMenu.Subtitles -> MenuPage(stringResource(R.string.subtitles), ::menuBack, action = {
+                Action(R.string.subtitle_options) { openMenu(PlayerMenu.SubtitleOptions) }
+            }) {
+                val off = state.selection.subtitleIndex == null && state.selection.externalSubtitleId == null
+                item { Choice(stringResource(R.string.no_subtitles), off) { model.select(state.selection.copy(subtitleIndex = null, externalSubtitleId = null)); closeMenu() } }
+                if (version != null && (version.subtitles.isNotEmpty() || version.externalSubtitles.isNotEmpty())) item { ChoiceSeparator() }
+                if (version != null) {
+                    items(version.subtitles, key = { it.index }) { track ->
+                        Choice(track.subtitleLabel(), track.index == state.selection.subtitleIndex, warning = track.transcodeWarning()) {
+                            model.select(state.selection.copy(subtitleIndex = track.index, externalSubtitleId = null)); closeMenu()
+                        }
+                    }
+                    items(version.externalSubtitles, key = { it.id }) { subtitle ->
+                        Choice(subtitle.label(), subtitle.id == state.selection.externalSubtitleId) {
+                            model.select(state.selection.copy(subtitleIndex = null, externalSubtitleId = subtitle.id)); closeMenu()
+                        }
+                    }
+                }
             }
-        }
-        "subtitle_background" -> ChoiceDialog(stringResource(R.string.subtitle_background), { menu = "subtitles" }) {
-            items(SubtitleBackground.entries) { background ->
-                Choice(stringResource(background.label), background == subtitleStyle.background) { setSubtitleStyle(subtitleStyle.copy(background = background)) }
+            PlayerMenu.SubtitleOptions -> MenuPage(stringResource(R.string.subtitle_options), ::menuBack) {
+                if (state.item.subtitleSearch) item {
+                    MenuLink(Icons.Outlined.Search, stringResource(R.string.subtitles_search)) {
+                        model.searchSubtitles(defaultSubtitleLanguage())
+                        openMenu(PlayerMenu.SubtitleSearch)
+                    }
+                }
+                item {
+                    MenuLink(Icons.Outlined.FormatSize, stringResource(R.string.subtitle_size), stringResource(subtitleStyle.size.label)) {
+                        openMenu(PlayerMenu.SubtitleSize)
+                    }
+                }
+                item {
+                    MenuLink(Icons.Outlined.FormatColorFill, stringResource(R.string.subtitle_background), stringResource(subtitleStyle.background.label)) {
+                        openMenu(PlayerMenu.SubtitleBackground)
+                    }
+                }
             }
+            PlayerMenu.SubtitleSize -> MenuPage(stringResource(R.string.subtitle_size), ::menuBack) {
+                items(SubtitleSize.entries) { size ->
+                    Choice(stringResource(size.label), size == subtitleStyle.size) { setSubtitleStyle(subtitleStyle.copy(size = size)) }
+                }
+            }
+            PlayerMenu.SubtitleBackground -> MenuPage(stringResource(R.string.subtitle_background), ::menuBack) {
+                items(SubtitleBackground.entries) { background ->
+                    Choice(stringResource(background.label), background == subtitleStyle.background) { setSubtitleStyle(subtitleStyle.copy(background = background)) }
+                }
+            }
+            // Both need the search, which ends as the menu closes on a downloaded subtitle.
+            PlayerMenu.SubtitleSearch -> subtitleSearch?.let { search ->
+                SubtitleSearchPage(search, model, ::menuBack) { openMenu(PlayerMenu.SubtitleLanguage) }
+            }
+            PlayerMenu.SubtitleLanguage -> subtitleSearch?.let { search -> SubtitleLanguagePage(search, model, ::menuBack) }
         }
     }
-    subtitleSearch?.let { SubtitleSearchDialog(it, model) }
 }
+
+/** The pages of the player menu: each opens over the one before it, and going back returns to it. */
+private enum class PlayerMenu { Quality, Audio, Subtitles, SubtitleOptions, SubtitleSize, SubtitleBackground, SubtitleSearch, SubtitleLanguage }
 
 /** Seek text and the player's normal timeline, kept at the same position with or without controls. */
 @Composable

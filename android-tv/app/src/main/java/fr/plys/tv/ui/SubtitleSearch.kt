@@ -1,11 +1,9 @@
 package fr.plys.tv.ui
 
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.tv.material3.MaterialTheme
@@ -41,26 +39,13 @@ fun ExternalSubtitle.label(): String = listOfNotNull(
     release.takeIf { it.isNotBlank() },
 ).joinToString(" · ")
 
-/** Results of the online search; the first entry changes the language. */
+/** Results of the online search, a page of the player menu; the first entry opens the language page. */
 @Composable
-fun SubtitleSearchDialog(search: SubtitleSearchState, model: PlayerController) {
-    var pickLanguage by remember { mutableStateOf(false) }
-    if (pickLanguage) {
-        ChoiceDialog(stringResource(R.string.subtitles_language), { pickLanguage = false }) {
-            items(subtitleLanguages.sortedBy { subtitleLanguageName(it) }, key = { it }) { code ->
-                Choice(subtitleLanguageName(code), code == search.language) {
-                    pickLanguage = false
-                    model.searchSubtitles(code)
-                }
-            }
-        }
-        return
-    }
-    ChoiceDialog(stringResource(R.string.subtitles_search_title), model::closeSubtitleSearch) {
+fun SubtitleSearchPage(search: SubtitleSearchState, model: PlayerController, back: () -> Unit, pickLanguage: () -> Unit) {
+    MenuPage(stringResource(R.string.subtitles_search_title), back) {
         item {
-            Choice(stringResource(R.string.subtitles_language_value, subtitleLanguageName(search.language)), false, enabled = search.downloading == null) {
-                pickLanguage = true
-            }
+            MenuLink(Icons.Outlined.Language, stringResource(R.string.subtitles_language), subtitleLanguageName(search.language),
+                enabled = search.downloading == null, onClick = pickLanguage)
         }
         search.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
         when {
@@ -77,6 +62,19 @@ fun SubtitleSearchDialog(search: SubtitleSearchState, model: PlayerController) {
             val label = if (search.downloading == result.fileId) stringResource(R.string.subtitles_downloading)
             else "${result.release.ifBlank { "#${result.fileId}" }} — $details"
             Choice(label, false, enabled = search.downloading == null) { model.downloadSubtitle(result) }
+        }
+    }
+}
+
+/** Language of the online search, a page below the results: picking one searches again and goes back to them. */
+@Composable
+fun SubtitleLanguagePage(search: SubtitleSearchState, model: PlayerController, back: () -> Unit) {
+    MenuPage(stringResource(R.string.subtitles_language), back) {
+        items(subtitleLanguages.sortedBy { subtitleLanguageName(it) }, key = { it }) { code ->
+            Choice(subtitleLanguageName(code), code == search.language) {
+                model.searchSubtitles(code)
+                back()
+            }
         }
     }
 }

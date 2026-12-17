@@ -317,46 +317,6 @@ private fun ToolbarButton(icon: androidx.compose.ui.graphics.vector.ImageVector,
     }
 }
 
-/**
- * A list of choices with a back button below. [actions] are settings that are not choices of the list, shown as buttons
- * beside the back button; they wrap onto another line when their labels are too long for one.
- */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-fun ChoiceDialog(
-    title: String,
-    dismiss: () -> Unit,
-    actions: (@Composable () -> Unit)? = null,
-    entries: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
-) {
-    Dialog(onDismissRequest = dismiss) {
-        Surface(color = Plys.Surface900, shape = Plys.Large, border = androidx.compose.foundation.BorderStroke(1.dp, Plys.Hairline)) {
-            Column(Modifier.widthIn(max = 700.dp).fillMaxWidth().heightIn(max = 460.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(title, style = MaterialTheme.typography.headlineSmall, color = Plys.TextStrong)
-                LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp), content = entries)
-                if (actions == null) Action(R.string.back, onClick = dismiss)
-                else androidx.compose.foundation.layout.FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Action(R.string.back, onClick = dismiss)
-                    actions()
-                }
-            }
-        }
-    }
-}
-
-/** A button of a [ChoiceDialog]'s actions: an icon and a label on one line. */
-@Composable
-fun ChoiceDialogAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    Button(onClick = onClick) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = androidx.tv.material3.LocalContentColor.current)
-        androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
-        Text(label, maxLines = 1, softWrap = false)
-    }
-}
-
 /** A thin line between groups of a choice list, like "Off" and the tracks it turns off. */
 @Composable
 fun ChoiceSeparator() {
