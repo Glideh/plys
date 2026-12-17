@@ -277,6 +277,8 @@ final class PlayerController {
                     self.position = next.positionSeconds
                     self.duration = nextItem.playableVersion?.durationSeconds ?? 0
                     self.ended = false
+                    // The end of the previous episode, or a pause, left the player paused; the next one plays (#111).
+                    self.paused = false
                     self.lastReported = -1
                     self.artwork = nil
                     if let ready { try await self.attach(ready) } else { try await self.openSession(next.positionSeconds) }
