@@ -58,6 +58,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -412,11 +415,14 @@ private fun FiltersDialog(query: CatalogQuery, api: PlysApi, dismiss: () -> Unit
                     }
                 }
                 if (invalid) Text(stringResource(R.string.invalid_filters), color = MaterialTheme.colorScheme.error)
-                // Reset stands apart on the left, Apply is the primary action on the right; none is ever squeezed.
+                // Back closes the dialog on the left, as in every dialog; Reset, only when there is something to clear,
+                // sits beside Apply, the primary action on the right.
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Action(R.string.reset) { draft = CatalogFilters(); numeric = numericFilterValues(draft); invalid = false }
+                    Action(R.string.back, onClick = dismiss)
                     androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                    Action(R.string.cancel, onClick = dismiss)
+                    if (draft.count > 0 || numeric.values.any { it.isNotBlank() }) {
+                        Action(R.string.reset) { draft = CatalogFilters(); numeric = numericFilterValues(draft); invalid = false }
+                    }
                     Action(R.string.apply, primary = true) {
                         val valuesValid = numeric.all { (_, value) -> value.isBlank() || value.toIntOrNull() != null }
                         val result = draft.copy(yearMin = numeric["yearMin"]?.toIntOrNull(), yearMax = numeric["yearMax"]?.toIntOrNull(),
@@ -452,7 +458,18 @@ private fun FiltersDialog(query: CatalogQuery, api: PlysApi, dismiss: () -> Unit
 private fun FilterRow(label: String, value: String?, open: () -> Unit, modifier: Modifier = Modifier) {
     Button(onClick = open, modifier = modifier.fillMaxWidth(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
-        Text(if (value == null) label else "$label : $value", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // A set value reads in the accent colour, like on the web; the focused light button keeps its dark content.
+        val content = androidx.tv.material3.LocalContentColor.current
+        Text(filterRowText(label, value, if (content == Plys.Text) Plys.Accent400 else content), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** "Label : value", the value in [valueColor]; the label alone while no value is set. */
+internal fun filterRowText(label: String, value: String?, valueColor: androidx.compose.ui.graphics.Color) = buildAnnotatedString {
+    append(label)
+    if (value != null) {
+        append(" : ")
+        withStyle(SpanStyle(color = valueColor)) { append(value) }
     }
 }
 
@@ -470,9 +487,10 @@ private fun FilterInputDialog(title: String, initial: String, keyboardType: Keyb
                     keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { save() }),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Action(R.string.cancel, onClick = close)
-                    Action(R.string.apply, onClick = save)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Action(R.string.back, onClick = close)
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    Action(R.string.apply, primary = true, onClick = save)
                 }
             }
         }
@@ -547,9 +565,7 @@ private fun FilterPickerDialog(query: CatalogQuery, category: String, draft: Cat
                         Choice(option.label, option.id in selected, enabled = option.id !in excluded) { apply(listOf(option.id)) }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Action(R.string.cancel, onClick = dismiss)
-                }
+                Action(R.string.back, onClick = dismiss)
             }
         }
     }

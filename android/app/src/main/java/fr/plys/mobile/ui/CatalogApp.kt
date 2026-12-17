@@ -278,7 +278,9 @@ fun Action(label: Int, enabled: Boolean = true, modifier: Modifier = Modifier, p
         R.string.home -> Icons.Outlined.Home
         R.string.back -> Icons.AutoMirrored.Outlined.ArrowBack
         R.string.sign_out -> Icons.AutoMirrored.Outlined.Logout
-        R.string.retry, R.string.reset -> Icons.Outlined.Refresh
+        R.string.retry -> Icons.Outlined.Refresh
+        // A cross: reset clears the filters, it does not reload anything.
+        R.string.reset -> Icons.Outlined.Close
         R.string.apply -> Icons.Outlined.Check
         R.string.cancel -> Icons.Outlined.Close
         R.string.play -> Icons.Outlined.PlayArrow

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, Filter, RotateCcw, X } from '@lucide/vue'
+import { Check, Filter, X } from '@lucide/vue'
 import { catalogApi } from '@/api/catalog'
 import { choiceKeys, choiceValues, filterCount, numberKeys, parseFilters, selectionKeys, serializeFilters, type CatalogFilters, type ChoiceKey, type FilterCategory, type FilterOption, type NumberKey, type SelectionKey } from '@/api/catalogFilters'
 import type { LibraryKind } from '@/api/libraries'
@@ -118,7 +118,7 @@ watch(() => serializeFilters(model.value), restoreLabels)
       <BaseButton :aria-expanded="open" :aria-controls="id" @click="open ? open = false : show()">
         <Filter class="size-4" aria-hidden="true" />{{ t('filters.title') }}<span v-if="count" class="text-accent-400">{{ count }}</span>
       </BaseButton>
-      <button v-if="count" type="button" class="inline-flex size-9 items-center justify-center rounded-lg text-slate-400 hover:bg-white/5" :title="t('filters.reset')" :aria-label="t('filters.reset')" @click="model = {}"><RotateCcw class="size-4" aria-hidden="true" /></button>
+      <button v-if="count" type="button" class="inline-flex size-9 items-center justify-center rounded-lg text-slate-400 hover:bg-white/5" :title="t('filters.reset')" :aria-label="t('filters.reset')" @click="model = {}"><X class="size-4" aria-hidden="true" /></button>
     </div>
     <div v-if="active.length" class="flex w-full flex-wrap gap-2">
       <button v-for="entry in active" :key="`${entry.key}-${entry.value}`" type="button" class="inline-flex max-w-full items-center gap-2 rounded border border-white/10 px-2 py-1 text-xs text-slate-300 hover:bg-white/5" :aria-label="t('filters.remove', { label: entry.text })" @click="remove(entry.key, entry.value)">
@@ -166,8 +166,8 @@ watch(() => serializeFilters(model.value), restoreLabels)
         </div>
         <p v-if="validation" class="mt-4 text-sm text-red-300" role="alert">{{ validation }}</p>
         <footer class="mt-4 flex shrink-0 flex-wrap justify-end gap-2 border-t border-white/5 pt-4">
-          <BaseButton :title="t('filters.reset')" :aria-label="t('filters.reset')" @click="draft = {}; validation = ''"><RotateCcw class="size-4" aria-hidden="true" /></BaseButton>
           <BaseButton @click="open = false">{{ t('common.cancel') }}</BaseButton>
+          <BaseButton v-if="filterCount(draft)" @click="draft = {}; validation = ''"><X class="size-4" aria-hidden="true" />{{ t('filters.reset') }}</BaseButton>
           <BaseButton type="submit" variant="primary"><Check class="size-4" aria-hidden="true" />{{ t('filters.apply') }}</BaseButton>
         </footer>
       </form>
