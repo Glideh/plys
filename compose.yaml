@@ -98,6 +98,16 @@ services:
       - ${ANDROID_GRADLE_CACHE:-android-gradle}:/root/.gradle
       - android-home:/root/.android
 
+  # Fire TV app (fire/): builds the TV app's sources, mounted read-only next to its workspace (fire/app reads
+  # ../android-tv), under its own application id.
+  fire-build:
+    <<: *android-build
+    volumes:
+      - ./fire:/workspace
+      - ./android-tv:/android-tv:ro
+      - ${ANDROID_GRADLE_CACHE:-android-gradle}:/root/.gradle
+      - android-home:/root/.android
+
   android-emulator:
     <<: *android-build
     image: plys-android-emulator:dev

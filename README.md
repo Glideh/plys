@@ -2,7 +2,7 @@
 
 # Plys
 
-Plys is a self-hosted media library for your own movies, series and other videos. Install it on a home server, then watch from a web browser, an Android TV or an Android phone.
+Plys is a self-hosted media library for your own movies, series and other videos. Install it on a home server, then watch from a web browser, an Android TV, a Fire TV or an Android phone.
 
 - **Libraries** of movies, series and other videos, organized from the folder and file names.
 - **Metadata** from TMDB: posters, synopses, cast and ratings, with manual editing and custom posters.
@@ -12,7 +12,7 @@ Plys is a self-hosted media library for your own movies, series and other videos
 - **Transcoding** on the CPU, or on an Intel or AMD GPU when there is one.
 - **Users**, can be invited.
 - **Federation**: pair with other Plys servers to play each other's shared libraries seamlessly.
-- **Android TV and Android phone apps**, with all the non admin features; the phone app also casts to DLNA renderers.
+- **Android TV, Fire TV and Android phone apps**, with all the non admin features; the phone app also casts to DLNA renderers.
 - **Languages**: English, French and Brazilian Portuguese.
 
 ## What is better than other media libraries
@@ -225,6 +225,16 @@ The app runs on Android TV and Google TV, Android 8.0 or newer.
 3. Sign in with the server address, such as `http://192.168.1.10:8096`, and an account created on the web.
 
 The app then checks for new releases by itself: when one is available, an entry above *Sign out* in the side menu installs it. More details in the [Android TV README](android-tv/README.md).
+
+## Fire TV
+
+The Android TV app is also built for Amazon Fire TV (Fire OS 7 or newer), with the same features except the launcher's *Play next* row.
+
+1. On the Fire TV, allow installing apps from unknown sources for the app you install it with (*Settings* > *My Fire TV* > *Developer options*).
+2. Download `plys-fire.apk` from the [latest release](https://github.com/Glideh/plys/releases/latest), for example with the *Downloader* app, or install it with `adb install plys-fire.apk`.
+3. Sign in with the server address and an account created on the web.
+
+The app checks for new releases like the Android TV app, from its own `plys-fire.apk`. More details in the [Fire TV README](fire/README.md).
 
 ## Android phone
 

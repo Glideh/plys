@@ -1,4 +1,4 @@
-# Tests: Go vet + tests (with PostgreSQL and ffmpeg), web type checks + tests, Android TV and phone unit tests + lint,
+# Tests: Go vet + tests (with PostgreSQL and ffmpeg), web type checks + tests, Android TV, Fire TV and phone unit tests + lint,
 # iOS unit tests on a simulator.
 # On a push to develop whose VERSION differs from master's, a green run then promotes the commit: master is
 # fast-forwarded to it and the Release workflow is started on master. master only receives tested commits
@@ -86,6 +86,9 @@ jobs:
           - name: Android TV
             dir: android-tv
             service: android-build
+          - name: Fire TV
+            dir: fire
+            service: fire-build
           - name: Android phone
             dir: android
             service: android-mobile-build
@@ -96,7 +99,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/android-gradle/caches/modules-2
-          key: android-gradle-${{ matrix.dir }}-v1-${{ hashFiles(format('{0}/*.gradle.kts', matrix.dir), format('{0}/app/*.gradle.kts', matrix.dir)) }}
+          key: android-gradle-${{ matrix.dir }}-v1-${{ hashFiles(format('{0}/*.gradle.kts', matrix.dir), format('{0}/app/*.gradle.kts', matrix.dir), 'android-tv/app/dependencies.gradle.kts') }}
           restore-keys: android-gradle-${{ matrix.dir }}-v1-
       - run: docker compose --profile android build android-build
       - name: Run unit tests and lint

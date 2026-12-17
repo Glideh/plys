@@ -47,6 +47,15 @@ class ReleaseFeedTest {
         assertNull(availableUpdate(release("0.7.5", RELEASE_APK, prerelease = true), "0.7.4"))
     }
 
+    @Test fun eachAppPicksItsOwnApkInTheSharedRelease() {
+        assertEquals("plys-tv.apk", RELEASE_APK)
+        val shared = release("0.7.5", "plys-tv.apk", "plys-fire.apk", "plys-mobile.apk")
+        assertEquals(AvailableUpdate("0.7.5", "https://example.test/plys-tv.apk", 1234), availableUpdate(shared, "0.7.4"))
+        assertEquals(AvailableUpdate("0.7.5", "https://example.test/plys-fire.apk", 1234),
+            availableUpdate(shared, "0.7.4", apkName = "plys-fire.apk"))
+        assertNull(availableUpdate(release("0.7.5", "plys-tv.apk"), "0.7.4", apkName = "plys-fire.apk"))
+    }
+
     @Test fun parsesTheGithubPayload() {
         val body = """{"tag_name":"0.7.5","draft":false,"prerelease":false,"name":"0.7.5",
             "assets":[{"name":"app-debug.apk","size":42,"browser_download_url":"https://github.com/o/r/releases/download/0.7.5/app-debug.apk"}]}"""

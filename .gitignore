@@ -13,6 +13,11 @@ android/.kotlin/
 android/**/build/
 android/local.properties
 android/*.keystore
+fire/.gradle/
+fire/.kotlin/
+fire/**/build/
+fire/local.properties
+fire/*.keystore
 ios/*.xcodeproj/
 ios/build/
 ios/DerivedData/

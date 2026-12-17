@@ -7,6 +7,7 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.tvprovider.media.tv.TvContractCompat
 import androidx.tvprovider.media.tv.WatchNextProgram
+import fr.plys.tv.BuildConfig
 import fr.plys.tv.MainActivity
 import fr.plys.tv.data.ClientException
 import fr.plys.tv.data.HomeResponse
@@ -26,7 +27,8 @@ private const val SERVERS = "servers"
 
 /**
  * Publishes the server's resume and next-up rails to the launcher's Watch Next ("Play next") row. Each card opens
- * the title's playback through a [DeepLink]. Google TV only shows the row of apps Google certified for it.
+ * the title's playback through a [DeepLink]. Google TV only shows the row of apps Google certified for it. Fire TV
+ * has no such row: its build turns this off ([BuildConfig.WATCH_NEXT]) and nothing is published there.
  */
 class WatchNext(context: Context, private val api: PlysApi) {
     private val context = context.applicationContext
@@ -34,9 +36,11 @@ class WatchNext(context: Context, private val api: PlysApi) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
+    private val enabled = BuildConfig.WATCH_NEXT
 
     /** Fetches the home rails again, after a playback for instance, and publishes them. */
     fun refresh() {
+        if (!enabled) return
         scope.launch {
             val home = try { api.home() } catch (_: ClientException) {
                 if (!api.signedIn) clearNow()
@@ -47,11 +51,13 @@ class WatchNext(context: Context, private val api: PlysApi) {
     }
 
     fun publish(home: HomeResponse) {
+        if (!enabled) return
         scope.launch { publishNow(home) }
     }
 
     /** Signed out: the row no longer shows this account's titles. */
     fun clear() {
+        if (!enabled) return
         scope.launch { clearNow() }
     }
 

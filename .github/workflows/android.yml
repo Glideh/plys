@@ -1,8 +1,9 @@
 # Android: builds the signed release APK of one app and uploads it as the `android-<app>-apk` artifact, holding
-# `plys-tv.apk` (TV app, android-tv/) or `plys-mobile.apk` (phone app, android/).
-# Called by the Release workflow for each app, which attaches both APKs to the GitHub release; each app updates
+# `plys-tv.apk` (TV app, android-tv/), `plys-fire.apk` (Fire TV app, fire/, built from the TV app's sources) or
+# `plys-mobile.apk` (phone app, android/).
+# Called by the Release workflow for each app, which attaches the APKs to the GitHub release; each app updates
 # itself from the APK with its own name there.
-# Android only accepts an update signed with the installed app's key: both apps are signed with the pinned keystore
+# Android only accepts an update signed with the installed app's key: all apps are signed with the pinned keystore
 # of the `release` environment (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
 # ANDROID_KEY_PASSWORD). All are required.
 name: Android
@@ -11,7 +12,7 @@ on:
   workflow_call:
     inputs:
       app:
-        description: tv or mobile
+        description: tv, fire or mobile
         type: string
         required: true
   workflow_dispatch:
@@ -19,7 +20,7 @@ on:
       app:
         description: App to build
         type: choice
-        options: [tv, mobile]
+        options: [tv, fire, mobile]
         default: tv
 
 permissions:
@@ -32,13 +33,13 @@ jobs:
     environment: release
     env:
       APP: ${{ inputs.app }}
-      APP_DIR: ${{ inputs.app == 'mobile' && 'android' || 'android-tv' }}
+      APP_DIR: ${{ inputs.app == 'mobile' && 'android' || inputs.app == 'fire' && 'fire' || 'android-tv' }}
     steps:
       - uses: actions/checkout@v7
       - name: Check the app
         run: |
-          if [[ "$APP" != tv && "$APP" != mobile ]]; then
-            echo "::error::app must be tv or mobile (got '$APP')."
+          if [[ "$APP" != tv && "$APP" != fire && "$APP" != mobile ]]; then
+            echo "::error::app must be tv, fire or mobile (got '$APP')."
             exit 1
           fi
       - name: Run as the runner user
@@ -51,7 +52,7 @@ jobs:
             ${{ runner.temp }}/android-gradle/caches
             !${{ runner.temp }}/android-gradle/caches/**/*.lock
             !${{ runner.temp }}/android-gradle/caches/**/gc.properties
-          key: android-gradle-release-${{ inputs.app }}-v1-${{ hashFiles(format('{0}/*.gradle.kts', env.APP_DIR), format('{0}/app/*.gradle.kts', env.APP_DIR), format('{0}/gradle.properties', env.APP_DIR)) }}
+          key: android-gradle-release-${{ inputs.app }}-v1-${{ hashFiles(format('{0}/*.gradle.kts', env.APP_DIR), format('{0}/app/*.gradle.kts', env.APP_DIR), format('{0}/gradle.properties', env.APP_DIR), 'android-tv/app/dependencies.gradle.kts') }}
           restore-keys: android-gradle-release-${{ inputs.app }}-v1-
       - run: docker compose --profile android build android-build
       - name: Pinned signing key

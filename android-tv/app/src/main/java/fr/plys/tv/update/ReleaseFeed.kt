@@ -1,5 +1,6 @@
 package fr.plys.tv.update
 
+import fr.plys.tv.BuildConfig
 import java.io.IOException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.SerializationException
@@ -42,14 +43,15 @@ fun isNewer(candidate: String, installed: String): Boolean {
 }
 
 /**
- * This app's APK among the release assets. The TV and phone apps are published in the same release, so the
- * asset is picked by its name, never as the first APK found.
+ * This app's APK among the release assets: `plys-tv.apk`, or `plys-fire.apk` for the Fire TV build of these sources.
+ * The TV, Fire TV and phone apps are published in the same release, so the asset is picked by its name, never as
+ * the first APK found.
  */
-const val RELEASE_APK = "plys-tv.apk"
+val RELEASE_APK: String = BuildConfig.RELEASE_APK
 
-fun availableUpdate(release: GithubRelease, installed: String): AvailableUpdate? {
+fun availableUpdate(release: GithubRelease, installed: String, apkName: String = RELEASE_APK): AvailableUpdate? {
     if (release.draft || release.prerelease || !isNewer(release.tagName, installed)) return null
-    val apk = release.assets.firstOrNull { it.name.equals(RELEASE_APK, ignoreCase = true) } ?: return null
+    val apk = release.assets.firstOrNull { it.name.equals(apkName, ignoreCase = true) } ?: return null
     return AvailableUpdate(release.tagName.trim().removePrefix("v"), apk.url, apk.size)
 }
 
