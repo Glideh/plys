@@ -101,7 +101,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 				unavailable = append(unavailable, name)
 			}
 		}
-		slices.SortStableFunc(res.cards, func(a, b sourcedCard) int { return compareCards(a, b, "title") })
+		slices.SortStableFunc(res.cards, func(a, b sourcedCard) int { return compareCards(a, b, "title", false) })
 		cards := rankSearchResults(groupCards(res.cards, ""), raw)
 		if len(cards) == 0 {
 			continue

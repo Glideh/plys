@@ -754,7 +754,8 @@ paths:
       parameters:
         - $ref: "#/components/parameters/CatalogFilters"
         - { name: query, in: query, required: false, schema: { type: string }, description: Substring of the title or original title, ignoring case and accents }
-        - { name: sort, in: query, required: false, schema: { type: string, enum: [title, year, added, rating, imdbRating, watched, release], default: title }, description: "rating: TMDB rating; imdbRating: IMDb public rating, unrated last; watched: most recently played first (the title or an episode), never played last; release: oldest release date first (December 31 of the year when the date is unknown), undated last. Peers are asked for title order and the origin sorts their entries by releaseDate" }
+        - { name: sort, in: query, required: false, schema: { type: string, enum: [title, year, added, rating, imdbRating, watched, release, duration], default: title }, description: "rating: TMDB rating; imdbRating: IMDb public rating, unrated last; watched: most recently played first (the title or an episode), never played last; release: oldest release date first (December 31 of the year when the date is unknown), undated last; duration: shortest playing time first (the longest version of a title, added up over the episodes of a series; the TMDB runtime when no file was probed), unknown last. Peers are asked for title order and the origin sorts their entries by releaseDate or durationSeconds" }
+        - { name: reverse, in: query, required: false, schema: { type: boolean, default: false }, description: "Reverses the order of the sort key (A to Z becomes Z to A, newest first becomes oldest first…). Entries without a value for the key stay last, and ties stay in title order. Older servers ignore it" }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 1000, default: 60 } }
       responses:
@@ -790,7 +791,8 @@ paths:
             Does not filter the results or change their order. For sagas, pass the open movie's metadataLanguage
             when known. Copies without a declared language (including those from older peers) remain eligible as fallbacks.
         - { name: query, in: query, required: false, schema: { type: string }, description: Substring of the title or original title, ignoring case and accents }
-        - { name: sort, in: query, required: false, schema: { type: string, enum: [title, year, added, rating, imdbRating, watched, release], default: title }, description: "rating: TMDB rating; imdbRating: IMDb public rating, unrated last; watched: most recently played first (the title or an episode), never played last; release: oldest release date first (December 31 of the year when the date is unknown), undated last. Peers are asked for title order and the origin sorts their entries by releaseDate" }
+        - { name: sort, in: query, required: false, schema: { type: string, enum: [title, year, added, rating, imdbRating, watched, release, duration], default: title }, description: "rating: TMDB rating; imdbRating: IMDb public rating, unrated last; watched: most recently played first (the title or an episode), never played last; release: oldest release date first (December 31 of the year when the date is unknown), undated last; duration: shortest playing time first (the longest version of a title, added up over the episodes of a series; the TMDB runtime when no file was probed), unknown last. Peers are asked for title order and the origin sorts their entries by releaseDate or durationSeconds" }
+        - { name: reverse, in: query, required: false, schema: { type: boolean, default: false }, description: "Reverses the order of the sort key (A to Z becomes Z to A, newest first becomes oldest first…). Entries without a value for the key stay last, and ties stay in title order. Older servers ignore it" }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 1000, default: 60 } }
       responses:
@@ -878,7 +880,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/CatalogFilters"
         - { name: query, in: query, required: false, schema: { type: string }, description: Substring of the title or original title, ignoring case and accents }
-        - { name: sort, in: query, required: false, schema: { type: string, enum: [title, year, added, rating, imdbRating, watched], default: title }, description: "rating: TMDB rating; imdbRating: IMDb public rating, unrated last; watched: most recently played first (the title or an episode), never played last" }
+        - { name: sort, in: query, required: false, schema: { type: string, enum: [title, year, added, rating, imdbRating, watched, release, duration], default: title }, description: "rating: TMDB rating; imdbRating: IMDb public rating, unrated last; watched: most recently played first (the title or an episode), never played last. Origins ask for title order and sort the merged entries themselves" }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 20000, default: 60 } }
       responses:
@@ -904,6 +906,7 @@ paths:
                             watchedOn: { type: string, format: date-time, description: Last time the user played the title or one of its episodes; absent when never played }
                             imdbRating: { type: number, description: IMDb public rating (0–10), used by the imdbRating sort; absent when unrated }
                             releaseDate: { type: string, format: date-time, description: Used by the origin's release sort; absent when unknown and from older peers }
+                            durationSeconds: { type: number, description: Playing time used by the origin's duration sort; absent when unknown and from older peers }
                   total: { type: integer }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }

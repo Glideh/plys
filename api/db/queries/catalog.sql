@@ -81,6 +81,18 @@ last_seen AS (
     LEFT JOIN items p ON p.id = x.parent_id
     WHERE pr.user_id = @user_id AND x.library_id = @library_id
     GROUP BY 1
+),
+-- Playing time of an entry, for the "duration" sort: its longest version, added up over the episodes of a series.
+durations AS (
+    SELECT root_id, sum(seconds)::double precision AS seconds FROM (
+        SELECT COALESCE(p.parent_id, x.parent_id, x.id) AS root_id, max(f.duration_seconds) AS seconds
+        FROM media_files f
+        JOIN items x ON x.id = f.item_id
+        LEFT JOIN items p ON p.id = x.parent_id
+        WHERE @sort::text = 'duration' AND f.missing_since IS NULL AND x.library_id = @library_id
+        GROUP BY 1, x.id
+    ) per_item
+    GROUP BY root_id
 )
 SELECT i.id, i.kind, i.title, i.year, i.poster_path, i.thumb_path, i.rating, i.match_status,
        (SELECT count(*) FROM items e JOIN items s ON e.parent_id = s.id WHERE s.parent_id = i.id)::int AS episode_count,
@@ -91,6 +103,7 @@ FROM items i
 LEFT JOIN unwatched u ON u.series_id = i.id
 LEFT JOIN playback_progress pw ON pw.item_id = i.id AND pw.user_id = @user_id
 LEFT JOIN last_seen ls ON ls.root_id = i.id
+LEFT JOIN durations d ON d.root_id = i.id
 WHERE i.library_id = @library_id AND i.parent_id IS NULL
   AND (@query::text = '' OR search_fold(i.title) ILIKE search_fold(@query) OR search_fold(i.original_title) ILIKE search_fold(@query))
   AND ((@filters::jsonb->>'yearMin') IS NULL OR i.year >= (@filters::jsonb->>'yearMin')::integer)
@@ -108,13 +121,23 @@ WHERE i.library_id = @library_id AND i.parent_id IS NULL
   AND (coalesce(jsonb_array_length(@filters::jsonb->'countries'), 0) = 0 OR i.countries && ARRAY(SELECT value FROM jsonb_array_elements_text(@filters::jsonb->'countries')))
   AND (coalesce(jsonb_array_length(@filters::jsonb->'tmdbCollections'), 0) = 0 OR i.tmdb_collection_id = ANY(ARRAY(SELECT value::integer FROM jsonb_array_elements_text(@filters::jsonb->'tmdbCollections'))))
   AND i.id IN (SELECT root_id FROM visible)
+-- reverse flips the order of the sort key only: unknown values stay last and ties stay in title order.
 ORDER BY
-    CASE WHEN @sort::text = 'year' THEN i.year END DESC NULLS LAST,
-    CASE WHEN @sort::text = 'added' THEN i.created_at END DESC,
-    CASE WHEN @sort::text = 'rating' THEN i.rating END DESC NULLS LAST,
-    CASE WHEN @sort::text = 'imdbRating' THEN i.imdb_rating END DESC NULLS LAST,
-    CASE WHEN @sort::text = 'watched' THEN ls.at END DESC NULLS LAST,
-    CASE WHEN @sort::text = 'release' THEN coalesce(i.release_date, make_date(i.year, 12, 31)) END ASC NULLS LAST,
+    CASE WHEN @sort::text = 'title' AND @reverse::bool THEN i.sort_title END DESC,
+    CASE WHEN @sort::text = 'year' AND NOT @reverse::bool THEN i.year END DESC NULLS LAST,
+    CASE WHEN @sort::text = 'year' AND @reverse::bool THEN i.year END ASC NULLS LAST,
+    CASE WHEN @sort::text = 'added' AND NOT @reverse::bool THEN i.created_at END DESC,
+    CASE WHEN @sort::text = 'added' AND @reverse::bool THEN i.created_at END ASC,
+    CASE WHEN @sort::text = 'rating' AND NOT @reverse::bool THEN i.rating END DESC NULLS LAST,
+    CASE WHEN @sort::text = 'rating' AND @reverse::bool THEN i.rating END ASC NULLS LAST,
+    CASE WHEN @sort::text = 'imdbRating' AND NOT @reverse::bool THEN i.imdb_rating END DESC NULLS LAST,
+    CASE WHEN @sort::text = 'imdbRating' AND @reverse::bool THEN i.imdb_rating END ASC NULLS LAST,
+    CASE WHEN @sort::text = 'watched' AND NOT @reverse::bool THEN ls.at END DESC NULLS LAST,
+    CASE WHEN @sort::text = 'watched' AND @reverse::bool THEN ls.at END ASC NULLS LAST,
+    CASE WHEN @sort::text = 'release' AND NOT @reverse::bool THEN coalesce(i.release_date, make_date(i.year, 12, 31)) END ASC NULLS LAST,
+    CASE WHEN @sort::text = 'release' AND @reverse::bool THEN coalesce(i.release_date, make_date(i.year, 12, 31)) END DESC NULLS LAST,
+    CASE WHEN @sort::text = 'duration' AND NOT @reverse::bool THEN coalesce(d.seconds, i.runtime_minutes * 60) END ASC NULLS LAST,
+    CASE WHEN @sort::text = 'duration' AND @reverse::bool THEN coalesce(d.seconds, i.runtime_minutes * 60) END DESC NULLS LAST,
     i.sort_title, i.id
 LIMIT @lim OFFSET @off;
 
@@ -156,9 +179,24 @@ last_seen AS (
     LEFT JOIN items p ON p.id = x.parent_id
     WHERE pr.user_id = @user_id
     GROUP BY 1
+),
+-- Playing time of an entry, for the "duration" sort: its longest version, added up over the episodes of a series.
+-- Always read: peers report it to the origin, which merges and sorts their cards.
+durations AS (
+    SELECT root_id, sum(seconds)::double precision AS seconds FROM (
+        SELECT COALESCE(p.parent_id, x.parent_id, x.id) AS root_id, max(f.duration_seconds) AS seconds
+        FROM media_files f
+        JOIN items x ON x.id = f.item_id
+        JOIN libs ON libs.id = x.library_id
+        LEFT JOIN items p ON p.id = x.parent_id
+        WHERE f.missing_since IS NULL
+        GROUP BY 1, x.id
+    ) per_item
+    GROUP BY root_id
 )
 SELECT i.id, i.kind, i.title, i.sort_title, i.year, i.poster_path, i.thumb_path, i.rating, i.imdb_rating, i.match_status,
        i.tmdb_id, i.metadata_language, i.release_date, i.created_at, ls.at AS watched_on,
+       d.seconds AS file_seconds, i.runtime_minutes,
        (SELECT count(*) FROM items e JOIN items s ON e.parent_id = s.id WHERE s.parent_id = i.id)::int AS episode_count,
        COALESCE(u.n, 0)::int AS unwatched_count,
        COALESCE(pw.watched, false) AS watched,
@@ -168,6 +206,7 @@ JOIN libs ON libs.id = i.library_id
 LEFT JOIN unwatched u ON u.series_id = i.id
 LEFT JOIN playback_progress pw ON pw.item_id = i.id AND pw.user_id = @user_id
 LEFT JOIN last_seen ls ON ls.root_id = i.id
+LEFT JOIN durations d ON d.root_id = i.id
 WHERE i.parent_id IS NULL
   AND (@query::text = '' OR search_fold(i.title) ILIKE search_fold(@query) OR search_fold(i.original_title) ILIKE search_fold(@query))
   AND ((@filters::jsonb->>'yearMin') IS NULL OR i.year >= (@filters::jsonb->>'yearMin')::integer)
@@ -192,6 +231,7 @@ ORDER BY
     CASE WHEN @sort::text = 'imdbRating' THEN i.imdb_rating END DESC NULLS LAST,
     CASE WHEN @sort::text = 'watched' THEN ls.at END DESC NULLS LAST,
     CASE WHEN @sort::text = 'release' THEN coalesce(i.release_date, make_date(i.year, 12, 31)) END ASC NULLS LAST,
+    CASE WHEN @sort::text = 'duration' THEN coalesce(d.seconds, i.runtime_minutes * 60) END ASC NULLS LAST,
     i.sort_title, i.id
 LIMIT @lim OFFSET @off;
 

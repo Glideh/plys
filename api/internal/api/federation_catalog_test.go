@@ -182,10 +182,10 @@ func TestCompareCardsOrdersByTitleThenID(t *testing.T) {
 	s := uuid.New()
 	a := sourced("movie", nil, "Alien", s)
 	b := sourced("movie", nil, "Brazil", s)
-	if compareCards(a, b, "title") >= 0 {
+	if compareCards(a, b, "title", false) >= 0 {
 		t.Fatal("Alien must sort before Brazil")
 	}
-	if compareCards(a, b, "title") != -compareCards(b, a, "title") {
+	if compareCards(a, b, "title", false) != -compareCards(b, a, "title", false) {
 		t.Fatal("comparison must be antisymmetric")
 	}
 }
@@ -257,7 +257,7 @@ func TestCompareCardsByWatchedPutsRecentFirstAndUnwatchedLast(t *testing.T) {
 	c := sourced("movie", nil, "Casablanca", s)
 	b.WatchedOn, c.WatchedOn = &older, &recent
 	cards := []sourcedCard{a, b, c}
-	slices.SortStableFunc(cards, func(x, y sourcedCard) int { return compareCards(x, y, "watched") })
+	slices.SortStableFunc(cards, func(x, y sourcedCard) int { return compareCards(x, y, "watched", false) })
 	if cards[0].Title != "Casablanca" || cards[1].Title != "Brazil" || cards[2].Title != "Alien" {
 		t.Fatalf("expected Casablanca, Brazil, Alien, got %s, %s, %s", cards[0].Title, cards[1].Title, cards[2].Title)
 	}
@@ -271,7 +271,7 @@ func TestCompareCardsByIMDbRatingPutsUnratedLast(t *testing.T) {
 	c := sourced("movie", nil, "Casablanca", s)
 	b.IMDbRating, c.IMDbRating = &low, &high
 	cards := []sourcedCard{a, b, c}
-	slices.SortStableFunc(cards, func(x, y sourcedCard) int { return compareCards(x, y, "imdbRating") })
+	slices.SortStableFunc(cards, func(x, y sourcedCard) int { return compareCards(x, y, "imdbRating", false) })
 	if cards[0].Title != "Casablanca" || cards[1].Title != "Brazil" || cards[2].Title != "Alien" {
 		t.Fatalf("expected Casablanca, Brazil, Alien, got %s, %s, %s", cards[0].Title, cards[1].Title, cards[2].Title)
 	}
@@ -286,8 +286,30 @@ func TestCompareCardsByReleasePutsOldestFirstAndUndatedLast(t *testing.T) {
 	c := sourced("movie", nil, "Alien: Romulus", s)
 	a.ReleaseDate, b.Year = &alien3, &year
 	cards := []sourcedCard{c, a, b}
-	slices.SortStableFunc(cards, func(x, y sourcedCard) int { return compareCards(x, y, "release") })
+	slices.SortStableFunc(cards, func(x, y sourcedCard) int { return compareCards(x, y, "release", false) })
 	if cards[0].Title != "Aliens" || cards[1].Title != "Alien 3" || cards[2].Title != "Alien: Romulus" {
 		t.Fatalf("expected Aliens, Alien 3, Alien: Romulus, got %s, %s, %s", cards[0].Title, cards[1].Title, cards[2].Title)
+	}
+}
+
+func TestCompareCardsReverseKeepsMissingValuesLast(t *testing.T) {
+	s := uuid.New()
+	short, long, unknown := sourced("movie", nil, "Short", s), sourced("movie", nil, "Long", s), sourced("movie", nil, "Unknown", s)
+	five, ninety := 300.0, 5400.0
+	short.DurationSeconds, long.DurationSeconds = &five, &ninety
+	order := func(reverse bool) []string {
+		cards := []sourcedCard{unknown, long, short}
+		slices.SortStableFunc(cards, func(a, b sourcedCard) int { return compareCards(a, b, "duration", reverse) })
+		out := []string{}
+		for _, c := range cards {
+			out = append(out, c.Title)
+		}
+		return out
+	}
+	if got := order(false); !slices.Equal(got, []string{"Short", "Long", "Unknown"}) {
+		t.Errorf("duration: %v", got)
+	}
+	if got := order(true); !slices.Equal(got, []string{"Long", "Short", "Unknown"}) {
+		t.Errorf("reversed duration: %v", got)
 	}
 }

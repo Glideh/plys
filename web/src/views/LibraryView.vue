@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { catalogApi, itemSorts } from '@/api/catalog'
+import { catalogApi } from '@/api/catalog'
 import { librariesApi, type Library } from '@/api/libraries'
 import CatalogGrid from '@/components/CatalogGrid.vue'
 import CatalogFilters from '@/components/CatalogFilters.vue'
+import SortControl from '@/components/SortControl.vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import LibraryTabs from '@/components/LibraryTabs.vue'
 import { useCatalogList } from '@/composables/useCatalogList'
@@ -17,7 +18,7 @@ const errorMessage = useErrorMessage()
 const library = ref<Library | null>(null)
 const libraries = ref<Library[]>([])
 
-const { items, total, loading, error, query, sort, filters, reload } = useCatalogList((req, signal) => catalogApi.list(props.id, req, signal))
+const { items, total, loading, error, query, sort, reverse, filters, reload } = useCatalogList((req, signal) => catalogApi.list(props.id, req, signal))
 
 onMounted(async () => {
   try {
@@ -53,15 +54,7 @@ onMounted(async () => {
         :aria-label="t('catalog.search')"
         class="w-full rounded-lg border border-white/10 bg-surface-800 px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/30 focus:outline-none sm:w-64"
       />
-      <label class="flex items-center gap-2 text-sm text-slate-400">
-        {{ t('catalog.sort') }}
-        <select
-          v-model="sort"
-          class="rounded-lg border border-white/10 bg-surface-800 px-3 py-2 text-sm text-slate-100 focus:border-accent-500 focus:outline-none"
-        >
-          <option v-for="s in itemSorts" :key="s" :value="s">{{ t(`catalog.sorts.${s}`) }}</option>
-        </select>
-      </label>
+      <SortControl v-model:sort="sort" v-model:reverse="reverse" />
       <CatalogFilters v-if="library && library.kind !== 'other'" v-model="filters" :kind="library.kind" :library="id" />
     </header>
 

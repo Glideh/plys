@@ -29,10 +29,13 @@
     <string name="sort">Sort</string>
     <string name="sort_title">Title</string>
     <string name="sort_year">Year</string>
-    <string name="sort_added">Recently added</string>
+    <string name="sort_added">Date added</string>
     <string name="sort_rating">TMDB rating</string>
     <string name="sort_imdb_rating">IMDb rating</string>
-    <string name="sort_watched">Recently watched</string>
+    <string name="sort_watched">Date watched</string>
+    <string name="sort_duration">Duration</string>
+    <string name="sort_reverse">Reverse order</string>
+    <string name="sort_reversed">reversed</string>
     <string name="all_libraries">All libraries</string>
     <plurals name="library_count">
         <item quantity="one">%1$d library</item>

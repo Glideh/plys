@@ -78,11 +78,11 @@ fun <T> MenuDialog(path: List<T>, back: () -> Unit, page: @Composable (T) -> Uni
     }
 }
 
-/** A single page of choices in its own dialog: Back and the remote's back key close it. */
+/** A single page of choices in its own dialog: Back and the remote's back key close it. [action] sits beside Back. */
 @Composable
-fun ChoiceDialog(title: String, dismiss: () -> Unit, entries: LazyListScope.() -> Unit) {
+fun ChoiceDialog(title: String, dismiss: () -> Unit, action: (@Composable () -> Unit)? = null, entries: LazyListScope.() -> Unit) {
     Dialog(onDismissRequest = dismiss) {
-        MenuSurface { MenuPage(title, dismiss, entries = entries) }
+        MenuSurface { MenuPage(title, dismiss, action, entries) }
     }
 }
 

@@ -459,3 +459,59 @@ func TestCatalogSortByWatched(t *testing.T) {
 		t.Errorf("series sorted by watched: got %v", got)
 	}
 }
+
+func TestCatalogSortByDurationAndReverse(t *testing.T) {
+	e := newTestEnv(t)
+	admin := setupAdmin(t, e.h).body["accessToken"].(string)
+	writeFiles(t, e.root,
+		"films/Alien.1979.mkv",
+		"films/Blade.Runner.1982.mkv",
+		"films/Casablanca.1942.mkv",
+		"films/Dune.1984.mkv",
+	)
+	films := e.createScannedLibrary(t, admin, "Films", "movies", "films", nil)
+	ctx := context.Background()
+	// Alien is probed, Casablanca only has a TMDB runtime that its file overrides, Blade Runner has only the runtime,
+	// Dune has neither and stays last whatever the direction.
+	for _, q := range []string{
+		`UPDATE media_files f SET duration_seconds = 7000 FROM items i WHERE i.id = f.item_id AND i.title = 'Alien'`,
+		`UPDATE media_files f SET duration_seconds = 6000 FROM items i WHERE i.id = f.item_id AND i.title = 'Casablanca'`,
+		`UPDATE items SET runtime_minutes = 200 WHERE title = 'Casablanca'`,
+		`UPDATE items SET runtime_minutes = 110 WHERE title = 'Blade Runner'`,
+		`UPDATE media_files SET duration_seconds = NULL FROM items i WHERE i.id = media_files.item_id AND i.title IN ('Blade Runner', 'Dune')`,
+	} {
+		if _, err := e.srv.Pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	titles := func(path string) []string {
+		r := do(t, e.h, http.MethodGet, path, admin, nil)
+		if r.status != http.StatusOK {
+			t.Fatalf("%s: %d %v", path, r.status, r.body)
+		}
+		out := []string{}
+		for _, it := range r.body["items"].([]any) {
+			out = append(out, it.(map[string]any)["title"].(string))
+		}
+		return out
+	}
+	for _, c := range []struct {
+		query string
+		want  []string
+	}{
+		{"sort=duration", []string{"Casablanca", "Blade Runner", "Alien", "Dune"}},
+		{"sort=duration&reverse=true", []string{"Alien", "Blade Runner", "Casablanca", "Dune"}},
+		{"sort=title&reverse=true", []string{"Dune", "Casablanca", "Blade Runner", "Alien"}},
+		{"sort=year&reverse=true", []string{"Casablanca", "Alien", "Blade Runner", "Dune"}},
+		{"sort=year&reverse=false", []string{"Dune", "Blade Runner", "Alien", "Casablanca"}},
+	} {
+		for _, base := range []string{"/api/v1/libraries/" + films + "/items?", "/api/v1/kinds/movies/items?"} {
+			if got := titles(base + c.query); !slices.Equal(got, c.want) {
+				t.Errorf("%s%s: got %v, want %v", base, c.query, got, c.want)
+			}
+		}
+	}
+	if r := do(t, e.h, http.MethodGet, "/api/v1/libraries/"+films+"/items?reverse=yes", admin, nil); r.status != http.StatusBadRequest {
+		t.Errorf("an invalid reverse must be refused: %d", r.status)
+	}
+}

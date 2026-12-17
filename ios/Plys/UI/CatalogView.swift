@@ -139,7 +139,8 @@ struct CatalogView: View {
                         toolbarButton("line.3.horizontal.decrease", L("filters_count", catalog.query.filters.count),
                                       highlighted: catalog.query.filters.count > 0) { sheet = .filters }
                     }
-                    toolbarButton("arrow.up.arrow.down", "\(L("sort")) : \(sortLabel(catalog.query.sort))") { sheet = .sort }
+                    toolbarButton("arrow.up.arrow.down", sortButtonLabel(L("sort"), sortLabel(catalog.query.sort), reversed: catalog.query.reverse ? L("sort_reversed") : nil),
+                                  highlighted: catalog.query.reverse) { sheet = .sort }
                     let libraries = model.libraries.filter { $0.kind == catalog.query.kind.rawValue }
                     if libraries.count > 1 {
                         toolbarButton("square.stack", libraries.first { $0.id == catalog.query.libraryId }?.name ?? L("all_libraries")) { sheet = .library }
@@ -174,13 +175,26 @@ struct CatalogView: View {
 
     private var sortSheet: some View {
         ChoiceSheet(title: L("sort")) {
-            ForEach(catalogSorts, id: \.self) { value in
-                ChoiceRow(label: sortLabel(value), selected: value == catalog.query.sort) {
-                    var query = catalog.query
-                    query.sort = value
-                    sheet = nil
-                    Task { await catalog.change(query, model) }
+            Section {
+                ForEach(catalogSorts, id: \.self) { value in
+                    ChoiceRow(label: sortLabel(value), selected: value == catalog.query.sort) {
+                        var query = catalog.query
+                        query.sort = value
+                        sheet = nil
+                        Task { await catalog.change(query, model) }
+                    }
                 }
+            }
+            // Applies at once and keeps the sheet open; it stays on when another sort is chosen.
+            Section {
+                Toggle(isOn: Binding(get: { catalog.query.reverse }, set: { reverse in
+                    var query = catalog.query
+                    query.reverse = reverse
+                    Task { await catalog.change(query, model) }
+                })) {
+                    Label(L("sort_reverse"), systemImage: "arrow.up.arrow.down")
+                }
+                .tint(Plys.accent500)
             }
         }
     }

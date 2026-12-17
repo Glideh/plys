@@ -99,6 +99,21 @@ class PlysApiTest {
         assertEquals("https://peer.test", cards[1].sources.first().serverUrl)
     }
 
+    @Test fun `a reversed sort is asked only when set`() = runBlocking<Unit> {
+        login()
+        json("""{"id":"local","name":"Local"}""")
+        json("""{"items":[],"total":0,"offset":0,"limit":40}""")
+        json("""{"items":[],"total":0,"offset":0,"limit":40}""")
+
+        api.catalog(CatalogQuery(CatalogKind.MOVIES, sort = "duration", reverse = true))
+        server.takeRequest()
+        val reversed = server.takeRequest().requestUrl!!
+        assertEquals("duration", reversed.queryParameter("sort"))
+        assertEquals("true", reversed.queryParameter("reverse"))
+        api.catalog(CatalogQuery(CatalogKind.MOVIES, sort = "duration"))
+        assertNull(server.takeRequest().requestUrl!!.queryParameter("reverse"))
+    }
+
     @Test fun `phone sign-in polls until approved, then keeps the session`() = runBlocking {
         json("""{"needsSetup":false}""")
         json("""{"deviceCode":"secret","userCode":"BCDF-GHJK","verificationUrl":"","expiresAt":"2030-01-01T00:00:00Z","interval":5}""", 201)

@@ -30,10 +30,13 @@
     <string name="sort">Ordenar</string>
     <string name="sort_title">Título</string>
     <string name="sort_year">Ano</string>
-    <string name="sort_added">Adicionados recentemente</string>
+    <string name="sort_added">Data de adição</string>
     <string name="sort_rating">Nota no TMDB</string>
     <string name="sort_imdb_rating">Nota no IMDb</string>
-    <string name="sort_watched">Vistos recentemente</string>
+    <string name="sort_watched">Data em que assistiu</string>
+    <string name="sort_duration">Duração</string>
+    <string name="sort_reverse">Inverter ordem</string>
+    <string name="sort_reversed">invertido</string>
     <string name="all_libraries">Todas as bibliotecas</string>
     <plurals name="library_count">
         <item quantity="one">%1$d biblioteca</item>

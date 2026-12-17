@@ -47,6 +47,8 @@ type federatedCard struct {
 	IMDbRating *float32 `json:"imdbRating,omitempty"`
 	// ReleaseDate orders the "release" sort; peers released before it leave it out.
 	ReleaseDate *time.Time `json:"releaseDate,omitempty"`
+	// DurationSeconds orders the "duration" sort; absent when unknown and from peers released before it.
+	DurationSeconds *float64 `json:"durationSeconds,omitempty"`
 }
 
 // sourcedCard is a catalogue entry together with the server that holds it.
@@ -95,6 +97,7 @@ func (s *Server) kindCards(ctx context.Context, userID uuid.UUID, isAdmin bool, 
 			},
 			TMDBID: row.TmdbID, SortTitle: row.SortTitle, AddedAt: row.CreatedAt, WatchedOn: row.WatchedOn,
 			IMDbRating: row.ImdbRating, ReleaseDate: row.ReleaseDate, MetadataLanguage: row.MetadataLanguage,
+			DurationSeconds: entryDuration(row.FileSeconds, row.RuntimeMinutes),
 		})
 	}
 	return cards, total, nil
@@ -180,7 +183,7 @@ func (s *Server) fetchPeerCards(ctx context.Context, p store.Peer, userID uuid.U
 	}
 	// The origin sorts the merged cards itself, so a sort that older peers refuse is asked by title instead:
 	// the peer still reports watchedOn, imdbRating and releaseDate when it knows them.
-	if sort == "watched" || sort == "imdbRating" || sort == "release" {
+	if sort == "watched" || sort == "imdbRating" || sort == "release" || sort == "duration" {
 		sort = "title"
 	}
 	fetch := func(ctx context.Context, offset, limit int) (peerCardPage, error) {
@@ -263,7 +266,14 @@ func (s *Server) getPeerCatalog(ctx context.Context, target, token string, out a
 }
 
 // compareCards orders cards like the local listing query: the sort key, then the sort title and the ID.
-func compareCards(a, b sourcedCard, sort string) int {
+// reverse flips the order of the sort key only: missing values stay last and ties stay in title order.
+func compareCards(a, b sourcedCard, sort string, reverse bool) int {
+	if sort == "title" && reverse {
+		if c := cmp.Compare(b.SortTitle, a.SortTitle); c != 0 {
+			return c
+		}
+		return strings.Compare(b.ID.String(), a.ID.String())
+	}
 	c := 0
 	switch sort {
 	case "year":
@@ -278,8 +288,13 @@ func compareCards(a, b sourcedCard, sort string) int {
 		c = compareTimesDescNullsLast(a.WatchedOn, b.WatchedOn)
 	case "release":
 		c = compareTimesAscNullsLast(releaseDay(a.federatedCard), releaseDay(b.federatedCard))
+	case "duration":
+		c = compareAscNullsLast(a.DurationSeconds, b.DurationSeconds)
 	}
 	if c != 0 {
+		if reverse && !oneMissing(a.federatedCard, b.federatedCard, sort) {
+			return -c
+		}
 		return c
 	}
 	if c := cmp.Compare(a.SortTitle, b.SortTitle); c != 0 {
@@ -299,6 +314,19 @@ func compareDescNullsLast[T cmp.Ordered](a, b *T) int {
 		return -1
 	}
 	return cmp.Compare(*b, *a)
+}
+
+// compareAscNullsLast orders smaller values first and missing values last.
+func compareAscNullsLast[T cmp.Ordered](a, b *T) int {
+	switch {
+	case a == nil && b == nil:
+		return 0
+	case a == nil:
+		return 1
+	case b == nil:
+		return -1
+	}
+	return cmp.Compare(*a, *b)
 }
 
 // compareTimesDescNullsLast orders later times first and missing times last.
@@ -325,6 +353,40 @@ func compareTimesAscNullsLast(a, b *time.Time) int {
 		return -1
 	}
 	return a.Compare(*b)
+}
+
+// oneMissing tells whether exactly one of two cards lacks the key of the sort, which stays last in both directions.
+func oneMissing(a, b federatedCard, sort string) bool {
+	missing := func(c federatedCard) bool {
+		switch sort {
+		case "year":
+			return c.Year == nil
+		case "rating":
+			return c.Rating == nil
+		case "imdbRating":
+			return c.IMDbRating == nil
+		case "watched":
+			return c.WatchedOn == nil
+		case "release":
+			return releaseDay(c) == nil
+		case "duration":
+			return c.DurationSeconds == nil
+		}
+		return false
+	}
+	return missing(a) != missing(b)
+}
+
+// entryDuration is the playing time of an entry from its files, or from its TMDB runtime when no file was probed.
+func entryDuration(fileSeconds *float64, runtimeMinutes *int32) *float64 {
+	if fileSeconds != nil && *fileSeconds > 0 {
+		return fileSeconds
+	}
+	if runtimeMinutes != nil && *runtimeMinutes > 0 {
+		seconds := float64(*runtimeMinutes) * 60
+		return &seconds
+	}
+	return nil
 }
 
 // releaseDay is the release date of a card, or the last day of its year when only the year is known, as the

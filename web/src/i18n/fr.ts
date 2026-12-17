@@ -139,7 +139,8 @@ export default {
   catalog: {
     search: 'Rechercher…',
     sort: 'Trier par',
-    sorts: { title: 'Titre', year: 'Année', added: 'Ajout récent', rating: 'Note TMDB', imdbRating: 'Note IMDb', watched: 'Vu récemment' },
+    sorts: { title: 'Titre', year: 'Année', added: 'Date d’ajout', rating: 'Note TMDB', imdbRating: 'Note IMDb', watched: 'Date de visionnage', duration: 'Durée' },
+    reverseSort: 'Inverser l’ordre',
     imdbRatingTitle: 'Note IMDb : {rating}/10 ({votes} votes)',
     empty: 'Aucun élément pour l’instant.',
     noResults: 'Aucun résultat.',

@@ -122,11 +122,14 @@
 "sign_in_title" = "Entre no seu servidor de mídia";
 "sign_out" = "Sair";
 "sort" = "Ordenar";
-"sort_added" = "Adicionados recentemente";
+"sort_added" = "Data de adição";
+"sort_duration" = "Duração";
 "sort_imdb_rating" = "Nota no IMDb";
 "sort_rating" = "Nota no TMDB";
+"sort_reverse" = "Inverter ordem";
+"sort_reversed" = "invertido";
 "sort_title" = "Título";
-"sort_watched" = "Vistos recentemente";
+"sort_watched" = "Data em que assistiu";
 "sort_year" = "Ano";
 "splash_tagline" = "Seus vídeos, simplesmente";
 "stream_bitrate" = "Fluxo atual: %1$@";

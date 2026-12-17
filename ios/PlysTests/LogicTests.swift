@@ -28,6 +28,12 @@ final class LanguageTests: XCTestCase {
         XCTAssertNil(languageName("und", locale: french))
     }
 
+    func testSortButtonNamesTheReversedOrder() {
+        XCTAssertEqual(sortButtonLabel("Tri", "Durée", reversed: nil), "Tri : Durée")
+        XCTAssertEqual(sortButtonLabel("Tri", "Durée", reversed: "inversé"), "Tri : Durée (inversé)")
+        XCTAssertTrue(catalogSorts.contains("duration"))
+    }
+
     func testTrackLabel() {
         let track = MediaTrack(index: 1, language: "fre", codec: "eac3", channels: 6)
         XCTAssertEqual(track.trackLabel(locale: Locale(identifier: "fr_FR")), "Français · EAC3 · 5.1")

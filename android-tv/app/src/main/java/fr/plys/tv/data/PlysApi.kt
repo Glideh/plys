@@ -267,6 +267,7 @@ class PlysApi(
             .addQueryParameter("sort", query.sort).addQueryParameter("offset", query.offset.toString())
             .addQueryParameter("limit", limit.toString())
         query.libraryId?.let { params.addQueryParameter("library", it) }
+        if (query.reverse) params.addQueryParameter("reverse", "true")
         if (query.filters.count > 0) params.addQueryParameter("filters", Json.encodeToString(query.filters))
         val page = decode<ItemPage>(request("kinds/${query.kind.value}/items?${params.build().encodedQuery}"))
         page.copy(items = page.items.map(::withLocalSources))

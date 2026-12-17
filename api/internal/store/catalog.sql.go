@@ -372,9 +372,22 @@ last_seen AS (
     LEFT JOIN items p ON p.id = x.parent_id
     WHERE pr.user_id = $1
     GROUP BY 1
+),
+durations AS (
+    SELECT root_id, sum(seconds)::double precision AS seconds FROM (
+        SELECT COALESCE(p.parent_id, x.parent_id, x.id) AS root_id, max(f.duration_seconds) AS seconds
+        FROM media_files f
+        JOIN items x ON x.id = f.item_id
+        JOIN libs ON libs.id = x.library_id
+        LEFT JOIN items p ON p.id = x.parent_id
+        WHERE f.missing_since IS NULL
+        GROUP BY 1, x.id
+    ) per_item
+    GROUP BY root_id
 )
 SELECT i.id, i.kind, i.title, i.sort_title, i.year, i.poster_path, i.thumb_path, i.rating, i.imdb_rating, i.match_status,
        i.tmdb_id, i.metadata_language, i.release_date, i.created_at, ls.at AS watched_on,
+       d.seconds AS file_seconds, i.runtime_minutes,
        (SELECT count(*) FROM items e JOIN items s ON e.parent_id = s.id WHERE s.parent_id = i.id)::int AS episode_count,
        COALESCE(u.n, 0)::int AS unwatched_count,
        COALESCE(pw.watched, false) AS watched,
@@ -384,6 +397,7 @@ JOIN libs ON libs.id = i.library_id
 LEFT JOIN unwatched u ON u.series_id = i.id
 LEFT JOIN playback_progress pw ON pw.item_id = i.id AND pw.user_id = $1
 LEFT JOIN last_seen ls ON ls.root_id = i.id
+LEFT JOIN durations d ON d.root_id = i.id
 WHERE i.parent_id IS NULL
   AND ($2::text = '' OR search_fold(i.title) ILIKE search_fold($2) OR search_fold(i.original_title) ILIKE search_fold($2))
   AND (($3::jsonb->>'yearMin') IS NULL OR i.year >= ($3::jsonb->>'yearMin')::integer)
@@ -408,6 +422,7 @@ ORDER BY
     CASE WHEN $4::text = 'imdbRating' THEN i.imdb_rating END DESC NULLS LAST,
     CASE WHEN $4::text = 'watched' THEN ls.at END DESC NULLS LAST,
     CASE WHEN $4::text = 'release' THEN coalesce(i.release_date, make_date(i.year, 12, 31)) END ASC NULLS LAST,
+    CASE WHEN $4::text = 'duration' THEN coalesce(d.seconds, i.runtime_minutes * 60) END ASC NULLS LAST,
     i.sort_title, i.id
 LIMIT $6 OFFSET $5
 `
@@ -440,6 +455,8 @@ type ListKindItemsRow struct {
 	ReleaseDate      *time.Time
 	CreatedAt        time.Time
 	WatchedOn        *time.Time
+	FileSeconds      *float64
+	RuntimeMinutes   *int32
 	EpisodeCount     int32
 	UnwatchedCount   int32
 	Watched          bool
@@ -448,6 +465,8 @@ type ListKindItemsRow struct {
 
 // Top-level entries of every library of one kind readable by the caller, optionally narrowed to one library.
 // Last time the user played anything of an entry (itself or an episode), for the "watched" sort.
+// Playing time of an entry, for the "duration" sort: its longest version, added up over the episodes of a series.
+// Always read: peers report it to the origin, which merges and sorts their cards.
 func (q *Queries) ListKindItems(ctx context.Context, arg ListKindItemsParams) ([]ListKindItemsRow, error) {
 	rows, err := q.db.Query(ctx, listKindItems,
 		arg.UserID,
@@ -483,6 +502,8 @@ func (q *Queries) ListKindItems(ctx context.Context, arg ListKindItemsParams) ([
 			&i.ReleaseDate,
 			&i.CreatedAt,
 			&i.WatchedOn,
+			&i.FileSeconds,
+			&i.RuntimeMinutes,
 			&i.EpisodeCount,
 			&i.UnwatchedCount,
 			&i.Watched,
@@ -548,6 +569,17 @@ last_seen AS (
     LEFT JOIN items p ON p.id = x.parent_id
     WHERE pr.user_id = $1 AND x.library_id = $2
     GROUP BY 1
+),
+durations AS (
+    SELECT root_id, sum(seconds)::double precision AS seconds FROM (
+        SELECT COALESCE(p.parent_id, x.parent_id, x.id) AS root_id, max(f.duration_seconds) AS seconds
+        FROM media_files f
+        JOIN items x ON x.id = f.item_id
+        LEFT JOIN items p ON p.id = x.parent_id
+        WHERE $5::text = 'duration' AND f.missing_since IS NULL AND x.library_id = $2
+        GROUP BY 1, x.id
+    ) per_item
+    GROUP BY root_id
 )
 SELECT i.id, i.kind, i.title, i.year, i.poster_path, i.thumb_path, i.rating, i.match_status,
        (SELECT count(*) FROM items e JOIN items s ON e.parent_id = s.id WHERE s.parent_id = i.id)::int AS episode_count,
@@ -558,6 +590,7 @@ FROM items i
 LEFT JOIN unwatched u ON u.series_id = i.id
 LEFT JOIN playback_progress pw ON pw.item_id = i.id AND pw.user_id = $1
 LEFT JOIN last_seen ls ON ls.root_id = i.id
+LEFT JOIN durations d ON d.root_id = i.id
 WHERE i.library_id = $2 AND i.parent_id IS NULL
   AND ($3::text = '' OR search_fold(i.title) ILIKE search_fold($3) OR search_fold(i.original_title) ILIKE search_fold($3))
   AND (($4::jsonb->>'yearMin') IS NULL OR i.year >= ($4::jsonb->>'yearMin')::integer)
@@ -576,14 +609,23 @@ WHERE i.library_id = $2 AND i.parent_id IS NULL
   AND (coalesce(jsonb_array_length($4::jsonb->'tmdbCollections'), 0) = 0 OR i.tmdb_collection_id = ANY(ARRAY(SELECT value::integer FROM jsonb_array_elements_text($4::jsonb->'tmdbCollections'))))
   AND i.id IN (SELECT root_id FROM visible)
 ORDER BY
-    CASE WHEN $5::text = 'year' THEN i.year END DESC NULLS LAST,
-    CASE WHEN $5::text = 'added' THEN i.created_at END DESC,
-    CASE WHEN $5::text = 'rating' THEN i.rating END DESC NULLS LAST,
-    CASE WHEN $5::text = 'imdbRating' THEN i.imdb_rating END DESC NULLS LAST,
-    CASE WHEN $5::text = 'watched' THEN ls.at END DESC NULLS LAST,
-    CASE WHEN $5::text = 'release' THEN coalesce(i.release_date, make_date(i.year, 12, 31)) END ASC NULLS LAST,
+    CASE WHEN $5::text = 'title' AND $6::bool THEN i.sort_title END DESC,
+    CASE WHEN $5::text = 'year' AND NOT $6::bool THEN i.year END DESC NULLS LAST,
+    CASE WHEN $5::text = 'year' AND $6::bool THEN i.year END ASC NULLS LAST,
+    CASE WHEN $5::text = 'added' AND NOT $6::bool THEN i.created_at END DESC,
+    CASE WHEN $5::text = 'added' AND $6::bool THEN i.created_at END ASC,
+    CASE WHEN $5::text = 'rating' AND NOT $6::bool THEN i.rating END DESC NULLS LAST,
+    CASE WHEN $5::text = 'rating' AND $6::bool THEN i.rating END ASC NULLS LAST,
+    CASE WHEN $5::text = 'imdbRating' AND NOT $6::bool THEN i.imdb_rating END DESC NULLS LAST,
+    CASE WHEN $5::text = 'imdbRating' AND $6::bool THEN i.imdb_rating END ASC NULLS LAST,
+    CASE WHEN $5::text = 'watched' AND NOT $6::bool THEN ls.at END DESC NULLS LAST,
+    CASE WHEN $5::text = 'watched' AND $6::bool THEN ls.at END ASC NULLS LAST,
+    CASE WHEN $5::text = 'release' AND NOT $6::bool THEN coalesce(i.release_date, make_date(i.year, 12, 31)) END ASC NULLS LAST,
+    CASE WHEN $5::text = 'release' AND $6::bool THEN coalesce(i.release_date, make_date(i.year, 12, 31)) END DESC NULLS LAST,
+    CASE WHEN $5::text = 'duration' AND NOT $6::bool THEN coalesce(d.seconds, i.runtime_minutes * 60) END ASC NULLS LAST,
+    CASE WHEN $5::text = 'duration' AND $6::bool THEN coalesce(d.seconds, i.runtime_minutes * 60) END DESC NULLS LAST,
     i.sort_title, i.id
-LIMIT $7 OFFSET $6
+LIMIT $8 OFFSET $7
 `
 
 type ListLibraryItemsParams struct {
@@ -592,6 +634,7 @@ type ListLibraryItemsParams struct {
 	Query     string
 	Filters   []byte
 	Sort      string
+	Reverse   bool
 	Off       int32
 	Lim       int32
 }
@@ -616,6 +659,8 @@ type ListLibraryItemsRow struct {
 // Technical filters (resolution, audio) narrow the files: an entry matches when one of its files does.
 // Episodes still to watch per series, for the badge of the grid.
 // Last time the user played anything of an entry (itself or an episode), for the "watched" sort.
+// Playing time of an entry, for the "duration" sort: its longest version, added up over the episodes of a series.
+// reverse flips the order of the sort key only: unknown values stay last and ties stay in title order.
 func (q *Queries) ListLibraryItems(ctx context.Context, arg ListLibraryItemsParams) ([]ListLibraryItemsRow, error) {
 	rows, err := q.db.Query(ctx, listLibraryItems,
 		arg.UserID,
@@ -623,6 +668,7 @@ func (q *Queries) ListLibraryItems(ctx context.Context, arg ListLibraryItemsPara
 		arg.Query,
 		arg.Filters,
 		arg.Sort,
+		arg.Reverse,
 		arg.Off,
 		arg.Lim,
 	)

@@ -235,6 +235,7 @@ final class PlysApi {
                 URLQueryItem(name: "offset", value: String(offset)), URLQueryItem(name: "limit", value: String(limit)),
             ]
             if let library = query.libraryId { items.append(URLQueryItem(name: "library", value: library)) }
+            if query.reverse { items.append(URLQueryItem(name: "reverse", value: "true")) }
             if query.filters.count > 0 {
                 items.append(URLQueryItem(name: "filters", value: String(decoding: try encoder.encode(query.filters), as: UTF8.self)))
             }

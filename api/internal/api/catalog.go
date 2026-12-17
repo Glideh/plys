@@ -28,8 +28,9 @@ const (
 	maxPageSize = 1000
 )
 
-// "release" orders by release date, oldest first; movie pages use it for TMDB sagas.
-var itemSorts = []string{"title", "year", "added", "rating", "imdbRating", "watched", "release"}
+// "release" orders by release date, oldest first; movie pages use it for TMDB sagas. "duration" orders by playing
+// time, shortest first.
+var itemSorts = []string{"title", "year", "added", "rating", "imdbRating", "watched", "release", "duration"}
 
 func (s *Server) canAccessLibrary(r *http.Request, libraryID uuid.UUID) (bool, error) {
 	p, _ := auth.PrincipalFrom(r.Context())
@@ -77,7 +78,7 @@ func (s *Server) listLibraryItems(w http.ResponseWriter, r *http.Request) {
 
 	p, _ := auth.PrincipalFrom(r.Context())
 	listParams := store.ListLibraryItemsParams{
-		UserID: p.UserID, LibraryID: id, Query: query, Sort: sort, Off: int32(offset), Lim: int32(limit),
+		UserID: p.UserID, LibraryID: id, Query: query, Sort: sort, Reverse: params.reverse, Off: int32(offset), Lim: int32(limit),
 		Filters: params.filters,
 	}
 	rows, err := s.q.ListLibraryItems(r.Context(), listParams)
@@ -174,7 +175,7 @@ func (s *Server) listKindItems(w http.ResponseWriter, r *http.Request) {
 		cards = append(cards, peerCards...)
 		unavailable = failed
 	}
-	slices.SortStableFunc(cards, func(a, b sourcedCard) int { return compareCards(a, b, params.sort) })
+	slices.SortStableFunc(cards, func(a, b sourcedCard) int { return compareCards(a, b, params.sort, params.reverse) })
 	groups := groupCards(cards, preferredLanguage)
 	total := len(groups)
 	start, end := min(params.offset, total), min(params.offset+params.limit, total)
@@ -185,8 +186,10 @@ func (s *Server) listKindItems(w http.ResponseWriter, r *http.Request) {
 }
 
 type itemListParams struct {
-	filters       json.RawMessage
-	sort, query   string
+	filters     json.RawMessage
+	sort, query string
+	// reverse flips the default order of the sort.
+	reverse       bool
 	limit, offset int
 }
 
@@ -200,7 +203,15 @@ func parseItemListParams(w http.ResponseWriter, r *http.Request, maxLimit int) (
 		p.sort = "title"
 	}
 	if !slices.Contains(itemSorts, p.sort) {
-		httpx.Error(w, http.StatusBadRequest, "validation", "sort must be one of: title, year, added, rating, imdbRating, watched, release")
+		httpx.Error(w, http.StatusBadRequest, "validation", "sort must be one of: "+strings.Join(itemSorts, ", "))
+		return p, false
+	}
+	switch qs.Get("reverse") {
+	case "", "false":
+	case "true":
+		p.reverse = true
+	default:
+		httpx.Error(w, http.StatusBadRequest, "validation", "reverse must be true or false")
 		return p, false
 	}
 	limit, err := intParam(qs.Get("limit"), defaultPageSize, 1, maxLimit)

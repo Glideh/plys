@@ -158,6 +158,8 @@ data class CatalogFilters(
 data class CatalogQuery(
     val kind: CatalogKind, val libraryId: String? = null,
     val query: String = "", val sort: String = "title",
+    /** Reverses the default order of [sort]; kept when another sort is chosen. */
+    val reverse: Boolean = false,
     val filters: CatalogFilters = CatalogFilters(), val offset: Int = 0,
 )
 

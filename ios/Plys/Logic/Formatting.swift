@@ -120,11 +120,17 @@ func sortLabel(_ sort: String) -> String {
     case "rating": return L("sort_rating")
     case "imdbRating": return L("sort_imdb_rating")
     case "watched": return L("sort_watched")
+    case "duration": return L("sort_duration")
     default: return L("sort_title")
     }
 }
 
-let catalogSorts = ["title", "year", "added", "rating", "imdbRating", "watched"]
+let catalogSorts = ["title", "year", "added", "rating", "imdbRating", "watched", "duration"]
+
+/// "Sort : Duration", followed by `reversed` in parentheses when the order is reversed.
+func sortButtonLabel(_ sort: String, _ value: String, reversed: String?) -> String {
+    "\(sort) : \(value)" + (reversed.map { " (\($0))" } ?? "")
+}
 
 func errorMessage(_ error: Error) -> String {
     guard let error = error as? ClientError else { return L("error_network") }

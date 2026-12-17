@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { catalogApi, itemSorts } from '@/api/catalog'
+import { catalogApi } from '@/api/catalog'
 import { librariesApi, type Library, type LibraryKind } from '@/api/libraries'
 import { loadLocalServer } from '@/api/federation'
 import CatalogGrid from '@/components/CatalogGrid.vue'
 import CatalogFilters from '@/components/CatalogFilters.vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import LibraryTabs from '@/components/LibraryTabs.vue'
+import SortControl from '@/components/SortControl.vue'
 import PartialResultsNotice from '@/components/PartialResultsNotice.vue'
 import { useCatalogList } from '@/composables/useCatalogList'
 import { useErrorMessage } from '@/composables/useErrorMessage'
@@ -18,7 +19,7 @@ const errorMessage = useErrorMessage()
 
 const libraries = ref<Library[]>([])
 
-const { items, total, loading, error, query, sort, filters, unavailableServers, unavailableServerNames, reload } = useCatalogList((req, signal) => catalogApi.listKind(props.kind, req, signal))
+const { items, total, loading, error, query, sort, reverse, filters, unavailableServers, unavailableServerNames, reload } = useCatalogList((req, signal) => catalogApi.listKind(props.kind, req, signal))
 
 onMounted(async () => {
   try {
@@ -49,15 +50,7 @@ onMounted(async () => {
         :aria-label="t('catalog.search')"
         class="w-full rounded-lg border border-white/10 bg-surface-800 px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/30 focus:outline-none sm:w-64"
       />
-      <label class="flex items-center gap-2 text-sm text-slate-400">
-        {{ t('catalog.sort') }}
-        <select
-          v-model="sort"
-          class="rounded-lg border border-white/10 bg-surface-800 px-3 py-2 text-sm text-slate-100 focus:border-accent-500 focus:outline-none"
-        >
-          <option v-for="s in itemSorts" :key="s" :value="s">{{ t(`catalog.sorts.${s}`) }}</option>
-        </select>
-      </label>
+      <SortControl v-model:sort="sort" v-model:reverse="reverse" />
       <CatalogFilters v-if="kind !== 'other'" v-model="filters" :kind="kind" />
     </header>
 

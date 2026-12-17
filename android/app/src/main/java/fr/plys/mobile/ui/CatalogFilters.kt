@@ -29,6 +29,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material3.Icon
@@ -227,7 +232,8 @@ fun CatalogToolbar(
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (screen.query.kind != CatalogKind.OTHER) ToolbarButton(Icons.Outlined.FilterList, stringResource(R.string.filters_count, screen.query.filters.count),
                 highlighted = screen.query.filters.count > 0) { dialog = "filters" }
-            ToolbarButton(Icons.AutoMirrored.Outlined.Sort, "${stringResource(R.string.sort)} : ${stringResource(sortLabel(screen.query.sort))}") { dialog = "sort" }
+            ToolbarButton(Icons.AutoMirrored.Outlined.Sort, sortButtonLabel(stringResource(R.string.sort), stringResource(sortLabel(screen.query.sort)),
+                stringResource(R.string.sort_reversed).takeIf { screen.query.reverse }), highlighted = screen.query.reverse) { dialog = "sort" }
             if (libraries.count { it.kind == screen.query.kind.value } > 1) ToolbarButton(Icons.Outlined.VideoLibrary,
                 libraries.firstOrNull { it.id == screen.query.libraryId }?.name ?: stringResource(R.string.all_libraries)) { dialog = "library" }
         }
@@ -269,8 +275,16 @@ fun CatalogToolbar(
                 Choice(library.name, library.id == screen.query.libraryId) { model.changeQuery(screen.query.copy(libraryId = library.id, offset = 0)); dialog = "" }
             }
         }
-        "sort" -> ChoiceDialog(stringResource(R.string.sort), { dialog = "" }) {
-            items(listOf("title", "year", "added", "rating", "imdbRating", "watched")) { value ->
+        // Reverse order, beside Back, applies at once and keeps the dialog open; it stays on when another sort is chosen.
+        "sort" -> ChoiceDialog(stringResource(R.string.sort), { dialog = "" }, action = {
+            Button(onClick = { model.changeQuery(screen.query.copy(reverse = !screen.query.reverse, offset = 0)) }, primary = screen.query.reverse,
+                modifier = Modifier.semantics { role = Role.Switch; toggleableState = ToggleableState(screen.query.reverse) }) {
+                Icon(Icons.Outlined.SwapVert, contentDescription = null, modifier = Modifier.size(20.dp), tint = androidx.compose.material3.LocalContentColor.current)
+                androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+                Text(stringResource(R.string.sort_reverse), maxLines = 1, softWrap = false)
+            }
+        }) {
+            items(CATALOG_SORTS) { value ->
                 Choice(stringResource(sortLabel(value)), value == screen.query.sort) { model.changeQuery(screen.query.copy(sort = value, offset = 0)); dialog = "" }
             }
         }
@@ -280,12 +294,20 @@ fun CatalogToolbar(
     }
 }
 
+/** Sorts offered in the catalog, as the API names them. */
+internal val CATALOG_SORTS = listOf("title", "year", "added", "rating", "imdbRating", "watched", "duration")
+
+/** "Sort : Duration", followed by [reversed] in parentheses when the order is reversed. */
+internal fun sortButtonLabel(sort: String, value: String, reversed: String?): String =
+    "$sort : $value" + if (reversed != null) " ($reversed)" else ""
+
 private fun sortLabel(sort: String): Int = when (sort) {
     "year" -> R.string.sort_year
     "added" -> R.string.sort_added
     "rating" -> R.string.sort_rating
     "imdbRating" -> R.string.sort_imdb_rating
     "watched" -> R.string.sort_watched
+    "duration" -> R.string.sort_duration
     else -> R.string.sort_title
 }
 
@@ -309,13 +331,24 @@ private fun ToolbarButton(icon: androidx.compose.ui.graphics.vector.ImageVector,
 }
 
 @Composable
-fun ChoiceDialog(title: String, dismiss: () -> Unit, entries: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+fun ChoiceDialog(
+    title: String,
+    dismiss: () -> Unit,
+    action: (@Composable () -> Unit)? = null,
+    entries: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
+) {
     Dialog(onDismissRequest = dismiss) {
         Surface(color = Plys.Surface900, shape = Plys.Large, border = androidx.compose.foundation.BorderStroke(1.dp, Plys.Hairline)) {
             Column(Modifier.widthIn(max = 700.dp).fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(title, style = MaterialTheme.typography.titleLarge, color = Plys.TextStrong)
                 LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp), content = entries)
-                Action(R.string.back, onClick = dismiss)
+                // Back on the left, the dialog's one [action], if any, on the right.
+                if (action == null) Action(R.string.back, onClick = dismiss)
+                else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Action(R.string.back, onClick = dismiss)
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    action()
+                }
             }
         }
     }

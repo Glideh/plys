@@ -141,7 +141,8 @@ export default {
   catalog: {
     search: 'Search…',
     sort: 'Sort by',
-    sorts: { title: 'Title', year: 'Year', added: 'Recently added', rating: 'TMDB rating', imdbRating: 'IMDb rating', watched: 'Recently watched' },
+    sorts: { title: 'Title', year: 'Year', added: 'Date added', rating: 'TMDB rating', imdbRating: 'IMDb rating', watched: 'Date watched', duration: 'Duration' },
+    reverseSort: 'Reverse order',
     imdbRatingTitle: 'IMDb rating: {rating}/10 ({votes} votes)',
     empty: 'No items for now.',
     noResults: 'No results.',

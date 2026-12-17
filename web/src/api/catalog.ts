@@ -2,7 +2,7 @@ import { api } from './client'
 import type { ItemKind, LibraryKind } from './libraries'
 import { serializeFilters, type CatalogFilters, type FilterCategory, type FilterOptionsPage } from './catalogFilters'
 
-export const itemSorts = ['title', 'year', 'added', 'rating', 'imdbRating', 'watched'] as const
+export const itemSorts = ['title', 'year', 'added', 'rating', 'imdbRating', 'watched', 'duration'] as const
 export type ItemSort = (typeof itemSorts)[number]
 export type MatchStatus = 'pending' | 'matched' | 'unmatched' | 'manual' | 'skipped'
 
@@ -261,14 +261,14 @@ export interface FanKaiMatchCandidate {
 export type MatchCandidate = TMDBMatchCandidate | FanKaiMatchCandidate
 
 export const catalogApi = {
-  list: (libraryId: string, params: { query?: string; sort?: ItemSort; offset?: number; limit?: number; filters?: CatalogFilters }, signal?: AbortSignal) => {
+  list: (libraryId: string, params: { query?: string; sort?: ItemSort; reverse?: boolean; offset?: number; limit?: number; filters?: CatalogFilters }, signal?: AbortSignal) => {
     const qs = new URLSearchParams()
-    for (const [key, value] of Object.entries({ ...params, filters: params.filters && serializeFilters(params.filters) })) if (value !== undefined && value !== '') qs.set(key, String(value))
+    for (const [key, value] of Object.entries({ ...params, reverse: params.reverse || undefined, filters: params.filters && serializeFilters(params.filters) })) if (value !== undefined && value !== '') qs.set(key, String(value))
     return api<ItemPage>(`/libraries/${libraryId}/items?${qs}`, { signal })
   },
-  listKind: (kind: LibraryKind, params: { library?: string; query?: string; sort?: ItemSort; offset?: number; limit?: number; filters?: CatalogFilters }, signal?: AbortSignal) => {
+  listKind: (kind: LibraryKind, params: { library?: string; query?: string; sort?: ItemSort; reverse?: boolean; offset?: number; limit?: number; filters?: CatalogFilters }, signal?: AbortSignal) => {
     const qs = new URLSearchParams()
-    for (const [key, value] of Object.entries({ ...params, filters: params.filters && serializeFilters(params.filters) })) if (value !== undefined && value !== '') qs.set(key, String(value))
+    for (const [key, value] of Object.entries({ ...params, reverse: params.reverse || undefined, filters: params.filters && serializeFilters(params.filters) })) if (value !== undefined && value !== '') qs.set(key, String(value))
     return api<ItemPage>(`/kinds/${kind}/items?${qs}`, { signal })
   },
   search: (query: string, limit?: number) => {

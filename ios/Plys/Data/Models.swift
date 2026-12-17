@@ -470,6 +470,8 @@ struct CatalogQuery: Codable, Equatable, Hashable {
     var libraryId: String? = nil
     var query: String = ""
     var sort: String = "title"
+    /// Reverses the default order of `sort`; kept when another sort is chosen.
+    var reverse: Bool = false
     var filters: CatalogFilters = CatalogFilters()
 }
 

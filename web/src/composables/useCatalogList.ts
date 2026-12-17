@@ -12,6 +12,8 @@ const SEARCH_DEBOUNCE_MS = 300
 export interface CatalogPageRequest {
   query: string
   sort: ItemSort
+  /** Reverses the default order of the sort. */
+  reverse: boolean
   offset: number
   limit: number
   filters: CatalogFilters
@@ -36,6 +38,7 @@ export function useCatalogList(fetchPage: (req: CatalogPageRequest, signal: Abor
   const filters = ref<CatalogFilters>(parseFilters(route.query.filters))
   const query = ref(typeof route.query.q === 'string' ? route.query.q : '')
   const sort = ref<ItemSort>(itemSorts.includes(route.query.sort as ItemSort) ? (route.query.sort as ItemSort) : 'title')
+  const reverse = ref(route.query.reverse === '1')
   const sentinel = useTemplateRef<HTMLElement>('sentinel')
 
   const hasMore = computed(() => items.value.length < total.value)
@@ -68,6 +71,7 @@ export function useCatalogList(fetchPage: (req: CatalogPageRequest, signal: Abor
       const page = await fetchPage({
         query: query.value.trim(),
         sort: sort.value,
+        reverse: reverse.value,
         offset: reset ? 0 : items.value.length,
         limit: PAGE_SIZE,
         filters: filters.value,
@@ -87,7 +91,7 @@ export function useCatalogList(fetchPage: (req: CatalogPageRequest, signal: Abor
     const gen = ++generation
     const signal = nextSignal()
     const count = items.value.length
-    const req = { query: query.value.trim(), sort: sort.value, filters: filters.value }
+    const req = { query: query.value.trim(), sort: sort.value, reverse: reverse.value, filters: filters.value }
     refreshing = true
     try {
       // Every request aggregates the whole catalog server side: one request covers up to MAX_PAGE_SIZE items.
@@ -105,48 +109,50 @@ export function useCatalogList(fetchPage: (req: CatalogPageRequest, signal: Abor
   let debounce: ReturnType<typeof setTimeout> | undefined
   let pendingSearch = false
 
-  /** Search, sort and filters as one comparable value. */
-  function stateKey(q: string, s: ItemSort, f: CatalogFilters): string {
-    return JSON.stringify([q, s, serializeFilters(f) ?? ''])
+  /** Search, sort, its direction and filters as one comparable value. */
+  function stateKey(q: string, s: ItemSort, r: boolean, f: CatalogFilters): string {
+    return JSON.stringify([q, s, r, serializeFilters(f) ?? ''])
   }
   function routeState() {
     const next = route.query
     return {
       q: typeof next.q === 'string' ? next.q : '',
       sort: itemSorts.includes(next.sort as ItemSort) ? next.sort as ItemSort : 'title',
+      reverse: next.reverse === '1',
       filters: parseFilters(next.filters),
     }
   }
   // State the URL and the list were last brought to; edits differing from it are pending.
-  let appliedKey = stateKey(query.value, sort.value, filters.value)
+  let appliedKey = stateKey(query.value, sort.value, reverse.value, filters.value)
 
   function applySearch() {
     clearTimeout(debounce)
     pendingSearch = false
-    appliedKey = stateKey(query.value, sort.value, filters.value)
-    router.replace({ query: { ...route.query, q: query.value || undefined, sort: sort.value === 'title' ? undefined : sort.value, filters: serializeFilters(filters.value) } })
+    appliedKey = stateKey(query.value, sort.value, reverse.value, filters.value)
+    router.replace({ query: { ...route.query, q: query.value || undefined, sort: sort.value === 'title' ? undefined : sort.value, reverse: reverse.value ? '1' : undefined, filters: serializeFilters(filters.value) } })
     load(true)
   }
 
   /** Follows the URL (back/forward, or a link to the list with its own search or filters) and reloads at once. */
   function followRoute(): boolean {
     const next = routeState()
-    const key = stateKey(next.q, next.sort, next.filters)
+    const key = stateKey(next.q, next.sort, next.reverse, next.filters)
     if (key === appliedKey) return false
     clearTimeout(debounce)
     pendingSearch = false
     appliedKey = key
     query.value = next.q
     sort.value = next.sort
+    reverse.value = next.reverse
     filters.value = next.filters
     load(true)
     return true
   }
 
-  watch([query, sort, () => serializeFilters(filters.value)], () => {
+  watch([query, sort, reverse, () => serializeFilters(filters.value)], () => {
     clearTimeout(debounce)
     // Already applied (state taken from the URL, or an edit undone before the debounce).
-    if (stateKey(query.value, sort.value, filters.value) === appliedKey) {
+    if (stateKey(query.value, sort.value, reverse.value, filters.value) === appliedKey) {
       pendingSearch = false
       return
     }
@@ -192,5 +198,5 @@ export function useCatalogList(fetchPage: (req: CatalogPageRequest, signal: Abor
     inFlight?.abort()
   })
 
-  return { items, total, loading, error, query, sort, filters, unavailableServers, unavailableServerNames, reload: () => load(true) }
+  return { items, total, loading, error, query, sort, reverse, filters, unavailableServers, unavailableServerNames, reload: () => load(true) }
 }

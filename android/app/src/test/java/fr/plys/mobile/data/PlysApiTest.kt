@@ -80,6 +80,21 @@ class PlysApiTest {
         assertEquals(StoredSession(server.url("/").toString(), "refresh-1"), store.value)
     }
 
+    @Test fun `a reversed sort is asked only when set`() = runBlocking<Unit> {
+        login()
+        json("""{"id":"local","name":"Local"}""")
+        json("""{"items":[],"total":0,"offset":0,"limit":40}""")
+        json("""{"items":[],"total":0,"offset":0,"limit":40}""")
+
+        api.catalog(CatalogQuery(CatalogKind.MOVIES, sort = "duration", reverse = true))
+        server.takeRequest()
+        val reversed = server.takeRequest().requestUrl!!
+        assertEquals("duration", reversed.queryParameter("sort"))
+        assertEquals("true", reversed.queryParameter("reverse"))
+        api.catalog(CatalogQuery(CatalogKind.MOVIES, sort = "duration"))
+        assertNull(server.takeRequest().requestUrl!!.queryParameter("reverse"))
+    }
+
     @Test fun `a TMDB saga is listed by release with the preferred metadata language and normalized sources`() = runBlocking {
         login()
         json("""{"id":"local","name":"Local"}""")

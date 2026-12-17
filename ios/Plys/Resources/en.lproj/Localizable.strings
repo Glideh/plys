@@ -122,11 +122,14 @@
 "sign_in_title" = "Sign in to your media server";
 "sign_out" = "Sign out";
 "sort" = "Sort";
-"sort_added" = "Recently added";
+"sort_added" = "Date added";
+"sort_duration" = "Duration";
 "sort_imdb_rating" = "IMDb rating";
 "sort_rating" = "TMDB rating";
+"sort_reverse" = "Reverse order";
+"sort_reversed" = "reversed";
 "sort_title" = "Title";
-"sort_watched" = "Recently watched";
+"sort_watched" = "Date watched";
 "sort_year" = "Year";
 "splash_tagline" = "Your videos, simply";
 "stream_bitrate" = "Current stream: %1$@";

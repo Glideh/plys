@@ -105,4 +105,16 @@ describe('useCatalogList', () => {
     expect(fetchPage).toHaveBeenCalledTimes(1)
     expect(replace).not.toHaveBeenCalled()
   })
+
+  it('reads and follows the reversed order from the URL', async () => {
+    route.current.query = { sort: 'duration', reverse: '1' }
+    const list = setup()
+    expect(list.sort.value).toBe('duration')
+    expect(list.reverse.value).toBe(true)
+    route.current.query = { sort: 'duration' }
+    await nextTick()
+    expect(list.reverse.value).toBe(false)
+    expect(fetchPage).toHaveBeenCalledTimes(1)
+    expect(fetchPage.mock.calls[0][0]).toMatchObject({ sort: 'duration', reverse: false, offset: 0 })
+  })
 })
