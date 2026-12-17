@@ -35,6 +35,9 @@ import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material.icons.outlined.FormatColorFill
+import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -402,9 +405,17 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
                 Choice(track.audioLabel(state.item), track.index == state.selection.audioIndex) { model.select(state.selection.copy(audioIndex = track.index)); menu = "" }
             }
         }
-        "subtitles" -> ChoiceDialog(stringResource(R.string.subtitles), { menu = "" }) {
+        // Text size, background and search are not subtitles: they sit beside the back button rather than in the list.
+        "subtitles" -> ChoiceDialog(stringResource(R.string.subtitles), { menu = "" }, actions = {
+            if (state.item.subtitleSearch) ChoiceDialogAction(Icons.Outlined.Search, stringResource(R.string.subtitles_search)) {
+                menu = ""; model.searchSubtitles(defaultSubtitleLanguage())
+            }
+            ChoiceDialogAction(Icons.Outlined.FormatSize, stringResource(R.string.subtitle_size_value, stringResource(subtitleStyle.size.label))) { menu = "subtitle_size" }
+            ChoiceDialogAction(Icons.Outlined.FormatColorFill, stringResource(R.string.subtitle_background_value, stringResource(subtitleStyle.background.label))) { menu = "subtitle_background" }
+        }) {
             val off = state.selection.subtitleIndex == null && state.selection.externalSubtitleId == null
             item { Choice(stringResource(R.string.no_subtitles), off) { model.select(state.selection.copy(subtitleIndex = null, externalSubtitleId = null)); menu = "" } }
+            if (version.subtitles.isNotEmpty() || version.externalSubtitles.isNotEmpty()) item { ChoiceSeparator() }
             items(version.subtitles, key = { it.index }) { track ->
                 Choice(track.subtitleLabel(), track.index == state.selection.subtitleIndex, warning = track.transcodeWarning()) {
                     model.select(state.selection.copy(subtitleIndex = track.index, externalSubtitleId = null)); menu = ""
@@ -415,11 +426,6 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
                     model.select(state.selection.copy(subtitleIndex = null, externalSubtitleId = subtitle.id)); menu = ""
                 }
             }
-            if (state.item.subtitleSearch) item {
-                Choice(stringResource(R.string.subtitles_search), false) { menu = ""; model.searchSubtitles(defaultSubtitleLanguage()) }
-            }
-            item { Choice(stringResource(R.string.subtitle_size_value, stringResource(subtitleStyle.size.label)), false) { menu = "subtitle_size" } }
-            item { Choice(stringResource(R.string.subtitle_background_value, stringResource(subtitleStyle.background.label)), false) { menu = "subtitle_background" } }
         }
         "subtitle_size" -> ChoiceDialog(stringResource(R.string.subtitle_size), { menu = "subtitles" }) {
             items(SubtitleSize.entries) { size ->

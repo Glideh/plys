@@ -266,6 +266,7 @@ fun PlaybackSelectionControls(screen: Screen.Detail, model: CatalogViewModel) {
         "subtitles" -> ChoiceDialog(stringResource(R.string.subtitles), { menu = "" }) {
             val off = chosen.subtitleIndex == null && chosen.externalSubtitleId == null
             item { Choice(none, off) { model.selectPlayback(chosen.copy(subtitleIndex = null, externalSubtitleId = null)); menu = "" } }
+            if (subtitles.isNotEmpty() || downloaded.isNotEmpty()) item { ChoiceSeparator() }
             items(subtitles, key = { it.index }) { track ->
                 Choice(track.subtitleLabel(), track.index == chosen.subtitleIndex, warning = track.transcodeWarning()) {
                     model.selectPlayback(chosen.copy(subtitleIndex = track.index, externalSubtitleId = null)); menu = ""
