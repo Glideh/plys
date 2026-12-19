@@ -45,7 +45,7 @@ sed -i "s/^    MARKETING_VERSION: .*/    MARKETING_VERSION: \"$new\"/; s/^    CU
 echo "$new" > VERSION
 
 readme_block() { awk -v n="$1" '/^```yaml$/{c++; f=(c==n); next} /^```$/{f=0} f' README.md; }
-for pair in "1:deploy/compose/compose.minimal.yaml" "2:deploy/compose/compose.prod.yaml"; do
+for pair in "1:docker/compose.minimal.yaml" "2:docker/compose.prod.yaml"; do
   if [[ "$(readme_block "${pair%%:*}")" != "$(cat "${pair#*:}")" ]]; then
     echo "WARNING: README.md differs from ${pair#*:}. scripts/release.sh will refuse to publish until they match." >&2
   fi

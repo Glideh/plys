@@ -33,9 +33,9 @@ if [[ -n "$(git status --porcelain)" ]]; then
   exit 1
 fi
 
-# The README embeds the two end-user files from deploy/compose as its first two YAML blocks.
+# The README embeds the two end-user files from docker/ as its first two YAML blocks.
 readme_block() { awk -v n="$1" '/^```yaml$/{c++; f=(c==n); next} /^```$/{f=0} f' README.md; }
-for pair in "1:deploy/compose/compose.minimal.yaml" "2:deploy/compose/compose.prod.yaml"; do
+for pair in "1:docker/compose.minimal.yaml" "2:docker/compose.prod.yaml"; do
   if [[ "$(readme_block "${pair%%:*}")" != "$(cat "${pair#*:}")" ]]; then
     echo "The compose file in README.md differs from ${pair#*:}: update the README." >&2
     exit 1

@@ -65,7 +65,7 @@ See the [iOS README](../ios/README.md).
 
 ### Federation
 
-`docker compose -f deploy/compose/compose.peer.yaml up -d` starts a second, independent instance on the same machine (front-end :5175, API :8081) to test server pairing.
+`docker compose -f docker/compose.peer.yaml up -d` starts a second, independent instance on the same machine (front-end :5175, API :8081) to test server pairing.
 
 ## Layout
 
@@ -75,7 +75,7 @@ See the [iOS README](../ios/README.md).
 - `android/`: Android phone client (Kotlin, Compose, Media3, DLNA casting), based on the TV app.
 - `ios/`: iPhone and iPad client (Swift, SwiftUI, AVFoundation, AirPlay), based on the Android phone app.
 - `docs/openapi.yaml`: the API contract shared by the web, Android and iOS clients.
-- `deploy/compose/compose.minimal.yaml` and `deploy/compose/compose.prod.yaml`: the two end-user compose files, embedded verbatim in the README as its first and second `yaml` blocks. Update the README when editing them: the release checks refuse to publish if they differ.
+- `docker/compose.minimal.yaml` and `docker/compose.prod.yaml`: the two end-user compose files, embedded verbatim in the README as its first and second `yaml` blocks. Update the README when editing them: the release checks refuse to publish if they differ.
 
 Horizontal web lists use `HorizontalRail`: hidden scrollbars, native touchpad/touch and keyboard scrolling, and previous/next buttons overlaid at the left/right edges when content overflows, without adding a row. Only the buttons intercept pointer events; the rest of the overlay leaves cards and scrolling accessible. Buttons move by the number of whole cards that fit in the viewport and respect reduced-motion preferences. Vertical scrollbars remain unchanged.
 
@@ -103,7 +103,7 @@ Log in to Docker Hub (`docker login`), then, from a clean working tree:
 NAMESPACE=myaccount ./scripts/release.sh   # publish under another Docker Hub account
 ```
 
-To try a local build, run `PLYS_VERSION=dev docker compose -f deploy/compose/compose.prod.yaml up -d` with a `.env` as in the README.
+To try a local build, run `PLYS_VERSION=dev docker compose -f docker/compose.prod.yaml up -d` with a `.env` as in the README.
 
 A major version can break the compatibility between paired servers; paired server versions are shown on the servers page.
 
