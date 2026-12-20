@@ -57,6 +57,12 @@ class SideRailTest {
         }
     }
 
+    /** Opens the rail the way the remote does: left from the screen. */
+    private fun openRail() {
+        rule.onNodeWithTag("rail-test-content").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        rule.onNodeWithTag("rail-test-content").performKeyInput { pressKey(Key.DirectionLeft) }
+    }
+
     @Composable
     private fun Rail(height: Dp, update: UpdateState) {
         val content = remember { FocusRequester() }
@@ -73,7 +79,7 @@ class SideRailTest {
 
     /** A screen whose cards sit in a list inside nested focus groups, like the catalog and the home rows. */
     @Composable
-    private fun RailBesideNestedContent() {
+    private fun RailBesideNestedContent(cards: Boolean = true) {
         val content = remember { FocusRequester() }
         val view = LocalView.current
         val memory = remember { FocusMemory(view, content) }
@@ -82,14 +88,14 @@ class SideRailTest {
                 CompositionLocalProvider(LocalFocusMemory provides memory) {
                     Column(Modifier.padding(start = 80.dp).focusRequester(content).focusGroup()) {
                         PlysButton({}, Modifier.testTag("top")) { androidx.tv.material3.Text("Top") }
-                        LazyRow(Modifier.focusGroup()) {
+                        if (cards) LazyRow(Modifier.focusGroup()) {
                             items(3) { index ->
                                 PlysButton({}, Modifier.testTag("card-$index")) { androidx.tv.material3.Text("Card $index") }
                             }
                         }
                     }
                 }
-                SideRail(Section.MOVIES, "1.0.0", memory::restore, home = {}, search = {}, watchlist = {},
+                SideRail(Section.MOVIES, "1.0.0", memory::restore, content = content, home = {}, search = {}, watchlist = {},
                     openKind = {}, signOut = {})
             }
         }
@@ -105,6 +111,25 @@ class SideRailTest {
         rule.onNodeWithTag("card-0").assertIsFocused()
     }
 
+    @Test fun onlyLeftOpensTheRail() {
+        rule.setContent { RailBesideNestedContent() }
+        // A focus that enters the rail without the remote's left, like the one given back while a screen loads,
+        // goes to the screen and leaves the rail folded.
+        rule.onNodeWithContentDescription(text(R.string.movies)).performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        rule.waitForIdle()
+        rule.onNodeWithTag("top").assertIsFocused()
+        rule.onAllNodesWithText(text(R.string.sign_out)).assertCountEquals(0)
+    }
+
+    @Test fun focusedElementLeavingTheScreenDoesNotOpenTheRail() {
+        val cards = mutableStateOf(true)
+        rule.setContent { RailBesideNestedContent(cards.value) }
+        rule.onNodeWithTag("card-1").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        rule.runOnIdle { cards.value = false }
+        rule.waitForIdle()
+        rule.onAllNodesWithText(text(R.string.sign_out)).assertCountEquals(0)
+    }
+
     @Test fun iconsStayAnchoredThroughoutExpansionAndCollapse() {
         rule.setContent { Rail(540.dp, UpdateState.Available(release)) }
         val icons = SemanticsMatcher("rail icons") {
@@ -115,8 +140,7 @@ class SideRailTest {
         val folded = positions()
         assertEquals(8, folded.size)
         rule.mainClock.autoAdvance = false
-        rule.onNodeWithContentDescription(text(R.string.home))
-            .performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        openRail()
         repeat(60) {
             rule.mainClock.advanceTimeByFrame()
             assertEquals("Opening frame $it", folded, positions())
@@ -141,8 +165,7 @@ class SideRailTest {
         rule.runOnIdle { update.value = UpdateState.Available(release) }
         rule.onNodeWithContentDescription(signOut).assertIsDisplayed().assertHeightIsEqualTo(40.dp)
         screenshot("menu-update-closed")
-        rule.onNodeWithContentDescription(text(R.string.home))
-            .performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        openRail()
         rule.waitForIdle()
         rule.onNodeWithText(signOut).assertIsDisplayed().assertHeightIsEqualTo(40.dp)
             .assertWidthIsEqualTo(216.dp)
@@ -153,8 +176,7 @@ class SideRailTest {
 
     @Test fun remoteCanReachFullSizeSignOutBelowUpdateInstructionsOnShortTv() {
         rule.setContent { Rail(360.dp, UpdateState.NeedsPermission(release)) }
-        rule.onNodeWithContentDescription(text(R.string.home))
-            .performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        openRail()
         rule.waitForIdle()
         repeat(7) {
             rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }

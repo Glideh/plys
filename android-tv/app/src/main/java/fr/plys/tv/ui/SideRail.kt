@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
@@ -94,12 +95,13 @@ fun sectionOf(kind: CatalogKind) = when (kind) {
  * Navigation always one press away, the Google TV pattern: a column of icons on the left that unfolds over the
  * screen, with labels, while it holds the focus. Pressing left from the first column of any screen reaches it, and
  * entering it lands on the current section rather than on whatever item is level with the focus. Right goes back to
- * the element of the screen that held the focus before.
+ * the element of the screen that held the focus before. Only left opens it: any other focus that would enter it goes
+ * to [content].
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun SideRail(
-    current: Section, serverVersion: String, restoreFocus: () -> Unit, modifier: Modifier = Modifier,
+    current: Section, serverVersion: String, restoreFocus: () -> Unit, modifier: Modifier = Modifier, content: FocusRequester? = null,
     home: () -> Unit, search: () -> Unit, watchlist: () -> Unit, openKind: (CatalogKind) -> Unit, signOut: () -> Unit,
     update: UpdateState = UpdateState.None, installUpdate: () -> Unit = {},
 ) {
@@ -117,9 +119,15 @@ fun SideRail(
                 .onFocusChanged { expanded = it.hasFocus }
                 // On a group of its own, entering the rail lands on the current section: without it, the property
                 // went to each entry, and the focus took the entry level with the element left.
+                // Only left enters it. While a screen is replaced or still loading it has nothing to focus, and the
+                // focus given back on its own (no direction, or down) took the rail, which unfolded until the screen
+                // was ready: that focus goes to the screen instead.
                 .focusProperties {
                     @Suppress("DEPRECATION")
-                    enter = { requesters[current.takeIf { it != Section.NONE } ?: Section.HOME] ?: FocusRequester.Default }
+                    enter = { direction ->
+                        if (direction != FocusDirection.Left) content ?: FocusRequester.Cancel
+                        else requesters[current.takeIf { it != Section.NONE } ?: Section.HOME] ?: FocusRequester.Default
+                    }
                 }
                 .focusGroup(),
             verticalArrangement = Arrangement.spacedBy(6.dp),

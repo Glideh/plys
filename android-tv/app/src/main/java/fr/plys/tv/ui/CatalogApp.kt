@@ -190,7 +190,7 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
             }
         }
         val update by model.updater.state.collectAsStateWithLifecycle()
-        SideRail(section, state.serverVersion, focusMemory::restore, Modifier.align(Alignment.CenterStart), home = model::home, search = model::openSearch,
+        SideRail(section, state.serverVersion, focusMemory::restore, Modifier.align(Alignment.CenterStart), content, home = model::home, search = model::openSearch,
             watchlist = model::openWatchlist, openKind = model::openKind, signOut = model::logout, update = update, installUpdate = model.updater::install)
         if (state.loading) BusyIndicator(Modifier.align(Alignment.TopEnd).zIndex(2f))
     }
