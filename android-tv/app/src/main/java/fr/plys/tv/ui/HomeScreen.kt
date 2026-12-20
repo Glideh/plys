@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -31,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -270,13 +272,19 @@ private fun homeRows(data: HomeResponse, recent: Map<CatalogKind, List<ItemCard>
 
 /**
  * The page of the rail's search entry: the home screen's search field and result rows, alone. It opens empty with
- * the field being edited; back returns to the screen it was opened from.
+ * the field being edited; back returns to the screen it was opened from. While nothing is searched, the previous
+ * searches show below the field. A search validated with the keyboard's button, or picked from them, joins the
+ * history and gives the focus to its first match.
  */
 @Composable
-fun SearchScreen(search: SearchState, model: CatalogViewModel, focusRequested: Boolean) {
+fun SearchScreen(search: SearchState, model: CatalogViewModel, focusRequested: Boolean, history: List<String> = emptyList()) {
     // Opened from the rail the field holds the focus; back from a result, the first match takes it.
     var typed by remember { mutableStateOf(focusRequested) }
     var editSearch by remember { mutableStateOf(false) }
+    // A validated search waiting for its matches to take the focus.
+    var focusFirstMatch by remember { mutableStateOf(false) }
+    val field = remember { FocusRequester() }
+    val firstMatch = remember { FocusRequester() }
     LaunchedEffect(focusRequested) {
         if (focusRequested) {
             typed = true
@@ -284,24 +292,61 @@ fun SearchScreen(search: SearchState, model: CatalogViewModel, focusRequested: B
             model.searchFocusHandled()
         }
     }
+    val hasMatches = search.result?.groups.orEmpty().any { it.catalogKind != null && it.items.isNotEmpty() }
+    LaunchedEffect(focusFirstMatch, search.loading, search.result, search.error) {
+        if (!focusFirstMatch || search.loading) return@LaunchedEffect
+        focusFirstMatch = false
+        if (!search.active || search.error != null || !hasMatches) return@LaunchedEffect
+        // The rows are laid out on the next frame.
+        withFrameNanos {}
+        runCatching { firstMatch.requestFocus() }
+    }
+    fun validate() {
+        if (!search.active) return
+        model.validateSearch()
+        focusFirstMatch = true
+    }
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 8.dp, bottom = 48.dp)) {
-        item("search") { GlobalSearchField(search, startEditing = editSearch, onEditingStarted = { editSearch = false }) { typed = true; model.search(it) } }
-        if (search.active) searchResults(search, model, requestInitial = !typed)
+        item("search") {
+            GlobalSearchField(search, startEditing = editSearch, onEditingStarted = { editSearch = false }, fieldModifier = Modifier.focusRequester(field),
+                onDone = ::validate) { typed = true; focusFirstMatch = false; model.search(it) }
+        }
+        if (search.active) searchResults(search, model, requestInitial = !typed, firstMatch = firstMatch)
+        else if (search.term.isEmpty() && history.isNotEmpty()) {
+            item("history-title") { RailTitle(R.string.recent_searches) }
+            items(history, key = { "history-$it" }) { term ->
+                PlysButton(onClick = {
+                    // The entry goes away with the history: the field holds the focus until the matches take it.
+                    runCatching { field.requestFocus() }
+                    typed = true
+                    model.searchAgain(term)
+                    focusFirstMatch = true
+                }, modifier = Modifier.padding(horizontal = FocusGutter).fillMaxWidth(0.6f), transparent = true) {
+                    Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Text(term, modifier = Modifier.padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun GlobalSearchField(search: SearchState, startEditing: Boolean = false, onEditingStarted: () -> Unit = {}, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+private fun GlobalSearchField(
+    search: SearchState, modifier: Modifier = Modifier, startEditing: Boolean = false, onEditingStarted: () -> Unit = {},
+    fieldModifier: Modifier = Modifier, onDone: () -> Unit = {}, onChange: (String) -> Unit,
+) {
     Column(modifier.padding(horizontal = FocusGutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SearchField(search.query, onChange, stringResource(R.string.search_everything),
-            Modifier.fillMaxWidth(0.6f), height = 48.dp, startEditing = startEditing, onEditingStarted = onEditingStarted)
+            fieldModifier.fillMaxWidth(0.6f), height = 48.dp, startEditing = startEditing, onEditingStarted = onEditingStarted, onDone = onDone)
         if (search.term.isNotEmpty() && !search.active) Text(stringResource(R.string.search_hint, MIN_SEARCH_LENGTH),
             style = MaterialTheme.typography.bodySmall, color = Plys.Muted)
     }
 }
 
 /** One row per kind with matches; the first match takes the focus when coming back from a result. */
-private fun androidx.compose.foundation.lazy.LazyListScope.searchResults(search: SearchState, model: CatalogViewModel, requestInitial: Boolean, navigation: HomeNavigation? = null) {
+private fun androidx.compose.foundation.lazy.LazyListScope.searchResults(
+    search: SearchState, model: CatalogViewModel, requestInitial: Boolean, navigation: HomeNavigation? = null, firstMatch: FocusRequester? = null,
+) {
     val result = search.result
     val groups = result?.groups.orEmpty()
     val unavailable = result?.unavailableServers ?: 0
@@ -321,18 +366,20 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchResults(search:
         EmptyState(stringResource(R.string.no_results), Modifier.padding(horizontal = FocusGutter))
     }
     groups.forEach { group ->
-        item("search-${group.kind}") { SearchRow(group, model, requestInitial && group == groups.first(), navigation) }
+        val first = group == groups.firstOrNull { it.catalogKind != null }
+        item("search-${group.kind}") { SearchRow(group, model, requestInitial && group == groups.first(), navigation, firstMatch.takeIf { first }) }
     }
 }
 
 @Composable
-private fun SearchRow(group: SearchGroup, model: CatalogViewModel, requestInitial: Boolean, navigation: HomeNavigation?) {
+private fun SearchRow(group: SearchGroup, model: CatalogViewModel, requestInitial: Boolean, navigation: HomeNavigation?, firstMatch: FocusRequester? = null) {
     val kind = group.catalogKind ?: return
     Column {
         RailTitle("${stringResource(kindLabel(kind))} · ${pluralStringResource(R.plurals.title_count, group.total, group.total)}")
         LazyRow(Modifier.glowBleed(), state = navigation?.row("search-${group.kind}") ?: rememberLazyListState(), horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = HomeRowPadding, verticalAlignment = Alignment.CenterVertically) {
             items(group.items, key = { it.id }) { card ->
                 MediaCard(card, model.api, Modifier.width(if (card.kind == "video") 232.dp else 132.dp)
+                    .then(if (firstMatch != null && card == group.items.first()) Modifier.focusRequester(firstMatch) else Modifier)
                     .homeFocus(navigation, "search-${group.kind}", card.id, requestInitial && card == group.items.first()), onPlay = { model.playCard(card) }) { model.openCard(card) }
             }
             if (group.total > group.items.size) item("all") {

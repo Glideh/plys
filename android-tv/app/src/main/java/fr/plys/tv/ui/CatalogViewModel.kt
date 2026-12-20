@@ -98,6 +98,8 @@ data class CatalogState(
     val search: SearchState = SearchState(),
     /** The search entry of the rail was selected: the search page focuses its field and opens the keyboard. */
     val searchFocusRequested: Boolean = false,
+    /** Searches validated on the search page, most recent first, kept on this device between sessions. */
+    val searchHistory: List<String> = emptyList(),
     /** Version of the signed-in server, empty until it answered. */
     val serverVersion: String = "",
     /** A sign-in waiting for a phone to approve it: the sign-in screen shows its code and QR code. */
@@ -111,7 +113,8 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
     val api = (application as PlysApplication).api
     val updater = (application as PlysApplication).updater
     private val watchNext = (application as PlysApplication).watchNext
-    private val mutableState = MutableStateFlow(CatalogState())
+    private val searchHistoryStore = SearchHistoryStore(application)
+    private val mutableState = MutableStateFlow(CatalogState(searchHistory = searchHistoryStore.read()))
     val state = mutableState.asStateFlow()
     private val history = mutableListOf<Screen>()
     private var retryAction: suspend () -> Unit = { restore() }
@@ -316,6 +319,24 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
     }
 
     fun clearSearch() = search("")
+
+    /**
+     * The search page's query was validated, with the keyboard's button or from the history: it goes first in the
+     * history. Only a query long enough to search is kept.
+     */
+    fun validateSearch() {
+        val search = mutableState.value.search
+        if (!search.active) return
+        val history = withSearch(mutableState.value.searchHistory, search.term)
+        searchHistoryStore.save(history)
+        mutableState.value = mutableState.value.copy(searchHistory = history)
+    }
+
+    /** A previous search selected on the search page: searched again and validated, without the keyboard. */
+    fun searchAgain(term: String) {
+        search(term)
+        validateSearch()
+    }
 
     /**
      * The search entry of the rail: a page of its own, empty at first, stacked over the current screen so that back

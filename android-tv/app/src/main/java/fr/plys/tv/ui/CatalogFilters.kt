@@ -160,12 +160,12 @@ private fun filterLabel(key: String, kind: CatalogKind): String = stringResource
 /**
  * A one-line text field in the colours of the web inputs. Moving onto it only focuses it: the on-screen keyboard
  * would otherwise open on the way and block the navigation. Selecting it (OK) starts editing and opens the keyboard;
- * Done, or moving away, ends it.
+ * Done, or moving away, ends it; only Done calls [onDone].
  */
 @Composable
 fun SearchField(
     value: String, onValueChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, height: Dp = 40.dp,
-    startEditing: Boolean = false, onEditingStarted: () -> Unit = {},
+    startEditing: Boolean = false, onEditingStarted: () -> Unit = {}, onDone: () -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
@@ -189,6 +189,7 @@ fun SearchField(
         keyboard?.hide()
         box.requestFocus()
         editing = false
+        onDone()
     }
     Box(
         modifier.height(height)

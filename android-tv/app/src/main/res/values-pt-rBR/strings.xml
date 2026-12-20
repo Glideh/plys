@@ -25,6 +25,7 @@
     <string name="search">Buscar</string>
     <string name="search_everything">Buscar filmes, séries e vídeos</string>
     <string name="search_hint">Digite pelo menos %1$d caracteres para buscar.</string>
+    <string name="recent_searches">Buscas recentes</string>
     <string name="no_results">Nenhum resultado.</string>
     <string name="see_all">Ver tudo</string>
     <string name="sort">Ordenar</string>

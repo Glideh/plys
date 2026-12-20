@@ -159,7 +159,7 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
                     when (val screen = state.screen) {
                         Screen.Splash, Screen.Login -> Unit
                         is Screen.Home -> key(screen.navigation) { HomeScreen(screen.data, model, state.catalogCounts, state.recent, state.search, screen.navigation, state.libraries) }
-                        Screen.Search -> key("search") { SearchScreen(state.search, model, state.searchFocusRequested) }
+                        Screen.Search -> key("search") { SearchScreen(state.search, model, state.searchFocusRequested, state.searchHistory) }
                         Screen.Libraries -> key("libraries") {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(stringResource(R.string.libraries), style = MaterialTheme.typography.headlineMedium)
