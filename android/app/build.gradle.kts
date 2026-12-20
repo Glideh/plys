@@ -64,6 +64,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    lint {
+        // The release APK build skips lintVital: CI already runs :app:lintRelease on develop before any release.
+        checkReleaseBuilds = false
+    }
 }
 
 dependencies {
