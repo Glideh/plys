@@ -57,7 +57,7 @@ struct SplashView: View {
 /// The web's sign-in card, centred on the brand: one column of fields, as wide as the screen allows.
 struct LoginView: View {
     @Environment(AppModel.self) private var model
-    @State private var server = ""
+    @State private var server = ServerAddress()
     @State private var username = ""
     // Never kept anywhere: cleared as soon as it is sent.
     @State private var password = ""
@@ -66,7 +66,7 @@ struct LoginView: View {
     private enum Field { case server, username, password }
 
     private var canSignIn: Bool {
-        !model.busy && !server.trimmingCharacters(in: .whitespaces).isEmpty && !username.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty
+        !model.busy && !server.url.isEmpty && !username.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty
     }
 
     var body: some View {
@@ -77,9 +77,18 @@ struct LoginView: View {
                 if let error = model.error {
                     Text(errorMessage(error)).font(.plysBodyMedium).foregroundStyle(Plys.error)
                 }
-                field(L("server"), text: $server, field: .server)
-                    .keyboardType(.URL)
-                    .submitLabel(.next)
+                HStack(spacing: 8) {
+                    Button { server.scheme = server.scheme.toggled } label: {
+                        Text(server.scheme.prefix).font(.system(.body, design: .monospaced)).lineLimit(1).fixedSize()
+                    }
+                    .buttonStyle(.plys)
+                    .disabled(model.busy)
+                    .accessibilityLabel(L("server_scheme"))
+                    .accessibilityValue(server.scheme == .https ? "HTTPS" : "HTTP")
+                    field(L("server"), text: Binding(get: { server.address }, set: { server = server.edit($0) }), field: .server)
+                        .keyboardType(.URL)
+                        .submitLabel(.next)
+                }
                 field(L("username"), text: $username, field: .username)
                     .textContentType(.username)
                     .submitLabel(.next)
@@ -113,7 +122,7 @@ struct LoginView: View {
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaPadding(.vertical, 40)
         .background(RadialGradient(colors: [Plys.accent600.opacity(0.18), Plys.surface950], center: .center, startRadius: 0, endRadius: 700).ignoresSafeArea())
-        .onAppear { if server.isEmpty { server = model.api.savedServer } }
+        .onAppear { if server.address.isEmpty { server = ServerAddress.from(model.api.savedServer) } }
         .onSubmit {
             switch focus {
             case .server: focus = .username
@@ -134,7 +143,7 @@ struct LoginView: View {
 
     private func signIn() {
         focus = nil
-        let values = (server, username.trimmingCharacters(in: .whitespaces), password)
+        let values = (server.url, username.trimmingCharacters(in: .whitespaces), password)
         password = ""
         Task { await model.login(server: values.0, username: values.1, password: values.2) }
     }

@@ -115,7 +115,8 @@
 "see_all" = "Tout voir";
 "seek_by" = "%1$@ s";
 "series" = "Séries";
-"server" = "Adresse du serveur (https://…)";
+"server" = "Adresse du serveur";
+"server_scheme" = "Protocole du serveur (appuyer pour basculer entre HTTPS et HTTP)";
 "server_name" = "Serveur";
 "server_version" = "Serveur %1$@";
 "sign_in" = "Connexion";

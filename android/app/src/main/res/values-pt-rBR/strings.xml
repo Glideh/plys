@@ -92,7 +92,8 @@
     <string name="partial_results">%1$d servidores indisponíveis ou incompatíveis.</string>
     <string name="partial_results_named">Servidores indisponíveis ou incompatíveis: %1$s.</string>
     <string name="app_name">Plys</string>
-    <string name="server">Endereço do servidor (https://…)</string>
+    <string name="server">Endereço do servidor</string>
+    <string name="server_scheme">Protocolo do servidor (toque para alternar entre HTTPS e HTTP)</string>
     <string name="username">Nome de usuário</string>
     <string name="password">Senha</string>
     <string name="sign_in">Entrar</string>

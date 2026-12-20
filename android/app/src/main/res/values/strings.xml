@@ -91,7 +91,8 @@
     <string name="partial_results">%1$d servers unavailable or incompatible.</string>
     <string name="partial_results_named">Servers unavailable or incompatible: %1$s.</string>
     <string name="app_name">Plys</string>
-    <string name="server">Server address (https://…)</string>
+    <string name="server">Server address</string>
+    <string name="server_scheme">Server protocol (tap to switch between HTTPS and HTTP)</string>
     <string name="username">Username</string>
     <string name="password">Password</string>
     <string name="sign_in">Sign in</string>

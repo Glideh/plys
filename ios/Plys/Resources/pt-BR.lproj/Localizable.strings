@@ -115,7 +115,8 @@
 "see_all" = "Ver tudo";
 "seek_by" = "%1$@ s";
 "series" = "Séries";
-"server" = "Endereço do servidor (https://…)";
+"server" = "Endereço do servidor";
+"server_scheme" = "Protocolo do servidor (toque para alternar entre HTTPS e HTTP)";
 "server_name" = "Servidor";
 "server_version" = "Servidor %1$@";
 "sign_in" = "Entrar";

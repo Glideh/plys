@@ -67,6 +67,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -81,6 +84,8 @@ import coil.compose.AsyncImage
 import fr.plys.mobile.R
 import fr.plys.mobile.data.ItemCard
 import fr.plys.mobile.data.PlysApi
+import fr.plys.mobile.data.Scheme
+import fr.plys.mobile.data.ServerAddress
 import fr.plys.mobile.data.ServerRef
 import fr.plys.mobile.ui.PlysButton as Button
 
@@ -192,7 +197,11 @@ fun EmptyState(message: String, modifier: Modifier = Modifier) {
 @Composable
 private fun Login(model: CatalogViewModel, state: CatalogState) {
     val loading = state.loading
-    var server by rememberSaveable { mutableStateOf(model.api.savedServer) }
+    val saved = remember { ServerAddress.from(model.api.savedServer) }
+    var scheme by rememberSaveable { mutableStateOf(saved.scheme) }
+    var address by rememberSaveable { mutableStateOf(saved.address) }
+    val server = ServerAddress(scheme, address).url
+    val editServer = { value: String -> ServerAddress(scheme, address).edit(value).let { scheme = it.scheme; address = it.address } }
     var username by rememberSaveable { mutableStateOf("") }
     // Do not put credentials into saved instance state.
     var password by remember { mutableStateOf("") }
@@ -213,8 +222,11 @@ private fun Login(model: CatalogViewModel, state: CatalogState) {
             Brand()
             Text(stringResource(R.string.sign_in_title), style = MaterialTheme.typography.bodyLarge, color = Plys.Muted)
             state.error?.let { Text(LocalContext.current.errorMessage(it), color = Plys.Error, style = MaterialTheme.typography.bodyMedium) }
-            LoginField(server, { server = it }, stringResource(R.string.server), enabled = !loading, keyboardType = KeyboardType.Uri,
-                next = { focus.moveFocus(FocusDirection.Down) })
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SchemePicker(scheme, { scheme = it }, enabled = !loading)
+                LoginField(address, editServer, stringResource(R.string.server), Modifier.weight(1f), enabled = !loading,
+                    keyboardType = KeyboardType.Uri, next = { focus.moveFocus(FocusDirection.Down) })
+            }
             LoginField(username, { username = it }, stringResource(R.string.username), enabled = !loading,
                 next = { focus.moveFocus(FocusDirection.Down) })
             LoginField(password, { password = it }, stringResource(R.string.password), enabled = !loading,
@@ -228,6 +240,16 @@ private fun Login(model: CatalogViewModel, state: CatalogState) {
                     color = LocalContentColor.current, textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
             }
         }
+    }
+}
+
+/** HTTPS or HTTP, so that the scheme is not typed in the server address; HTTPS unless the user picks HTTP. */
+@Composable
+private fun SchemePicker(scheme: Scheme, onChange: (Scheme) -> Unit, enabled: Boolean) {
+    val description = stringResource(R.string.server_scheme)
+    Button(onClick = { onChange(if (scheme == Scheme.HTTPS) Scheme.HTTP else Scheme.HTTPS) }, enabled = enabled,
+        modifier = Modifier.testTag("login-scheme").semantics { contentDescription = description }) {
+        Text(scheme.prefix, color = LocalContentColor.current, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false)
     }
 }
 

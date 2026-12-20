@@ -248,3 +248,26 @@ final class FilterTests: XCTestCase {
         XCTAssertEqual(personCatalogQuery(itemKind: "movie", category: "creators", personId: 7), CatalogQuery(kind: .movies, filters: CatalogFilters(creators: [7])))
     }
 }
+
+final class ServerAddressTests: XCTestCase {
+    func testHttpsIsTheDefault() {
+        XCTAssertEqual(ServerAddress.from(""), ServerAddress(scheme: .https, address: ""))
+        XCTAssertEqual(ServerAddress().edit(" plys.example.org ").url, "https://plys.example.org")
+        XCTAssertEqual(ServerAddress(scheme: .http, address: "  ").url, "")
+    }
+
+    func testPickedSchemeIsPrefixed() {
+        XCTAssertEqual(ServerAddress(scheme: .http).edit("192.168.1.10:8080").url, "http://192.168.1.10:8080")
+    }
+
+    func testTypedSchemeMovesToThePicker() {
+        XCTAssertEqual(ServerAddress().edit("http://nas.local:8080"), ServerAddress(scheme: .http, address: "nas.local:8080"))
+        XCTAssertEqual(ServerAddress(scheme: .http).edit("HTTPS://plys.example.org"), ServerAddress(scheme: .https, address: "plys.example.org"))
+        XCTAssertEqual(ServerAddress().edit("http:/"), ServerAddress(scheme: .https, address: "http:/"))
+    }
+
+    func testSavedServerIsSplit() {
+        XCTAssertEqual(ServerAddress.from("http://nas.local:8080/"), ServerAddress(scheme: .http, address: "nas.local:8080"))
+        XCTAssertEqual(ServerAddress.from("https://plys.example.org/").url, "https://plys.example.org")
+    }
+}
