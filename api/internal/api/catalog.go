@@ -275,6 +275,7 @@ type versionDTO struct {
 	HDR             bool       `json:"hdr"`
 	VideoCodec      string     `json:"videoCodec,omitempty"`
 	ColorTransfer   string     `json:"colorTransfer,omitempty"`
+	Rotation        int        `json:"rotation,omitempty"` // display rotation of portrait phone videos, degrees counterclockwise
 	Edition         *string    `json:"edition"`
 	Size            int64      `json:"size"`
 	DurationSeconds *float64   `json:"durationSeconds"`
@@ -584,6 +585,7 @@ func describeVersion(f store.ListItemFilesRow, streams []scanner.Stream) version
 				v.Resolution = resolutionLabel(st.Width, st.Height)
 				v.VideoCodec = codecLabel(st.Codec)
 				v.ColorTransfer = st.ColorTransfer
+				v.Rotation = st.Rotation
 				v.HDR = st.ColorTransfer == "smpte2084" || st.ColorTransfer == "arib-std-b67"
 			}
 		case "audio":

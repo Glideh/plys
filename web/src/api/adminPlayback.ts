@@ -20,6 +20,7 @@ export type PlaybackReason =
   | 'hdr_unsupported'
   | 'height_limit'
   | 'bitrate_limit'
+  | 'rotation'
   | 'audio_container_codec'
   | 'audio_client_codec'
   | 'preferred_surround'

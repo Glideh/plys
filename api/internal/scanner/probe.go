@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -36,6 +37,9 @@ type Stream struct {
 	ColorTransfer       string `json:"colorTransfer,omitempty"`
 	HasMasteringDisplay bool   `json:"hasMasteringDisplay,omitempty"`
 	ImageBased          bool   `json:"imageBased,omitempty"`
+	// Rotation is the display rotation of a video, in degrees counterclockwise (0, 90, 180 or 270), as recorded
+	// by phones that film in portrait. The coded Width and Height are those of the unrotated picture.
+	Rotation int `json:"rotation,omitempty"`
 }
 
 type ProbeResult struct {
@@ -87,7 +91,8 @@ type ffprobeOutput struct {
 		PixFmt    string `json:"pix_fmt"`
 		ColorTrc  string `json:"color_transfer"`
 		SideData  []struct {
-			Type string `json:"side_data_type"`
+			Type     string  `json:"side_data_type"`
+			Rotation float64 `json:"rotation"`
 		} `json:"side_data_list"`
 		Tags        map[string]string `json:"tags"`
 		Disposition map[string]int    `json:"disposition"`
@@ -125,8 +130,12 @@ func parseFFProbe(data []byte) (ProbeResult, error) {
 			continue
 		}
 		hasMasteringDisplay := false
+		rotation := 0
 		for _, side := range s.SideData {
 			hasMasteringDisplay = hasMasteringDisplay || side.Type == "Mastering display metadata"
+			if side.Type == "Display Matrix" && s.CodecType == "video" {
+				rotation = normalizeRotation(side.Rotation)
+			}
 		}
 		hasMasteringDisplay = hasMasteringDisplay || (s.CodecType == "video" && frameMastering[s.Index])
 		res.Streams = append(res.Streams, Stream{
@@ -145,7 +154,14 @@ func parseFFProbe(data []byte) (ProbeResult, error) {
 			ColorTransfer:       s.ColorTrc,
 			HasMasteringDisplay: hasMasteringDisplay,
 			ImageBased:          s.CodecType == "subtitle" && imageSubtitleCodecs[s.CodecName],
+			Rotation:            rotation,
 		})
 	}
 	return res, nil
+}
+
+// normalizeRotation rounds a display matrix angle to a quarter turn in [0, 360).
+func normalizeRotation(degrees float64) int {
+	quarter := int(math.Round(degrees/90)) % 4
+	return (quarter + 4) % 4 * 90
 }

@@ -39,6 +39,9 @@ type ClientCaps struct {
 	PreferredAudioCodec string   `json:"preferredAudioCodec,omitempty"`
 	// MaxBitrate caps the stream, in bits per second, for slow links; 0 means no limit.
 	MaxBitrate int64 `json:"maxBitrate,omitempty"`
+	// IgnoresRotation is set by players that show a copied video unrotated (many Android TV decoders ignore
+	// the display rotation of the stream): rotated videos are then transcoded upright.
+	IgnoresRotation bool `json:"ignoresRotation,omitempty"`
 }
 
 // Video codecs that fit in fMP4 HLS segments and can therefore be copied.
@@ -55,8 +58,8 @@ type Source struct {
 	Duration float64
 	// Bitrate is the overall bitrate of the file in bits per second, 0 when unknown.
 	Bitrate int64
-	Video    *scanner.Stream
-	Audio    *scanner.Stream
+	Video   *scanner.Stream
+	Audio   *scanner.Stream
 	// Subtitle is set only for image subtitles, which must be burned into the picture.
 	Subtitle *scanner.Stream
 	// TextSubtitle is converted to WebVTT next to the segments while the stream is produced.
@@ -76,6 +79,9 @@ type Plan struct {
 	// VideoBitrate caps the transcoded video in bits per second to honour the client's bandwidth limit;
 	// 0 encodes at constant quality.
 	VideoBitrate int64 `json:"videoBitrate,omitempty"`
+	// Rotation is the source display rotation that the transcode applies to the picture, which is then
+	// upright: Width and Height are those of the rotated picture.
+	Rotation int `json:"rotation,omitempty"`
 }
 
 type Reason string
@@ -91,6 +97,7 @@ const (
 	ReasonAudioClientCodec    Reason = "audio_client_codec"
 	ReasonPreferredSurround   Reason = "preferred_surround"
 	ReasonBitrateLimit        Reason = "bitrate_limit"
+	ReasonRotation            Reason = "rotation"
 )
 
 const (
@@ -132,11 +139,13 @@ func decide(src Source, caps ClientCaps) (Plan, []Reason) {
 		add(IsHDR(v) && !caps.HDR, ReasonHDRUnsupported)
 		add(caps.MaxHeight != 0 && v.Height > caps.MaxHeight, ReasonHeightLimit)
 		add(overBudget, ReasonBitrateLimit)
+		add(v.Rotation != 0 && caps.IgnoresRotation, ReasonRotation)
 		p.CopyVideo = len(reasons) == 0
 		if !p.CopyVideo {
 			p.Tonemap = IsHDR(v)
 			p.BurnSubtitle = src.Subtitle != nil
-			p.Width, p.Height = outputSize(v.Width, v.Height, caps.MaxHeight)
+			p.Rotation = v.Rotation
+			p.Width, p.Height = videoSize(v, caps.MaxHeight)
 		}
 	}
 	if a := src.Audio; a != nil {
@@ -166,9 +175,19 @@ func decide(src Source, caps ClientCaps) (Plan, []Reason) {
 		if caps.MaxHeight > 0 {
 			limit = min(limit, caps.MaxHeight)
 		}
-		p.Width, p.Height = outputSize(v.Width, v.Height, limit)
+		p.Width, p.Height = videoSize(v, limit)
 	}
 	return p, reasons
+}
+
+// videoSize is the transcoded picture size. A video turned a quarter is limited on its coded size, so that a
+// portrait 1080p video keeps its 1080x1920 pixels, then the sides are swapped since the picture is sent upright.
+func videoSize(v *scanner.Stream, limit int) (int, int) {
+	w, h := outputSize(v.Width, v.Height, limit)
+	if v.Rotation == 90 || v.Rotation == 270 {
+		return h, w
+	}
+	return w, h
 }
 
 // heightForBitrate picks the picture height that still looks sharp at a video bitrate.
@@ -275,7 +294,7 @@ type VideoPipeline struct {
 }
 
 func gpuHDR(p Plan, src Source, enc Encoder) bool {
-	return p.Tonemap && !p.BurnSubtitle && src.Video != nil && src.Video.Codec == "hevc" &&
+	return p.Tonemap && !p.BurnSubtitle && p.Rotation == 0 && src.Video != nil && src.Video.Codec == "hevc" &&
 		enc.HEVCVAAPI && ((enc.VAAPITonemap && src.Video.HasMasteringDisplay) || enc.VulkanTonemap) &&
 		(enc.Accel == AccelQSV || enc.Accel == AccelVAAPI)
 }
@@ -293,7 +312,9 @@ func (enc Encoder) VideoPipeline(p Plan, src Source) *VideoPipeline {
 		encoder: enc.Accel,
 	}
 	pipeline.vaapiHDR = pipeline.hdrGPU && enc.VAAPITonemap && src.Video.HasMasteringDisplay
-	hwDecode := slices.Contains(hwDecodable, src.Video.Codec) && !p.BurnSubtitle
+	// FFmpeg rotates the picture upright (autorotate) only for frames decoded on the CPU; on GPU frames it
+	// would keep the rotation as metadata, which the players that asked for the transcode ignore.
+	hwDecode := slices.Contains(hwDecodable, src.Video.Codec) && !p.BurnSubtitle && p.Rotation == 0
 
 	switch {
 	case pipeline.hdrGPU:

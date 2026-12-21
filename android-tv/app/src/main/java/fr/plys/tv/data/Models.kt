@@ -204,6 +204,8 @@ data class Version(
     val audio: List<MediaTrack> = emptyList(), val subtitles: List<MediaTrack> = emptyList(),
     val resolution: String = "", val hdr: Boolean = false, val videoCodec: String = "",
     val colorTransfer: String = "",
+    /** Display rotation of the video in degrees, for portrait phone videos; absent when upright or from older servers. */
+    val rotation: Int = 0,
     /** File size in bytes. */
     val size: Long = 0,
     /** Subtitles downloaded online for this file; absent from older servers. */
@@ -366,6 +368,9 @@ data class ClientCaps(
     val preferredAudioCodec: String = "",
     // Bandwidth limit in bits per second, left out when unset: servers older than it refuse unknown fields.
     @EncodeDefault(EncodeDefault.Mode.NEVER) val maxBitrate: Long = 0,
+    // TV decoders ignore the display rotation of a copied video, so a rotated one is transcoded upright. Only sent
+    // for a version with a rotation, which older servers (refusing unknown fields) never report.
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val ignoresRotation: Boolean = false,
 )
 
 @Serializable

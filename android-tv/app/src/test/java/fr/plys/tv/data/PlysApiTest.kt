@@ -34,6 +34,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
 
 class PlysApiTest {
@@ -620,6 +621,19 @@ class PlysApiTest {
         assertEquals("ac3", body["caps"]!!.jsonObject["preferredAudioCodec"]!!.jsonPrimitive.content)
         assertEquals("/api/v1/stream/session/subtitles/9.vtt", session.subtitleUrl)
         assertFalse(session.burnedSubtitle)
+    }
+
+    @Test fun `rotation flag is sent only for a rotated version, as older servers refuse unknown fields`() = runBlocking {
+        login()
+        val started = """{"id":"session","playlistUrl":"/api/v1/stream/session/index.m3u8","start":0,"duration":120}"""
+        json(started, 201)
+        api.start("upright", 0.0, ClientCaps(listOf("h264"), listOf("aac")))
+        val upright = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertFalse("ignoresRotation" in upright["caps"]!!.jsonObject)
+        json(started, 201)
+        api.start("portrait", 0.0, ClientCaps(listOf("h264"), listOf("aac"), ignoresRotation = true))
+        val portrait = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertTrue(portrait["caps"]!!.jsonObject["ignoresRotation"]!!.jsonPrimitive.boolean)
     }
 
     @Test fun `text subtitles wait for WebVTT and reject unrelated hosts`() = runBlocking {

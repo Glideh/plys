@@ -27,6 +27,9 @@ func TestDecide(t *testing.T) {
 	aac := &scanner.Stream{Index: 1, Codec: "aac", Channels: 2}
 	eac3 := &scanner.Stream{Index: 1, Codec: "eac3", Channels: 6}
 	pgs := &scanner.Stream{Index: 3, Codec: "hdmv_pgs_subtitle", ImageBased: true}
+	// A phone video filmed in portrait: the picture is coded landscape and turned at display time.
+	portrait := &scanner.Stream{Index: 0, Codec: "h264", PixFmt: "yuv420p", Width: 1920, Height: 1080, Rotation: 90}
+	tv := ClientCaps{VideoCodecs: []string{"h264", "hevc"}, AudioCodecs: []string{"aac"}, MaxHeight: 2160, IgnoresRotation: true}
 
 	cases := []struct {
 		name string
@@ -52,6 +55,11 @@ func TestDecide(t *testing.T) {
 		{"stereo stays AAC when transcoding", Source{Audio: &scanner.Stream{Codec: "dts", Channels: 2}}, ClientCaps{AudioCodecs: []string{"aac", "ac3"}, PreferredAudioCodec: "ac3"}, Plan{AudioChannels: 2}},
 		{"unsupported preference ignored", Source{Audio: &scanner.Stream{Codec: "dts", Channels: 6}}, ClientCaps{AudioCodecs: []string{"aac"}, PreferredAudioCodec: "ac3"}, Plan{AudioChannels: 6}},
 		{"unrecognized preference ignored", Source{Audio: &scanner.Stream{Codec: "dts", Channels: 6}}, ClientCaps{AudioCodecs: []string{"aac"}, PreferredAudioCodec: "unexpected"}, Plan{AudioChannels: 6}},
+		{"rotated video copied for a client that rotates it", Source{Video: portrait, Audio: aac}, browser, Plan{CopyVideo: true, CopyAudio: true}},
+		{"rotated video transcoded upright for a TV", Source{Video: portrait, Audio: aac}, tv, Plan{CopyAudio: true, Rotation: 90, Width: 1080, Height: 1920}},
+		{"upright video still copied for a TV", Source{Video: h264, Audio: aac}, tv, Plan{CopyVideo: true, CopyAudio: true}},
+		{"upside-down video keeps its size", Source{Video: &scanner.Stream{Codec: "h264", Width: 1920, Height: 1080, Rotation: 180}, Audio: aac}, tv, Plan{CopyAudio: true, Rotation: 180, Width: 1920, Height: 1080}},
+		{"rotated video scaled on its displayed height", Source{Video: portrait, Audio: aac}, ClientCaps{VideoCodecs: []string{"h264"}, AudioCodecs: []string{"aac"}, MaxHeight: 720}, Plan{CopyAudio: true, Rotation: 90, Width: 720, Height: 1280}},
 	}
 	for _, c := range cases {
 		if got := Decide(c.src, c.caps); got != c.want {
@@ -292,6 +300,63 @@ func TestSessionsWithFFmpeg(t *testing.T) {
 				t.Error("stopped session must be forgotten")
 			}
 			m.StopAll()
+		})
+	}
+}
+
+func TestRotatedVideoTranscodedUpright(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	plain := sample(t, ffmpeg, "plain.mp4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-sn")
+	rotated := filepath.Join(t.TempDir(), "rotated.mp4")
+	if out, err := exec.Command(ffmpeg, "-v", "error", "-display_rotation", "90", "-i", plain, "-c", "copy", rotated).CombinedOutput(); err != nil {
+		t.Fatalf("rotate sample: %v\n%s", err, out)
+	}
+	src := probe(t, rotated)
+	if src.Video.Rotation != 90 {
+		t.Fatalf("rotation not probed: %+v", src.Video)
+	}
+
+	encoders := []Encoder{{Accel: AccelNone}}
+	if hw := DetectEncoder(context.Background(), ffmpeg, "auto"); hw.Accel != AccelNone {
+		encoders = append(encoders, hw)
+	}
+	for _, enc := range encoders {
+		t.Run(string(enc.Accel), func(t *testing.T) {
+			m, err := NewManager(ffmpeg, "ffprobe", enc, t.TempDir(), 2)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer m.StopAll()
+			caps := browser
+			caps.IgnoresRotation = true
+			sess, err := m.Start(context.Background(), StartRequest{UserID: uuid.New(), FileID: uuid.New(), Source: src, Caps: caps})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if sess.Plan.CopyVideo || sess.Plan.Width != 360 || sess.Plan.Height != 640 {
+				t.Fatalf("rotated video must be transcoded to 360x640: %+v", sess.Plan)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			defer cancel()
+			// The init segment is complete once the first media segment is written.
+			if _, err := sess.File(ctx, "seg_00000.m4s"); err != nil {
+				t.Fatalf("seg_00000.m4s: %v (stderr: %s)", err, sess.stderr.String())
+			}
+			init, err := sess.File(ctx, "init.mp4")
+			if err != nil {
+				t.Fatalf("init.mp4: %v (stderr: %s)", err, sess.stderr.String())
+			}
+			res, err := scanner.FFProbe{Binary: "ffprobe"}.Probe(context.Background(), init)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Upright pixels and no rotation left for the player to apply.
+			if v := res.Streams[0]; v.Width != 360 || v.Height != 640 || v.Rotation != 0 {
+				t.Errorf("stream must be upright 360x640 without rotation: %+v", v)
+			}
 		})
 	}
 }
@@ -623,6 +688,25 @@ func TestVideoPipelineMatchesFFmpegRoute(t *testing.T) {
 			encoder:  Encoder{Accel: AccelQSV},
 			want:     VideoPipeline{Decode: ProcessingCPU, BurnSubtitle: ProcessingCPU, Scale: ProcessingQSV, Encode: ProcessingQSV},
 			wantArgs: []string{"overlay=eof_action=pass", "-c:v h264_qsv"},
+		},
+		{
+			// FFmpeg only turns the picture upright on frames decoded on the CPU.
+			name:     "rotated video decoded on the cpu",
+			source:   Source{Video: &scanner.Stream{Codec: "h264", Rotation: 90}},
+			plan:     Plan{Rotation: 90, Width: 720, Height: 1280},
+			encoder:  Encoder{Accel: AccelVAAPI},
+			want:     VideoPipeline{Decode: ProcessingCPU, Scale: ProcessingVAAPI, Encode: ProcessingVAAPI},
+			wantArgs: []string{"format=nv12,hwupload,scale_vaapi=w=720:h=1280", "-c:v h264_vaapi"},
+		},
+		{
+			name:   "rotated hdr video tone mapped on the cpu",
+			source: Source{Video: &scanner.Stream{Codec: "hevc", HasMasteringDisplay: true, Rotation: 90}},
+			plan:   Plan{Tonemap: true, Rotation: 90, Width: 1080, Height: 1920},
+			encoder: Encoder{
+				Accel: AccelVAAPI, HEVCVAAPI: true, VAAPITonemap: true,
+			},
+			want:     VideoPipeline{Decode: ProcessingCPU, ToneMap: ProcessingCPU, Scale: ProcessingCPU, Encode: ProcessingVAAPI},
+			wantArgs: []string{"scale=1080:1920,zscale=t=linear", "-c:v h264_vaapi"},
 		},
 	}
 

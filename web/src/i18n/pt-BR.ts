@@ -291,6 +291,7 @@ export default {
       hdr_unsupported: 'HDR não informado pelo cliente',
       height_limit: 'altura acima do limite do cliente',
       bitrate_limit: 'taxa de bits do arquivo acima do limite de banda do cliente',
+      rotation: 'vídeo girado que o cliente não exibe na posição correta',
       audio_container_codec: 'codec de áudio não copiável para HLS',
       audio_client_codec: 'codec de áudio não informado pelo cliente',
       preferred_surround: 'codec multicanal preferido do cliente',

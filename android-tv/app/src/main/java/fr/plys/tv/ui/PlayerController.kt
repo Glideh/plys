@@ -603,7 +603,7 @@ class PlayerController(
         val shield = localHdr && supportsLocalHdrToSdr(Build.FINGERPRINT, version)
         val localCodec = if (request != null || shield) version.videoCodec.lowercase(java.util.Locale.ROOT) else null
         val limit = maxBitrateFor(mutableState.value.bandwidth, autoBandwidth)
-        val caps = deviceCaps(application, localCodec).copy(maxBitrate = limit)
+        val caps = deviceCaps(application, localCodec).copy(maxBitrate = limit, ignoresRotation = version.rotation != 0)
         val opened = api.start(version.id, position, caps, source, selection.audioIndex, selection.subtitleIndex, selection.externalSubtitleId)
         val localHdrActive = shouldUseLocalHdr(localCodec, caps.hdr, opened.copyVideo)
         return PreparedPlayback(item, selection, position, opened, localHdrActive, if (localHdrActive) request else null, limit)

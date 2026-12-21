@@ -79,3 +79,48 @@ func TestParseFFProbeMasteringDisplay(t *testing.T) {
 		t.Fatalf("mastering display metadata not detected: %+v", res.Streams)
 	}
 }
+
+func TestParseFFProbeDisplayRotation(t *testing.T) {
+	res, err := parseFFProbe([]byte(`{
+		"streams": [
+			{"index": 0, "codec_type": "video", "codec_name": "hevc", "width": 1920, "height": 1080,
+			 "side_data_list": [{"side_data_type": "Display Matrix", "rotation": -90}]},
+			{"index": 1, "codec_type": "video", "codec_name": "h264",
+			 "side_data_list": [{"side_data_type": "Display Matrix", "rotation": 180.0}]},
+			{"index": 2, "codec_type": "video", "codec_name": "h264",
+			 "side_data_list": [{"side_data_type": "Display Matrix", "rotation": 0}]}
+		]
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []int{270, 180, 0} {
+		if got := res.Streams[i].Rotation; got != want {
+			t.Errorf("stream %d rotation = %d, want %d", i, got, want)
+		}
+	}
+}
+
+func TestFFProbeReadsRotationOfPhoneVideo(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	dir := t.TempDir()
+	plain, rotated := filepath.Join(dir, "plain.mp4"), filepath.Join(dir, "rotated.mp4")
+	for _, args := range [][]string{
+		{"-v", "error", "-f", "lavfi", "-i", "testsrc=duration=1:size=320x240:rate=25", "-c:v", "libx264", plain},
+		{"-v", "error", "-display_rotation", "90", "-i", plain, "-c", "copy", rotated},
+	} {
+		if out, err := exec.Command(ffmpeg, args...).CombinedOutput(); err != nil {
+			t.Fatalf("generate clip: %v\n%s", err, out)
+		}
+	}
+	res, err := FFProbe{Binary: "ffprobe"}.Probe(context.Background(), rotated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := res.Streams[0]; v.Rotation != 90 || v.Width != 320 || v.Height != 240 {
+		t.Fatalf("unexpected rotated stream %+v", v)
+	}
+}
