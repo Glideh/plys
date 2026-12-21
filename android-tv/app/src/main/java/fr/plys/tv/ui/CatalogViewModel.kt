@@ -321,13 +321,19 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
     fun clearSearch() = search("")
 
     /**
-     * The search page's query was validated, with the keyboard's button or from the history: it goes first in the
-     * history. Only a query long enough to search is kept.
+     * The search query was validated, with the keyboard's button on the home screen or the search page, or from the
+     * history: it goes first in the history. Only a query long enough to search is kept.
      */
     fun validateSearch() {
         val search = mutableState.value.search
         if (!search.active) return
-        val history = withSearch(mutableState.value.searchHistory, search.term)
+        saveSearchHistory(withSearch(mutableState.value.searchHistory, search.term))
+    }
+
+    /** A previous search removed from the history by the viewer. */
+    fun removeSearch(term: String) = saveSearchHistory(withoutSearch(mutableState.value.searchHistory, term))
+
+    private fun saveSearchHistory(history: List<String>) {
         searchHistoryStore.save(history)
         mutableState.value = mutableState.value.copy(searchHistory = history)
     }

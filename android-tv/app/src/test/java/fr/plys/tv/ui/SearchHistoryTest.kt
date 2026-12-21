@@ -29,6 +29,16 @@ class SearchHistoryTest {
     }
 
     @Test
+    fun removedSearchLeavesTheOthersInOrder() {
+        assertEquals(listOf("dune", "matrix"), withoutSearch(listOf("dune", "Alien", "matrix"), "alien"))
+    }
+
+    @Test
+    fun removingAnUnknownSearchChangesNothing() {
+        assertEquals(listOf("dune"), withoutSearch(listOf("dune"), "alien"))
+    }
+
+    @Test
     fun storedHistoryRoundTrips() {
         val history = listOf("dune", "le dîner de cons", "alien")
         assertEquals(history, decodeSearchHistory(encodeSearchHistory(history)))

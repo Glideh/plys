@@ -14,11 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Tv
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -197,7 +200,12 @@ fun HomeScreen(
     val rows = homeRows(data, recent, search, pinnedLibraries)
     SideEffect { navigation.update(rows) }
     LazyColumn(Modifier.fillMaxSize(), state = navigation.column, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 8.dp, bottom = 48.dp)) {
-        item("search") { GlobalSearchField(search, modifier = Modifier.homeFocus(navigation, "search", "field")) { navigation.typed = true; model.search(it) } }
+        item("search") {
+            // Validated with the keyboard's button, the search joins the history shown on the search page.
+            GlobalSearchField(search, modifier = Modifier.homeFocus(navigation, "search", "field"), onDone = model::validateSearch) {
+                navigation.typed = true; model.search(it)
+            }
+        }
         if (search.active) {
             searchResults(search, model, requestInitial = !navigation.typed, navigation = navigation)
             return@LazyColumn
@@ -273,8 +281,8 @@ private fun homeRows(data: HomeResponse, recent: Map<CatalogKind, List<ItemCard>
 /**
  * The page of the rail's search entry: the home screen's search field and result rows, alone. It opens empty with
  * the field being edited; back returns to the screen it was opened from. While nothing is searched, the previous
- * searches show below the field. A search validated with the keyboard's button, or picked from them, joins the
- * history and gives the focus to its first match.
+ * searches show below the field, each with a button on its right that removes it. A search validated with the
+ * keyboard's button, or picked from them, joins the history and gives the focus to its first match.
  */
 @Composable
 fun SearchScreen(search: SearchState, model: CatalogViewModel, focusRequested: Boolean, history: List<String> = emptyList()) {
@@ -301,6 +309,18 @@ fun SearchScreen(search: SearchState, model: CatalogViewModel, focusRequested: B
         withFrameNanos {}
         runCatching { firstMatch.requestFocus() }
     }
+    // An entry removed from the history: the focus goes to the next one, else the previous one, else the field.
+    val removeButtons = remember { mutableMapOf<String, FocusRequester>() }
+    var focusAfterRemoval by remember { mutableStateOf<String?>(null) }
+    var removed by remember { mutableStateOf(false) }
+    LaunchedEffect(history, removed) {
+        if (!removed) return@LaunchedEffect
+        removed = false
+        withFrameNanos {}
+        val target = focusAfterRemoval?.let { removeButtons[it] } ?: field
+        focusAfterRemoval = null
+        runCatching { target.requestFocus() }
+    }
     fun validate() {
         if (!search.active) return
         model.validateSearch()
@@ -315,15 +335,32 @@ fun SearchScreen(search: SearchState, model: CatalogViewModel, focusRequested: B
         else if (search.term.isEmpty() && history.isNotEmpty()) {
             item("history-title") { RailTitle(R.string.recent_searches) }
             items(history, key = { "history-$it" }) { term ->
-                PlysButton(onClick = {
-                    // The entry goes away with the history: the field holds the focus until the matches take it.
-                    runCatching { field.requestFocus() }
-                    typed = true
-                    model.searchAgain(term)
-                    focusFirstMatch = true
-                }, modifier = Modifier.padding(horizontal = FocusGutter).fillMaxWidth(0.6f), transparent = true) {
-                    Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Text(term, modifier = Modifier.padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val removeButton = remember(term) { FocusRequester() }
+                DisposableEffect(term) {
+                    removeButtons[term] = removeButton
+                    onDispose { if (removeButtons[term] === removeButton) removeButtons.remove(term) }
+                }
+                Row(Modifier.padding(horizontal = FocusGutter).fillMaxWidth(0.6f), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PlysButton(onClick = {
+                        // The entry goes away with the history: the field holds the focus until the matches take it.
+                        runCatching { field.requestFocus() }
+                        typed = true
+                        model.searchAgain(term)
+                        focusFirstMatch = true
+                    }, modifier = Modifier.weight(1f), transparent = true) {
+                        Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text(term, modifier = Modifier.padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    // Right of the entry: removes only this search from the history.
+                    PlysButton(onClick = {
+                        val index = history.indexOf(term)
+                        focusAfterRemoval = history.getOrNull(index + 1) ?: history.getOrNull(index - 1)
+                        removed = true
+                        model.removeSearch(term)
+                    }, modifier = Modifier.focusRequester(removeButton), transparent = true, shape = CircleShape, contentPadding = PaddingValues(10.dp)) {
+                        Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.remove_recent_search, term), modifier = Modifier.size(20.dp))
+                    }
                 }
             }
         }

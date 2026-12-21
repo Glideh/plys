@@ -25,6 +25,7 @@
     <string name="search_everything">Search movies, TV shows and videos</string>
     <string name="search_hint">Type at least %1$d characters to search.</string>
     <string name="recent_searches">Recent searches</string>
+    <string name="remove_recent_search">Remove %1$s from recent searches</string>
     <string name="no_results">No results.</string>
     <string name="see_all">See all</string>
     <string name="sort">Sort</string>
