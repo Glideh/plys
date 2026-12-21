@@ -1,4 +1,4 @@
-<p align="center"><img src="web/public/brand-mark.svg" alt="" width="128" /></p>
+<p align="center"><img src="web/public/favicon.svg" alt="" width="128" /></p>
 
 # Plys
 
