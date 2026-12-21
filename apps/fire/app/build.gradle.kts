@@ -5,13 +5,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-// Fire TV app: the Android TV app's sources (android-tv/app/src), built under its own application id, with the
+// Fire TV app: the Android TV app's sources (apps/android-tv/app/src), built under its own application id, with the
 // Fire TV differences set below. Nothing is copied: a change to the TV app ships in both. In Docker, the
-// fire-build compose service mounts android-tv/ next to this project, so the relative path works in both places.
+// fire-build compose service mounts apps/android-tv/ next to this project, so the relative path works in both places.
 val tv: File = rootDir.resolve("../android-tv/app")
 val tvSrc: File = tv.resolve("src")
 
-// Same version as the TV app (scripts/bump.sh only writes android-tv/app/build.gradle.kts).
+// Same version as the TV app (scripts/bump.sh only writes apps/android-tv/app/build.gradle.kts).
 val tvBuild = tv.resolve("build.gradle.kts").readText()
 fun tvVersion(name: String): String =
     Regex("""^\s*$name = "?([^"\s]+)"?\s*$""", RegexOption.MULTILINE).find(tvBuild)?.groupValues?.get(1)

@@ -64,14 +64,14 @@ jobs:
     runs-on: ubuntu-24.04
     defaults:
       run:
-        working-directory: web
+        working-directory: apps/web
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: apps/web/package-lock.json
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -117,7 +117,7 @@ jobs:
             ${{ runner.temp }}/android-gradle/caches
             !${{ runner.temp }}/android-gradle/caches/**/*.lock
             !${{ runner.temp }}/android-gradle/caches/**/gc.properties
-          key: android-gradle-${{ matrix.dir }}-v2-${{ hashFiles(format('{0}/*.gradle.kts', matrix.dir), format('{0}/app/*.gradle.kts', matrix.dir), format('{0}/gradle.properties', matrix.dir), 'android-tv/app/dependencies.gradle.kts') }}
+          key: android-gradle-${{ matrix.dir }}-v2-${{ hashFiles(format('apps/{0}/*.gradle.kts', matrix.dir), format('apps/{0}/app/*.gradle.kts', matrix.dir), format('apps/{0}/gradle.properties', matrix.dir), 'apps/android-tv/app/dependencies.gradle.kts') }}
           # v1 only held the downloaded dependencies; still better than nothing for the first v2 run.
           restore-keys: |
             android-gradle-${{ matrix.dir }}-v2-
@@ -143,7 +143,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.dir }}-reports
-          path: ${{ matrix.dir }}/app/build/reports/
+          path: apps/${{ matrix.dir }}/app/build/reports/
           if-no-files-found: ignore
 
   ios:
@@ -152,7 +152,7 @@ jobs:
     runs-on: macos-latest
     defaults:
       run:
-        working-directory: ios
+        working-directory: apps/ios
     steps:
       - uses: actions/checkout@v7
       - name: Generate the Xcode project

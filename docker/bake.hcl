@@ -56,7 +56,7 @@ target "api" {
 
 target "web" {
   inherits = ["common"]
-  context  = "./web"
+  context  = "./apps/web"
   target   = "prod"
   tags     = tags("plys-web")
   labels = {

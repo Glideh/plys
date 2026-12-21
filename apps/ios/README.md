@@ -46,7 +46,7 @@ Pick a development team in the target's *Signing & Capabilities* to run it on a 
 ## Release
 
 Automatic IPA publication is paused unless the repository's GitHub Actions variable `ENABLE_IOS_CI` is set to `true`.
-Run the [iOS workflow](../.github/workflows/ios.yml) manually to get the unsigned `plys-ios.ipa` as a workflow artifact.
+Run the [iOS workflow](../../.github/workflows/ios.yml) manually to get the unsigned `plys-ios.ipa` as a workflow artifact.
 Sideloading tools (AltStore, SideStore, Sideloadly...) sign it with the user's Apple ID when installing it.
 The same build by hand:
 

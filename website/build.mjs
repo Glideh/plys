@@ -79,10 +79,10 @@ const githubMark =
 const latest = `${githubUrl}/releases/latest`
 const platformLinks = {
   web: { href: '#install' },
-  androidtv: { href: `${latest}/download/plys-tv.apk`, download: true, docs: `${githubUrl}/blob/master/android-tv/README.md` },
-  firetv: { href: `${latest}/download/plys-fire.apk`, download: true, docs: `${githubUrl}/blob/master/fire/README.md` },
-  android: { href: `${latest}/download/plys-mobile.apk`, download: true, docs: `${githubUrl}/blob/master/android/README.md` },
-  ios: { href: `${githubUrl}/releases`, docs: `${githubUrl}/blob/master/ios/README.md` },
+  androidtv: { href: `${latest}/download/plys-tv.apk`, download: true, docs: `${githubUrl}/blob/master/apps/android-tv/README.md` },
+  firetv: { href: `${latest}/download/plys-fire.apk`, download: true, docs: `${githubUrl}/blob/master/apps/fire/README.md` },
+  android: { href: `${latest}/download/plys-mobile.apk`, download: true, docs: `${githubUrl}/blob/master/apps/android/README.md` },
+  ios: { href: `${githubUrl}/releases`, docs: `${githubUrl}/blob/master/apps/ios/README.md` },
 }
 
 // Decorative poster wall of the hero: colours only, no artwork.
@@ -326,7 +326,7 @@ export async function build({ outDir = join(here, 'dist'), version } = {}) {
   version ??= await readVersion()
   const compose = (await readFile(join(repo, 'docker/compose.minimal.yaml'), 'utf8')).trimEnd()
   // The app's favicon: the lys on its dark rounded tile, inlined in the header and the footer.
-  const logo = (await readFile(join(repo, 'web/public/favicon.svg'), 'utf8'))
+  const logo = (await readFile(join(repo, 'apps/web/public/favicon.svg'), 'utf8'))
     .replace(/<!--[\s\S]*?-->\s*/g, '')
     .replace('<svg ', '<svg class="logo" aria-hidden="true" ')
     .trim()
@@ -349,7 +349,7 @@ export async function build({ outDir = join(here, 'dist'), version } = {}) {
   await writeFile(join(outDir, 'CNAME'), `${domain}\n`)
   await copyFile(join(here, 'src/style.css'), join(outDir, 'style.css'))
   for (const asset of ['favicon.svg', 'favicon.ico', 'apple-touch-icon.png']) {
-    await copyFile(join(repo, 'web/public', asset), join(outDir, asset))
+    await copyFile(join(repo, 'apps/web/public', asset), join(outDir, asset))
   }
   return { outDir, version }
 }

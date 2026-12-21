@@ -34,7 +34,7 @@ docker compose --profile android build android-build
 docker compose --profile android run --rm android-mobile-build :app:assembleDebug
 ```
 
-Output: `android/app/build/outputs/apk/debug/app-debug.apk`. The debug APK installs as **Plys Test**
+Output: `apps/android/app/build/outputs/apk/debug/app-debug.apk`. The debug APK installs as **Plys Test**
 (`fr.plys.mobile.debug`), next to the release application (`fr.plys.mobile`), and does not check for app updates.
 
 The `android-mobile-build` service uses the same image as the TV app's `android-build` (JDK 17, Gradle 8.11.1 and
@@ -67,16 +67,16 @@ From the repository root:
 PLYS_KEYSTORE_FILE=path/to/release.keystore ./scripts/build-android-signed.sh mobile
 ```
 
-The keystore defaults to `android/release.keystore` (ignored by git). The key alias and passwords are read from
+The keystore defaults to `apps/android/release.keystore` (ignored by git). The key alias and passwords are read from
 `PLYS_KEY_ALIAS`, `PLYS_KEYSTORE_PASSWORD` and `PLYS_KEY_PASSWORD`, or asked for. Output:
-`android/app/build/outputs/apk/release/app-release.apk`.
+`apps/android/app/build/outputs/apk/release/app-release.apk`.
 
 ## Versioning and release
 
 The app follows the Plys version: `scripts/bump.sh` writes it to `appVersion` in `app/build.gradle.kts`, which derives
 the version code from it (`x * 1,000,000 + y * 1,000 + z`), and the release checks refuse to publish when it differs
 from `VERSION`. The Release workflow builds the signed APK and attaches it to the GitHub release as
-`plys-mobile.apk` (see the [development guide](../docs/development.md#releasing)).
+`plys-mobile.apk` (see the [development guide](../../docs/development.md#releasing)).
 
 ## Code layout
 

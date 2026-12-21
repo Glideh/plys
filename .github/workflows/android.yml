@@ -1,6 +1,6 @@
 # Android: builds the signed release APK of one app and uploads it as the `android-<app>-apk` artifact, holding
-# `plys-tv.apk` (TV app, android-tv/), `plys-fire.apk` (Fire TV app, fire/, built from the TV app's sources) or
-# `plys-mobile.apk` (phone app, android/).
+# `plys-tv.apk` (TV app, apps/android-tv/), `plys-fire.apk` (Fire TV app, apps/fire/, built from the TV app's sources) or
+# `plys-mobile.apk` (phone app, apps/android/).
 # Called by the Release workflow for each app, which attaches the APKs to the GitHub release; each app updates
 # itself from the APK with its own name there.
 # Android only accepts an update signed with the installed app's key: all apps are signed with the pinned keystore
@@ -33,7 +33,7 @@ jobs:
     environment: release
     env:
       APP: ${{ inputs.app }}
-      APP_DIR: ${{ inputs.app == 'mobile' && 'android' || inputs.app == 'fire' && 'fire' || 'android-tv' }}
+      APP_DIR: ${{ inputs.app == 'mobile' && 'apps/android' || inputs.app == 'fire' && 'apps/fire' || 'apps/android-tv' }}
     steps:
       - uses: actions/checkout@v7
       - name: Check the app
@@ -52,7 +52,7 @@ jobs:
             ${{ runner.temp }}/android-gradle/caches
             !${{ runner.temp }}/android-gradle/caches/**/*.lock
             !${{ runner.temp }}/android-gradle/caches/**/gc.properties
-          key: android-gradle-release-${{ inputs.app }}-v1-${{ hashFiles(format('{0}/*.gradle.kts', env.APP_DIR), format('{0}/app/*.gradle.kts', env.APP_DIR), format('{0}/gradle.properties', env.APP_DIR), 'android-tv/app/dependencies.gradle.kts') }}
+          key: android-gradle-release-${{ inputs.app }}-v1-${{ hashFiles(format('{0}/*.gradle.kts', env.APP_DIR), format('{0}/app/*.gradle.kts', env.APP_DIR), format('{0}/gradle.properties', env.APP_DIR), 'apps/android-tv/app/dependencies.gradle.kts') }}
           restore-keys: android-gradle-release-${{ inputs.app }}-v1-
       - run: docker compose --profile android build android-build
       - name: Pinned signing key

@@ -24,9 +24,9 @@ case "$part" in
 esac
 new="$major.$minor.$patch"
 
-# The first match is the top-level version; web/package-lock.json repeats it on lines 3 and 9.
-sed -i "0,/\"version\": \"[^\"]*\"/s//\"version\": \"$new\"/" web/package.json
-sed -i "1,10s/\"version\": \"$current\"/\"version\": \"$new\"/" web/package-lock.json
+# The first match is the top-level version; apps/web/package-lock.json repeats it on lines 3 and 9.
+sed -i "0,/\"version\": \"[^\"]*\"/s//\"version\": \"$new\"/" apps/web/package.json
+sed -i "1,10s/\"version\": \"$current\"/\"version\": \"$new\"/" apps/web/package-lock.json
 sed -i "0,/^  version: .*/s//  version: $new/" docs/openapi.yaml
 
 # Release examples in the docs; the escaped pattern matches the dots literally.
@@ -34,13 +34,13 @@ esc="${current//./\\.}"
 sed -i "s/\(release such as \)$esc\(, or latest\)/\1$new\2/" .env.example
 sed -i "s/\(e\.g\. \`\)$esc\(\` to stay\)/\1$new\2/" README.md
 
-gradle=android-tv/app/build.gradle.kts
+gradle=apps/android-tv/app/build.gradle.kts
 code="$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' "$gradle")"
 sed -i "s/versionName = \"[^\"]*\"/versionName = \"$new\"/; s/versionCode = $code\$/versionCode = $((code + 1))/" "$gradle"
 # The phone app derives its version code from its version.
-sed -i "s/^val appVersion = \"[^\"]*\"\$/val appVersion = \"$new\"/" android/app/build.gradle.kts
+sed -i "s/^val appVersion = \"[^\"]*\"\$/val appVersion = \"$new\"/" apps/android/app/build.gradle.kts
 # The iOS app's build number is derived the same way.
-sed -i "s/^    MARKETING_VERSION: .*/    MARKETING_VERSION: \"$new\"/; s/^    CURRENT_PROJECT_VERSION: .*/    CURRENT_PROJECT_VERSION: \"$((major * 1000000 + minor * 1000 + patch))\"/" ios/project.yml
+sed -i "s/^    MARKETING_VERSION: .*/    MARKETING_VERSION: \"$new\"/; s/^    CURRENT_PROJECT_VERSION: .*/    CURRENT_PROJECT_VERSION: \"$((major * 1000000 + minor * 1000 + patch))\"/" apps/ios/project.yml
 
 echo "$new" > VERSION
 

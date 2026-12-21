@@ -47,14 +47,14 @@ services:
   web:
     image: toto-peer-web:dev
     build:
-      context: ../web
+      context: ../apps/web
       target: dev
     user: "${UID:-1000}:${GID:-1000}"
     command: sh -c "npm install && npm run dev"
     environment:
       API_PROXY_TARGET: http://api:8080
     volumes:
-      - ../web:/app
+      - ../apps/web:/app
       - peer-web-node-modules:/app/node_modules
     ports:
       - "5175:5173"

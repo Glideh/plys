@@ -1,4 +1,4 @@
-/* plys.app: same dark surfaces and accent as the web interface (web/src/style.css). */
+/* plys.app: same dark surfaces and accent as the web interface (apps/web/src/style.css). */
 :root {
   color-scheme: dark;
   --bg: #10141b;

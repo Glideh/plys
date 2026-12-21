@@ -33,7 +33,7 @@ docker compose --profile android run --rm fire-build :app:testDebugUnitTest :app
 
 The `fire-build` service uses the TV app's build image and mounts `android-tv/`
 read-only next to this project. Output:
-`fire/app/build/outputs/apk/debug/app-debug.apk`, installed as **Plys Test**
+`apps/fire/app/build/outputs/apk/debug/app-debug.apk`, installed as **Plys Test**
 (`fr.plys.fire.debug`) with the TV app's orange **DEV** badge; it does not check
 for updates.
 

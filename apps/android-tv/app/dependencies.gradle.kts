@@ -1,4 +1,4 @@
-// Dependencies of the TV app sources, applied by android-tv/app and by the Fire TV app (fire/app).
+// Dependencies of the TV app sources, applied by apps/android-tv/app and by the Fire TV app (apps/fire/app).
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.04.01")
     "implementation"(composeBom)

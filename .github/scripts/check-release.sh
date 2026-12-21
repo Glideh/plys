@@ -11,15 +11,15 @@ if [[ ! "$version" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
   exit 1
 fi
 
-for pair in "versionName:android-tv/app/build.gradle.kts" "val appVersion:android/app/build.gradle.kts"; do
+for pair in "versionName:apps/android-tv/app/build.gradle.kts" "val appVersion:apps/android/app/build.gradle.kts"; do
   if ! grep -Eq "^ *${pair%%:*} = \"${version//./\\.}\"$" "${pair#*:}"; then
     echo "${pair#*:} does not carry version $version: run scripts/bump.sh." >&2
     exit 1
   fi
 done
 
-if ! grep -Eq "^    MARKETING_VERSION: \"${version//./\\.}\"$" ios/project.yml; then
-  echo "ios/project.yml does not carry version $version: run scripts/bump.sh." >&2
+if ! grep -Eq "^    MARKETING_VERSION: \"${version//./\\.}\"$" apps/ios/project.yml; then
+  echo "apps/ios/project.yml does not carry version $version: run scripts/bump.sh." >&2
   exit 1
 fi
 

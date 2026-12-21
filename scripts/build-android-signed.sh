@@ -2,15 +2,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# Builds a signed release APK of the TV app (android-tv/, default), of the Fire TV app (fire/) or of the phone app
-# (android/).
+# Builds a signed release APK of the TV app (apps/android-tv/, default), of the Fire TV app (apps/fire/) or of the phone app
+# (apps/android/).
 #   ./scripts/build-android-signed.sh [tv|fire|mobile]
 # All apps are signed with the same key. The keystore defaults to release.keystore in the app's directory
 # (PLYS_KEYSTORE_FILE to use another path).
 case "${1:-tv}" in
-  tv) dir=android-tv service=android-build ;;
-  fire) dir=fire service=fire-build ;;
-  mobile) dir=android service=android-mobile-build ;;
+  tv) dir=apps/android-tv service=android-build ;;
+  fire) dir=apps/fire service=fire-build ;;
+  mobile) dir=apps/android service=android-mobile-build ;;
   *) echo "Usage: $0 [tv|fire|mobile]" >&2; exit 1 ;;
 esac
 if [[ $# -gt 1 ]]; then

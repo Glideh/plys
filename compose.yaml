@@ -51,14 +51,14 @@ services:
   web:
     image: toto-web:dev
     build:
-      context: ./web
+      context: ./apps/web
       target: dev
     user: "${UID:-1000}:${GID:-1000}"
     command: sh -c "npm install && npm run dev"
     environment:
       API_PROXY_TARGET: http://api:8080
     volumes:
-      - ./web:/app
+      - ./apps/web:/app
       - web-node-modules:/app/node_modules
     # All interfaces: peers and browsers reach this front by LAN IP.
     ports:
@@ -67,7 +67,7 @@ services:
       - api
 
   # Presentation site (website/, published at https://plys.app): `docker compose --profile website up website`
-  # previews it on :5180; it reads VERSION, docker/compose.minimal.yaml and web/public from the repository.
+  # previews it on :5180; it reads VERSION, docker/compose.minimal.yaml and apps/web/public from the repository.
   website:
     image: node:24-alpine
     profiles: [website]
@@ -91,33 +91,33 @@ services:
     image: plys-android-tools:dev
     platform: linux/amd64
     build:
-      context: ./android-tv/docker
+      context: ./apps/android-tv/docker
       target: build
     profiles: [android]
     environment:
       LOCAL_UID: ${UID:-1000}
       LOCAL_GID: ${GID:-1000}
     volumes:
-      - ./android-tv:/workspace
+      - ./apps/android-tv:/workspace
       - ${ANDROID_GRADLE_CACHE:-android-gradle}:/root/.gradle
       - android-home:/root/.android
     security_opt: ["no-new-privileges:true"]
 
-  # Android phone app (android/): same build image as the TV app, only the workspace differs.
+  # Android phone app (apps/android/): same build image as the TV app, only the workspace differs.
   android-mobile-build:
     <<: *android-build
     volumes:
-      - ./android:/workspace
+      - ./apps/android:/workspace
       - ${ANDROID_GRADLE_CACHE:-android-gradle}:/root/.gradle
       - android-home:/root/.android
 
-  # Fire TV app (fire/): builds the TV app's sources, mounted read-only next to its workspace (fire/app reads
+  # Fire TV app (apps/fire/): builds the TV app's sources, mounted read-only next to its workspace (apps/fire/app reads
   # ../android-tv), under its own application id.
   fire-build:
     <<: *android-build
     volumes:
-      - ./fire:/workspace
-      - ./android-tv:/android-tv:ro
+      - ./apps/fire:/workspace
+      - ./apps/android-tv:/android-tv:ro
       - ${ANDROID_GRADLE_CACHE:-android-gradle}:/root/.gradle
       - android-home:/root/.android
 
@@ -125,7 +125,7 @@ services:
     <<: *android-build
     image: plys-android-emulator:dev
     build:
-      context: ./android-tv/docker
+      context: ./apps/android-tv/docker
       target: emulator
     profiles: [android-test]
     devices:

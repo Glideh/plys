@@ -1,4 +1,4 @@
-# iOS: builds the unsigned release IPA of the iPhone and iPad app (ios/) and uploads it as the `ios-ipa` artifact,
+# iOS: builds the unsigned release IPA of the iPhone and iPad app (apps/ios/) and uploads it as the `ios-ipa` artifact,
 # holding `plys-ios.ipa`.
 # Called by the Release workflow, which attaches it to the GitHub release. The IPA is not signed: it is meant for
 # sideloading tools (AltStore, SideStore, Sideloadly...), which sign it with the user's own Apple ID on install.
@@ -17,7 +17,7 @@ jobs:
     runs-on: macos-latest
     defaults:
       run:
-        working-directory: ios
+        working-directory: apps/ios
     steps:
       - uses: actions/checkout@v7
       - name: Generate the Xcode project

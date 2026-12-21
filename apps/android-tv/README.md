@@ -1,8 +1,8 @@
 # Plys TV
 
 Android TV / Google TV client built with Kotlin, Compose for TV, Paging 3 and
-Media3. Requires Android 8.0 (API 26) or newer and a running [Plys server](../README.md).
-The API contract is documented in [OpenAPI](../docs/openapi.yaml).
+Media3. Requires Android 8.0 (API 26) or newer and a running [Plys server](../../README.md).
+The API contract is documented in [OpenAPI](../../docs/openapi.yaml).
 
 On the home screen, the neutral **All libraries** tile follows the Movies, TV
 shows and Other tiles and displays the number of libraries you can access on
@@ -20,7 +20,7 @@ Only Docker with Compose is required. From the repository root:
 docker compose --profile android run --rm android-build :app:assembleDebug
 ```
 
-Output: `android-tv/app/build/outputs/apk/debug/app-debug.apk`.
+Output: `apps/android-tv/app/build/outputs/apk/debug/app-debug.apk`.
 The debug APK installs as **Plys TV Test** (`fr.plys.tv.debug`), separately from
 the release application (`fr.plys.tv`). It has its own local data and does not
 check for app updates. Its launcher banner and icon carry an orange **DEV** badge
@@ -40,7 +40,7 @@ For native builds, use the same tool versions, SDK build-tools 35.0.0 and set
 ### Signed APK
 
 From the repository root, place the signing keystore at
-`android-tv/release.keystore` and run:
+`apps/android-tv/release.keystore` and run:
 
 ```sh
 ./scripts/build-android-signed.sh
@@ -54,7 +54,7 @@ keystore or credentials.
 
 This builds the same non-debuggable **release variant** as the release
 workflow, signed with the specified key, at
-`android-tv/app/build/outputs/apk/release/app-release.apk`. To update an
+`apps/android-tv/app/build/outputs/apk/release/app-release.apk`. To update an
 existing installation, use the same keystore and key as the installed APK,
 including APKs from earlier releases built with the debug variant. Android
 does not allow installing a lower version code over a newer version.

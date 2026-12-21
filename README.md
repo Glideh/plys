@@ -1,4 +1,4 @@
-<p align="center"><img src="web/public/favicon.svg" alt="" width="128" /></p>
+<p align="center"><img src="apps/web/public/favicon.svg" alt="" width="128" /></p>
 
 # Plys
 
@@ -224,7 +224,7 @@ The app runs on Android TV and Google TV, Android 8.0 or newer.
 2. Install it on the TV, for example with a file manager app or `adb install plys-tv.apk`; Android asks to allow apps from unknown sources.
 3. Sign in with the server address, such as `http://192.168.1.10:8096`, and an account created on the web.
 
-The app then checks for new releases by itself: when one is available, an entry above *Sign out* in the side menu installs it. More details in the [Android TV README](android-tv/README.md).
+The app then checks for new releases by itself: when one is available, an entry above *Sign out* in the side menu installs it. More details in the [Android TV README](apps/android-tv/README.md).
 
 ## Fire TV
 
@@ -234,7 +234,7 @@ The Android TV app is also built for Amazon Fire TV (Fire OS 7 or newer), with t
 2. Download `plys-fire.apk` from the [latest release](https://github.com/Glideh/plys/releases/latest), for example with the *Downloader* app, or install it with `adb install plys-fire.apk`.
 3. Sign in with the server address and an account created on the web.
 
-The app checks for new releases like the Android TV app, from its own `plys-fire.apk`. More details in the [Fire TV README](fire/README.md).
+The app checks for new releases like the Android TV app, from its own `plys-fire.apk`. More details in the [Fire TV README](apps/fire/README.md).
 
 ## Android phone
 
@@ -243,13 +243,13 @@ The app runs on Android phones, Android 8.0 or newer.
 1. Download `plys-mobile.apk` from the [latest release](https://github.com/Glideh/plys/releases/latest) and open it on the phone; Android asks to allow apps from unknown sources.
 2. Sign in with the server address and an account created on the web.
 
-The app then checks for new releases by itself and offers them in the top bar's menu. Installations of 0.1.x, released from the former `plys-android` repository, update by installing `plys-mobile.apk` once by hand. More details in the [Android phone README](android/README.md).
+The app then checks for new releases by itself and offers them in the top bar's menu. Installations of 0.1.x, released from the former `plys-android` repository, update by installing `plys-mobile.apk` once by hand. More details in the [Android phone README](apps/android/README.md).
 
 ## iPhone and iPad
 
 The app runs on iOS and iPadOS 17 or newer. It is not published on the App Store yet.
 
-1. Download `plys-ios.ipa` from a [release](https://github.com/Glideh/plys/releases) that includes it; automatic iOS builds are currently paused, so the latest release may not have one. It is not signed: install it with a sideloading tool such as [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io), which signs it with your Apple ID. Or build it with Xcode as described in the [iOS README](ios/README.md).
+1. Download `plys-ios.ipa` from a [release](https://github.com/Glideh/plys/releases) that includes it; automatic iOS builds are currently paused, so the latest release may not have one. It is not signed: install it with a sideloading tool such as [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io), which signs it with your Apple ID. Or build it with Xcode as described in the [iOS README](apps/ios/README.md).
 2. Sign in with the server address and an account created on the web.
 
 The app does not update itself: install a newer IPA the same way when available.
@@ -295,7 +295,7 @@ plys.example.com {
 
 **Login protection.** Login is limited to 20 attempts per minute per client address and 5 per minute per account, and each new block doubles the wait (up to 15 minutes). Failed attempts are logged as `login failed` with `client_ip`, which fail2ban or CrowdSec can act on. For these addresses to be right behind a proxy:
 
-- The `web` service trusts `X-Forwarded-For` from private addresses, which covers a proxy in the same compose project or on the Docker host. For a proxy reached through a public address, or to trust only yours, mount your own `/etc/nginx/snippets/real-ip.inc` (`set_real_ip_from` lines, see `web/nginx/real-ip.inc`).
+- The `web` service trusts `X-Forwarded-For` from private addresses, which covers a proxy in the same compose project or on the Docker host. For a proxy reached through a public address, or to trust only yours, mount your own `/etc/nginx/snippets/real-ip.inc` (`set_real_ip_from` lines, see `apps/web/nginx/real-ip.inc`).
 - The API trusts the compose network by default. Set `TRUSTED_PROXIES` only if the `web` service reaches the API from another network.
 
 ## Contributing
