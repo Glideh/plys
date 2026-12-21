@@ -63,6 +63,17 @@ xcodebuild test -project Plys.xcodeproj -scheme Plys -destination 'platform=iOS 
 
 See the [iOS README](../ios/README.md).
 
+### Website
+
+The presentation site (`website/`, https://plys.app) is generated without dependencies by `website/build.mjs`, which reads `VERSION`, `docker/compose.minimal.yaml` and the icons of `web/public`:
+
+```sh
+docker compose --profile website up website                     # preview on http://localhost:5180
+docker compose --profile website run --rm website node --test   # tests
+```
+
+Texts are in `website/src/i18n` (`en`, `fr`, `pt-BR`). See the [website README](../website/README.md).
+
 ### Federation
 
 `docker compose -f docker/compose.peer.yaml up -d` starts a second, independent instance on the same machine (front-end :5175, API :8081) to test server pairing.
@@ -74,6 +85,7 @@ See the [iOS README](../ios/README.md).
 - `android-tv/`: Android TV client (Kotlin, Compose for TV, Media3).
 - `android/`: Android phone client (Kotlin, Compose, Media3, DLNA casting), based on the TV app.
 - `ios/`: iPhone and iPad client (Swift, SwiftUI, AVFoundation, AirPlay), based on the Android phone app.
+- `website/`: the presentation site published at https://plys.app, in English, French and Brazilian Portuguese.
 - `docs/openapi.yaml`: the API contract shared by the web, Android and iOS clients.
 - `docker/compose.minimal.yaml` and `docker/compose.prod.yaml`: the two end-user compose files, embedded verbatim in the README as its first and second `yaml` blocks. Update the README when editing them: the release checks refuse to publish if they differ.
 
@@ -85,7 +97,7 @@ Commit messages follow `Area - Summary` (for example `Release - 0.7.4`).
 
 1. On `develop`, run `./scripts/bump.sh [patch|minor|major]` (minor by default). It writes the version to `VERSION` and to the files that repeat it (web package, OpenAPI, `.env.example`, README, the TV app's `versionName`/`versionCode`, the phone app's version, from which its version code is derived, and the iOS app's `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` in `ios/project.yml`).
 2. Commit and push to `develop`.
-3. The **Tests** workflow runs. When it passes and `VERSION` differs from `master`'s, it fast-forwards `master` to that commit and starts the **Release** workflow, which builds the Android TV, Fire TV and Android phone APKs and the Docker images, tags `x.y.z` and creates the GitHub release with the APKs and notes grouped by area. Each Android app updates itself from the APK with its own name.
+3. The **Tests** workflow runs. When it passes and `VERSION` differs from `master`'s, it fast-forwards `master` to that commit and starts the **Release** workflow, which builds the Android TV, Fire TV and Android phone APKs and the Docker images, tags `x.y.z` and creates the GitHub release with the APKs and notes grouped by area. Each Android app updates itself from the APK with its own name. It then republishes https://plys.app with the new version (**Website** workflow, which can also be started by hand on `master`).
 
 iOS simulator tests and IPA publication are paused by default. To re-enable both, set the repository's GitHub Actions variable `ENABLE_IOS_CI` to `true`. The standalone **iOS** workflow can still be run manually to build the unsigned IPA as a workflow artifact.
 

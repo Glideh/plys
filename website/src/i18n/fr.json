@@ -1,0 +1,86 @@
+{
+  "languageName": "Français",
+  "meta": {
+    "title": "Plys : votre médiathèque auto-hébergée",
+    "description": "Plys est une médiathèque libre, gratuite et auto-hébergée pour vos films, séries et vidéos. Regardez-les depuis un navigateur, une Android TV, une Fire TV, un téléphone Android, un iPhone ou un iPad, et reliez vos serveurs à ceux de vos amis."
+  },
+  "nav": {
+    "skip": "Aller au contenu",
+    "label": "Principale",
+    "features": "Fonctionnalités",
+    "platforms": "Applications",
+    "install": "Installation",
+    "language": "Langue"
+  },
+  "hero": {
+    "eyebrow": "Auto-hébergé · Open source",
+    "title": "Vos films et séries, sur votre propre serveur.",
+    "lead": "Plys range les vidéos de votre serveur maison dans une belle médiathèque, les lit partout, et partage des bibliothèques avec les serveurs de vos amis, sans aucun service central.",
+    "install": "Installer Plys",
+    "github": "Voir sur GitHub",
+    "version": "Version {version}",
+    "license": "Licence MIT"
+  },
+  "why": {
+    "title": "Pourquoi Plys",
+    "items": [
+      { "icon": "network", "title": "Décentralisé", "text": "Reliez-vous à d'autres serveurs Plys pour partager des bibliothèques, sans serveur central ni compte ailleurs." },
+      { "icon": "code", "title": "Entièrement open source", "text": "Tout le code est sur GitHub sous licence MIT : le serveur, l'interface web et chaque application." },
+      { "icon": "sparkle", "title": "Simple", "text": "Des catégories fixes, la recherche toujours à portée de main, et ni suggestions imposées ni bibliothèques en désordre." },
+      { "icon": "layers", "title": "Moderne", "text": "Un serveur en Go, une interface web en Vue et des applications natives en Kotlin et Swift, installés avec un seul fichier Docker Compose." }
+    ]
+  },
+  "features": {
+    "title": "Tout ce qu'il faut à une médiathèque",
+    "lead": "Des dossiers de votre serveur à la télévision du salon.",
+    "items": [
+      { "icon": "folder", "title": "Bibliothèques", "text": "Films, séries et autres vidéos, organisés à partir des noms de dossiers et de fichiers." },
+      { "icon": "film", "title": "Métadonnées", "text": "Affiches, synopsis, distribution et notes depuis TMDB, avec édition manuelle et affiches personnalisées." },
+      { "icon": "search", "title": "Recherche et filtres", "text": "Trouvez un titre par genre, année, personne, note et plus encore." },
+      { "icon": "bookmark", "title": "À regarder", "text": "Gardez ce que vous voulez voir, suivez les prochains épisodes et reprenez là où vous vous êtes arrêté." },
+      { "icon": "captions", "title": "Lecture", "text": "Choisissez les pistes audio et de sous-titres, et téléchargez des sous-titres depuis OpenSubtitles." },
+      { "icon": "cpu", "title": "Transcodage", "text": "Les vidéos sont converties quand un appareil ne peut pas les lire, sur le processeur ou sur un GPU Intel ou AMD." },
+      { "icon": "users", "title": "Utilisateurs", "text": "Un compte par personne, avec sa propre progression, créé par l'administrateur ou sur invitation." },
+      { "icon": "network", "title": "Fédération", "text": "Les serveurs reliés lisent les bibliothèques partagées les uns des autres comme si elles étaient locales." },
+      { "icon": "languages", "title": "Langues", "text": "L'interface et les applications existent en anglais, en français et en portugais du Brésil." }
+    ]
+  },
+  "platforms": {
+    "title": "Regardez partout",
+    "lead": "Les applications ont toutes les fonctionnalités sauf l'administration, qui reste dans l'interface web.",
+    "docs": "Détails",
+    "items": [
+      { "id": "web", "icon": "browser", "title": "Navigateur web", "text": "Inclus avec le serveur : ouvrez-le depuis n'importe quel ordinateur, téléphone ou tablette.", "cta": "Installer le serveur" },
+      { "id": "androidtv", "icon": "tv", "title": "Android TV", "text": "Android TV et Google TV, Android 8.0 ou plus récent. Se met à jour toute seule.", "cta": "Télécharger l'APK" },
+      { "id": "firetv", "icon": "tv", "title": "Fire TV", "text": "Amazon Fire TV, Fire OS 7 ou plus récent, à installer manuellement. Se met à jour toute seule.", "cta": "Télécharger l'APK" },
+      { "id": "android", "icon": "phone", "title": "Téléphone Android", "text": "Android 8.0 ou plus récent, avec diffusion vers les lecteurs DLNA. Se met à jour toute seule.", "cta": "Télécharger l'APK" },
+      { "id": "ios", "icon": "tablet", "title": "iPhone et iPad", "text": "iOS et iPadOS 17 ou plus récent, avec AirPlay. Pas encore sur l'App Store : installez-la avec un outil de sideloading.", "cta": "Voir les versions" }
+    ]
+  },
+  "install": {
+    "title": "Installé en quelques minutes",
+    "lead": "Il suffit d'une machine avec Docker et Docker Compose.",
+    "steps": [
+      "Enregistrez ce fichier sous `compose.yaml` dans un dossier vide, et remplacez `/path/to/the/videos` par le dossier des vidéos.",
+      "Démarrez-le avec `docker compose up -d`.",
+      "Ouvrez `http://<cette machine>:8096` et créez tout de suite le compte administrateur : le premier visiteur devient administrateur.",
+      "Ajoutez une clé TMDB gratuite pour les affiches et les synopsis, puis une bibliothèque pour chaque dossier."
+    ],
+    "more": "Installation complète, transcodage matériel et HTTPS",
+    "copy": "Copier",
+    "copied": "Copié"
+  },
+  "footer": {
+    "tagline": "La médiathèque auto-hébergée.",
+    "source": "Code source",
+    "releases": "Versions",
+    "issues": "Signaler un problème",
+    "contribute": "Contribuer",
+    "license": "Plys {version}, licence MIT.",
+    "tmdb": "Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB."
+  },
+  "notFound": {
+    "title": "Page introuvable",
+    "home": "Retour à Plys"
+  }
+}

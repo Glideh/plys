@@ -1,4 +1,4 @@
-# Tests: Go vet + tests (with PostgreSQL and ffmpeg), web type checks + tests, Android TV, Fire TV and phone unit tests + lint,
+# Tests: Go vet + tests (with PostgreSQL and ffmpeg), web type checks + tests, website build tests, Android TV, Fire TV and phone unit tests + lint,
 # optional iOS unit tests on a simulator.
 # On a push to develop whose VERSION differs from master's, a green run then promotes the commit: master is
 # fast-forwarded to it and the Release workflow is started on master. master only receives tested commits
@@ -76,6 +76,19 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+  website:
+    name: Website (build tests)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node --test
+
   android:
     name: ${{ matrix.name }} (unit tests, lint)
     runs-on: ubuntu-24.04
@@ -151,11 +164,12 @@ jobs:
 
   promote:
     name: Promote to master
-    needs: [api, web, android, ios]
+    needs: [api, web, website, android, ios]
     if: >-
       ${{ !cancelled()
           && github.event_name == 'push' && github.ref == 'refs/heads/develop'
-          && needs.api.result == 'success' && needs.web.result == 'success' && needs.android.result == 'success'
+          && needs.api.result == 'success' && needs.web.result == 'success' && needs.website.result == 'success'
+          && needs.android.result == 'success'
           && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && vars.ENABLE_IOS_CI != 'true')) }}
     runs-on: ubuntu-24.04
     permissions:

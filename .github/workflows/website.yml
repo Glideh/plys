@@ -1,0 +1,54 @@
+# Website: builds website/ and publishes it on GitHub Pages at https://plys.app.
+#   - called by the Release workflow once a release is published, so the site shows the new version, its download
+#     links and the current quick start compose file;
+#   - or started by hand on master to republish the site of the current VERSION (for example after a text fix).
+# Repository setup: Settings → Pages → Source "GitHub Actions", custom domain plys.app (the build also writes CNAME).
+name: Website
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run on master only
+        if: github.ref != 'refs/heads/master'
+        run: |
+          echo "::error::The site is published from master (got $GITHUB_REF)."
+          exit 1
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Test and build
+        working-directory: website
+        run: |
+          node --test
+          node build.mjs
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: website/dist
+
+  deploy:
+    name: Publish on GitHub Pages
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

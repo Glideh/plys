@@ -66,6 +66,19 @@ services:
     depends_on:
       - api
 
+  # Presentation site (website/, published at https://plys.app): `docker compose --profile website up website`
+  # previews it on :5180; it reads VERSION, docker/compose.minimal.yaml and web/public from the repository.
+  website:
+    image: node:24-alpine
+    profiles: [website]
+    user: "${UID:-1000}:${GID:-1000}"
+    working_dir: /repo/website
+    command: node serve.mjs
+    volumes:
+      - .:/repo
+    ports:
+      - "5180:5180"
+
   sqlc:
     image: sqlc/sqlc:1.29.0
     profiles: [tools]

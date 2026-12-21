@@ -1,0 +1,86 @@
+{
+  "languageName": "English",
+  "meta": {
+    "title": "Plys: your self-hosted media library",
+    "description": "Plys is a free, open source and self-hosted media library for your movies, series and videos. Watch them from a browser, Android TV, Fire TV, Android phone, iPhone or iPad, and pair servers with friends."
+  },
+  "nav": {
+    "skip": "Skip to content",
+    "label": "Main",
+    "features": "Features",
+    "platforms": "Apps",
+    "install": "Install",
+    "language": "Language"
+  },
+  "hero": {
+    "eyebrow": "Self-hosted · Open source",
+    "title": "Your movies and series, on your own server.",
+    "lead": "Plys organizes the videos of your home server into a beautiful library, plays them anywhere, and lets you share libraries with friends' servers, without any central service.",
+    "install": "Install Plys",
+    "github": "View on GitHub",
+    "version": "Version {version}",
+    "license": "MIT license"
+  },
+  "why": {
+    "title": "Why Plys",
+    "items": [
+      { "icon": "network", "title": "Decentralized", "text": "Pair with other Plys servers to share libraries, without relying on a central server or an account somewhere else." },
+      { "icon": "code", "title": "Fully open source", "text": "All the code is on GitHub under the MIT license: the server, the web interface and every app." },
+      { "icon": "sparkle", "title": "Simple", "text": "Fixed categories, search always at hand, and no pushed suggestions or cluttered libraries." },
+      { "icon": "layers", "title": "Modern", "text": "A Go server, a Vue web interface and native Kotlin and Swift apps, installed with a single Docker Compose file." }
+    ]
+  },
+  "features": {
+    "title": "Everything a media library needs",
+    "lead": "From the folders of your server to the TV of the living room.",
+    "items": [
+      { "icon": "folder", "title": "Libraries", "text": "Movies, series and other videos, organized from the folder and file names." },
+      { "icon": "film", "title": "Metadata", "text": "Posters, synopses, cast and ratings from TMDB, with manual editing and custom posters." },
+      { "icon": "search", "title": "Search and filters", "text": "Find a title by genre, year, person, rating and more." },
+      { "icon": "bookmark", "title": "Watchlist", "text": "Keep what to watch next, follow the next episodes and resume where you stopped." },
+      { "icon": "captions", "title": "Playback", "text": "Choose the audio and subtitle tracks, and download subtitles from OpenSubtitles." },
+      { "icon": "cpu", "title": "Transcoding", "text": "Videos are converted when a device cannot play them, on the CPU or on an Intel or AMD GPU." },
+      { "icon": "users", "title": "Users", "text": "One account per person, with their own progress, created by the administrator or by invitation." },
+      { "icon": "network", "title": "Federation", "text": "Paired servers play each other's shared libraries as if they were local." },
+      { "icon": "languages", "title": "Languages", "text": "The interface and the apps are available in English, French and Brazilian Portuguese." }
+    ]
+  },
+  "platforms": {
+    "title": "Watch everywhere",
+    "lead": "The apps have all the features except administration, which stays in the web interface.",
+    "docs": "Details",
+    "items": [
+      { "id": "web", "icon": "browser", "title": "Web browser", "text": "Included with the server: open it from any computer, phone or tablet.", "cta": "Install the server" },
+      { "id": "androidtv", "icon": "tv", "title": "Android TV", "text": "Android TV and Google TV, Android 8.0 or newer. Updates itself.", "cta": "Download the APK" },
+      { "id": "firetv", "icon": "tv", "title": "Fire TV", "text": "Amazon Fire TV, Fire OS 7 or newer, to sideload. Updates itself.", "cta": "Download the APK" },
+      { "id": "android", "icon": "phone", "title": "Android phone", "text": "Android 8.0 or newer, with casting to DLNA renderers. Updates itself.", "cta": "Download the APK" },
+      { "id": "ios", "icon": "tablet", "title": "iPhone and iPad", "text": "iOS and iPadOS 17 or newer, with AirPlay. Not on the App Store yet: install it with a sideloading tool.", "cta": "See the releases" }
+    ]
+  },
+  "install": {
+    "title": "Install in a few minutes",
+    "lead": "All you need is a machine with Docker and Docker Compose.",
+    "steps": [
+      "Save this file as `compose.yaml` in an empty folder, and replace `/path/to/the/videos` with the folder holding the videos.",
+      "Start it with `docker compose up -d`.",
+      "Open `http://<this machine>:8096` and create the administrator account right away: the first visitor becomes the administrator.",
+      "Add a free TMDB key for posters and synopses, then a library for each folder."
+    ],
+    "more": "Complete installation, hardware transcoding and HTTPS",
+    "copy": "Copy",
+    "copied": "Copied"
+  },
+  "footer": {
+    "tagline": "The self-hosted media library.",
+    "source": "Source code",
+    "releases": "Releases",
+    "issues": "Issues",
+    "contribute": "Contribute",
+    "license": "Plys {version}, MIT license.",
+    "tmdb": "This product uses the TMDB API but is not endorsed or certified by TMDB."
+  },
+  "notFound": {
+    "title": "Page not found",
+    "home": "Back to Plys"
+  }
+}

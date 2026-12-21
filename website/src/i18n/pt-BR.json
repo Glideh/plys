@@ -1,0 +1,86 @@
+{
+  "languageName": "Português (Brasil)",
+  "meta": {
+    "title": "Plys: sua biblioteca de mídia auto-hospedada",
+    "description": "Plys é uma biblioteca de mídia gratuita, de código aberto e auto-hospedada para seus filmes, séries e vídeos. Assista pelo navegador, Android TV, Fire TV, celular Android, iPhone ou iPad, e conecte seu servidor ao dos seus amigos."
+  },
+  "nav": {
+    "skip": "Pular para o conteúdo",
+    "label": "Principal",
+    "features": "Recursos",
+    "platforms": "Aplicativos",
+    "install": "Instalação",
+    "language": "Idioma"
+  },
+  "hero": {
+    "eyebrow": "Auto-hospedado · Código aberto",
+    "title": "Seus filmes e séries, no seu próprio servidor.",
+    "lead": "O Plys organiza os vídeos do seu servidor doméstico em uma bela biblioteca, reproduz em qualquer lugar e compartilha bibliotecas com os servidores dos seus amigos, sem nenhum serviço central.",
+    "install": "Instalar o Plys",
+    "github": "Ver no GitHub",
+    "version": "Versão {version}",
+    "license": "Licença MIT"
+  },
+  "why": {
+    "title": "Por que o Plys",
+    "items": [
+      { "icon": "network", "title": "Descentralizado", "text": "Conecte-se a outros servidores Plys para compartilhar bibliotecas, sem servidor central nem conta em outro lugar." },
+      { "icon": "code", "title": "Totalmente de código aberto", "text": "Todo o código está no GitHub sob a licença MIT: o servidor, a interface web e cada aplicativo." },
+      { "icon": "sparkle", "title": "Simples", "text": "Categorias fixas, busca sempre à mão, sem sugestões impostas nem bibliotecas bagunçadas." },
+      { "icon": "layers", "title": "Moderno", "text": "Um servidor em Go, uma interface web em Vue e aplicativos nativos em Kotlin e Swift, instalados com um único arquivo Docker Compose." }
+    ]
+  },
+  "features": {
+    "title": "Tudo o que uma biblioteca de mídia precisa",
+    "lead": "Das pastas do seu servidor à TV da sala.",
+    "items": [
+      { "icon": "folder", "title": "Bibliotecas", "text": "Filmes, séries e outros vídeos, organizados a partir dos nomes das pastas e dos arquivos." },
+      { "icon": "film", "title": "Metadados", "text": "Pôsteres, sinopses, elenco e avaliações do TMDB, com edição manual e pôsteres personalizados." },
+      { "icon": "search", "title": "Busca e filtros", "text": "Encontre um título por gênero, ano, pessoa, avaliação e mais." },
+      { "icon": "bookmark", "title": "Minha lista", "text": "Guarde o que quer assistir, acompanhe os próximos episódios e continue de onde parou." },
+      { "icon": "captions", "title": "Reprodução", "text": "Escolha as faixas de áudio e de legendas, e baixe legendas do OpenSubtitles." },
+      { "icon": "cpu", "title": "Transcodificação", "text": "Os vídeos são convertidos quando um aparelho não consegue reproduzi-los, na CPU ou em uma GPU Intel ou AMD." },
+      { "icon": "users", "title": "Usuários", "text": "Uma conta por pessoa, com o próprio progresso, criada pelo administrador ou por convite." },
+      { "icon": "network", "title": "Federação", "text": "Servidores conectados reproduzem as bibliotecas compartilhadas uns dos outros como se fossem locais." },
+      { "icon": "languages", "title": "Idiomas", "text": "A interface e os aplicativos estão disponíveis em inglês, francês e português do Brasil." }
+    ]
+  },
+  "platforms": {
+    "title": "Assista em qualquer lugar",
+    "lead": "Os aplicativos têm todos os recursos, exceto a administração, que fica na interface web.",
+    "docs": "Detalhes",
+    "items": [
+      { "id": "web", "icon": "browser", "title": "Navegador web", "text": "Incluído no servidor: abra em qualquer computador, celular ou tablet.", "cta": "Instalar o servidor" },
+      { "id": "androidtv", "icon": "tv", "title": "Android TV", "text": "Android TV e Google TV, Android 8.0 ou mais recente. Atualiza sozinho.", "cta": "Baixar o APK" },
+      { "id": "firetv", "icon": "tv", "title": "Fire TV", "text": "Amazon Fire TV, Fire OS 7 ou mais recente, por instalação manual. Atualiza sozinho.", "cta": "Baixar o APK" },
+      { "id": "android", "icon": "phone", "title": "Celular Android", "text": "Android 8.0 ou mais recente, com transmissão para aparelhos DLNA. Atualiza sozinho.", "cta": "Baixar o APK" },
+      { "id": "ios", "icon": "tablet", "title": "iPhone e iPad", "text": "iOS e iPadOS 17 ou mais recente, com AirPlay. Ainda não está na App Store: instale com uma ferramenta de sideloading.", "cta": "Ver as versões" }
+    ]
+  },
+  "install": {
+    "title": "Instalado em poucos minutos",
+    "lead": "Basta uma máquina com Docker e Docker Compose.",
+    "steps": [
+      "Salve este arquivo como `compose.yaml` em uma pasta vazia e substitua `/path/to/the/videos` pela pasta dos vídeos.",
+      "Inicie com `docker compose up -d`.",
+      "Abra `http://<esta máquina>:8096` e crie a conta de administrador imediatamente: o primeiro visitante se torna administrador.",
+      "Adicione uma chave gratuita do TMDB para pôsteres e sinopses, e depois uma biblioteca para cada pasta."
+    ],
+    "more": "Instalação completa, transcodificação por hardware e HTTPS",
+    "copy": "Copiar",
+    "copied": "Copiado"
+  },
+  "footer": {
+    "tagline": "A biblioteca de mídia auto-hospedada.",
+    "source": "Código-fonte",
+    "releases": "Versões",
+    "issues": "Reportar um problema",
+    "contribute": "Contribuir",
+    "license": "Plys {version}, licença MIT.",
+    "tmdb": "Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB."
+  },
+  "notFound": {
+    "title": "Página não encontrada",
+    "home": "Voltar ao Plys"
+  }
+}

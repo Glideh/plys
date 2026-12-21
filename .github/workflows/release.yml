@@ -2,7 +2,8 @@
 #   - started by the Tests workflow after a develop commit with a new VERSION has been promoted to master;
 #     or started manually on master to re-run the current VERSION;
 #   - the tests already passed on that exact commit, so it builds the TV, Fire TV and phone APKs (and optionally an
-#     unsigned iOS IPA) and pushes the Docker images, then creates or moves the x.y.z tag and publishes the release.
+#     unsigned iOS IPA) and pushes the Docker images, then creates or moves the x.y.z tag and publishes the release;
+#   - the presentation site (website/, https://plys.app) is then rebuilt and republished for that version.
 name: Release
 
 on:
@@ -141,3 +142,12 @@ jobs:
           if [[ "$PUBLISH_IOS" == "true" ]]; then
             gh release upload "$VERSION" ipa/plys-ios.ipa
           fi
+
+  # plys.app shows the released version, links to its assets and embeds its quick start compose file.
+  website:
+    needs: publish
+    uses: ./.github/workflows/website.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
