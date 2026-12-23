@@ -25,6 +25,7 @@ on:
 
 permissions:
   contents: read
+  actions: write # deletes superseded Gradle caches
 
 jobs:
   apk:
@@ -46,7 +47,8 @@ jobs:
         run: printf 'UID=%s\nGID=%s\n' "$(id -u)" "$(id -g)" > .env
       # Gradle user home kept between releases: downloaded dependencies, transformed (dexed) libraries and the build
       # cache. Without it every release starts cold and spends most of its time downloading and dexing libraries.
-      - uses: actions/cache@v6
+      - id: gradle-cache
+        uses: actions/cache/restore@v6
         with:
           path: |
             ${{ runner.temp }}/android-gradle/caches
@@ -79,6 +81,23 @@ jobs:
       - name: Remove the keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/release.keystore"
+      # A new key (the Gradle files changed) is saved, then the entries it replaces are deleted: each is ~600 MB, and
+      # left alone they would stay for 7 days and fill the 10 GB cache quota.
+      - id: gradle-cache-save
+        if: steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ${{ runner.temp }}/android-gradle/caches
+            !${{ runner.temp }}/android-gradle/caches/**/*.lock
+            !${{ runner.temp }}/android-gradle/caches/**/gc.properties
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
+      - name: Remove superseded Gradle caches
+        if: steps.gradle-cache-save.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/prune-caches.sh "android-gradle-release-$APP-v1-" "${{ steps.gradle-cache.outputs.cache-primary-key }}"
       - uses: actions/upload-artifact@v7
         with:
           name: android-${{ inputs.app }}-apk

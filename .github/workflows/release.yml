@@ -35,6 +35,9 @@ jobs:
   android-tv:
     needs: version
     uses: ./.github/workflows/android.yml
+    permissions:
+      contents: read
+      actions: write
     with:
       app: tv
     secrets: inherit
@@ -42,6 +45,9 @@ jobs:
   android-fire:
     needs: version
     uses: ./.github/workflows/android.yml
+    permissions:
+      contents: read
+      actions: write
     with:
       app: fire
     secrets: inherit
@@ -49,6 +55,9 @@ jobs:
   android-mobile:
     needs: version
     uses: ./.github/workflows/android.yml
+    permissions:
+      contents: read
+      actions: write
     with:
       app: mobile
     secrets: inherit

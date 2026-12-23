@@ -92,6 +92,9 @@ jobs:
   android:
     name: ${{ matrix.name }} (unit tests, lint)
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: write # deletes superseded Gradle caches
     strategy:
       fail-fast: false
       matrix:
@@ -111,17 +114,16 @@ jobs:
         run: printf 'UID=%s\nGID=%s\n' "$(id -u)" "$(id -g)" > .env
       # Gradle caches kept between runs, as for the release APK: downloaded dependencies, but also the transformed
       # libraries (extracted AARs, platform jar) and the build cache, which every run otherwise rebuilt from scratch.
-      - uses: actions/cache@v6
+      # Restored everywhere, but saved only by pushes (see the end of the job): a pull request reads the develop cache.
+      - id: gradle-cache
+        uses: actions/cache/restore@v6
         with:
           path: |
             ${{ runner.temp }}/android-gradle/caches
             !${{ runner.temp }}/android-gradle/caches/**/*.lock
             !${{ runner.temp }}/android-gradle/caches/**/gc.properties
           key: android-gradle-${{ matrix.dir }}-v2-${{ hashFiles(format('apps/{0}/*.gradle.kts', matrix.dir), format('apps/{0}/app/*.gradle.kts', matrix.dir), format('apps/{0}/gradle.properties', matrix.dir), 'apps/android-tv/app/dependencies.gradle.kts') }}
-          # v1 only held the downloaded dependencies; still better than nothing for the first v2 run.
-          restore-keys: |
-            android-gradle-${{ matrix.dir }}-v2-
-            android-gradle-${{ matrix.dir }}-v1-
+          restore-keys: android-gradle-${{ matrix.dir }}-v2-
       - run: docker compose --profile android build android-build
       - name: Run unit tests and lint
         env:
@@ -138,6 +140,23 @@ jobs:
             echo "Maven rate limit encountered; retrying in $((attempt * 60)) seconds."
             sleep "$((attempt * 60))"
           done
+      # A new key (the Gradle files changed) is saved, then the entries it replaces are deleted: each is ~600 MB, and
+      # left alone they would stay for 7 days and fill the 10 GB cache quota.
+      - id: gradle-cache-save
+        if: github.event_name == 'push' && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ${{ runner.temp }}/android-gradle/caches
+            !${{ runner.temp }}/android-gradle/caches/**/*.lock
+            !${{ runner.temp }}/android-gradle/caches/**/gc.properties
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
+      - name: Remove superseded Gradle caches
+        if: steps.gradle-cache-save.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/prune-caches.sh "android-gradle-${{ matrix.dir }}-v2-" "${{ steps.gradle-cache.outputs.cache-primary-key }}"
       - name: Upload reports
         if: failure()
         uses: actions/upload-artifact@v7
