@@ -26,6 +26,7 @@
     "title": "En images",
     "lead": "L'interface web, telle qu'elle s'affiche avec une vraie bibliothèque.",
     "open": "Ouvrir la capture en grand",
+    "close": "Fermer",
     "credit": "Films présentés : les films libres de la Blender Foundation (studio.blender.org), sous licence Creative Commons Attribution.",
     "items": [
       { "id": "home", "title": "Accueil", "text": "Reprenez là où vous vous êtes arrêté et retrouvez votre liste « À regarder »." },

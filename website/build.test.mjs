@@ -64,6 +64,7 @@ test('build writes one page per language with the version, the compose file and 
     for (const l of locales) {
       const html = await readFile(join(out, l.dir, 'index.html'), 'utf8')
       for (const shot of shots) assert.ok(html.includes(`src="/${shot}?v=9.8.7"`), `${l.code} shows ${shot}`)
+      assert.match(html, /<dialog class="lightbox" id="lightbox">/, `${l.code} opens screenshots in a dialog`)
     }
     for (const f of ['404.html', 'sitemap.xml', 'robots.txt', 'style.css', 'favicon.svg', 'favicon.ico', 'apple-touch-icon.png', ...shots]) {
       assert.ok((await stat(join(out, f))).size > 0, f)
