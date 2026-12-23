@@ -199,15 +199,22 @@ fun HomeScreen(
     val pinnedLibraries = libraries.filter { it.pinned == true }
     val rows = homeRows(data, recent, search, pinnedLibraries)
     SideEffect { navigation.update(rows) }
+    val firstMatch = rememberFirstMatchFocus(search)
     LazyColumn(Modifier.fillMaxSize(), state = navigation.column, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 8.dp, bottom = 48.dp)) {
         item("search") {
-            // Validated with the keyboard's button, the search joins the history shown on the search page.
-            GlobalSearchField(search, modifier = Modifier.homeFocus(navigation, "search", "field"), onDone = model::validateSearch) {
-                navigation.typed = true; model.search(it)
+            // Validated with the keyboard's button, the search joins the history shown on the search page and its
+            // first match takes the focus.
+            GlobalSearchField(search, modifier = Modifier.homeFocus(navigation, "search", "field"), onDone = {
+                if (search.active) {
+                    model.validateSearch()
+                    firstMatch.request()
+                }
+            }) {
+                navigation.typed = true; firstMatch.cancel(); model.search(it)
             }
         }
         if (search.active) {
-            searchResults(search, model, requestInitial = !navigation.typed, navigation = navigation)
+            searchResults(search, model, requestInitial = !navigation.typed, navigation = navigation, firstMatch = firstMatch.requester)
             return@LazyColumn
         }
         if (data.unavailableServers > 0) item("partial") {
@@ -289,25 +296,14 @@ fun SearchScreen(search: SearchState, model: CatalogViewModel, focusRequested: B
     // Opened from the rail the field holds the focus; back from a result, the first match takes it.
     var typed by remember { mutableStateOf(focusRequested) }
     var editSearch by remember { mutableStateOf(false) }
-    // A validated search waiting for its matches to take the focus.
-    var focusFirstMatch by remember { mutableStateOf(false) }
+    val firstMatch = rememberFirstMatchFocus(search)
     val field = remember { FocusRequester() }
-    val firstMatch = remember { FocusRequester() }
     LaunchedEffect(focusRequested) {
         if (focusRequested) {
             typed = true
             editSearch = true
             model.searchFocusHandled()
         }
-    }
-    val hasMatches = search.result?.groups.orEmpty().any { it.catalogKind != null && it.items.isNotEmpty() }
-    LaunchedEffect(focusFirstMatch, search.loading, search.result, search.error) {
-        if (!focusFirstMatch || search.loading) return@LaunchedEffect
-        focusFirstMatch = false
-        if (!search.active || search.error != null || !hasMatches) return@LaunchedEffect
-        // The rows are laid out on the next frame.
-        withFrameNanos {}
-        runCatching { firstMatch.requestFocus() }
     }
     // An entry removed from the history: the focus goes to the next one, else the previous one, else the field.
     val removeButtons = remember { mutableMapOf<String, FocusRequester>() }
@@ -324,14 +320,14 @@ fun SearchScreen(search: SearchState, model: CatalogViewModel, focusRequested: B
     fun validate() {
         if (!search.active) return
         model.validateSearch()
-        focusFirstMatch = true
+        firstMatch.request()
     }
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 8.dp, bottom = 48.dp)) {
         item("search") {
             GlobalSearchField(search, startEditing = editSearch, onEditingStarted = { editSearch = false }, fieldModifier = Modifier.focusRequester(field),
-                onDone = ::validate) { typed = true; focusFirstMatch = false; model.search(it) }
+                onDone = ::validate) { typed = true; firstMatch.cancel(); model.search(it) }
         }
-        if (search.active) searchResults(search, model, requestInitial = !typed, firstMatch = firstMatch)
+        if (search.active) searchResults(search, model, requestInitial = !typed, firstMatch = firstMatch.requester)
         else if (search.term.isEmpty() && history.isNotEmpty()) {
             item("history-title") { RailTitle(R.string.recent_searches) }
             items(history, key = { "history-$it" }) { term ->
@@ -347,7 +343,7 @@ fun SearchScreen(search: SearchState, model: CatalogViewModel, focusRequested: B
                         runCatching { field.requestFocus() }
                         typed = true
                         model.searchAgain(term)
-                        focusFirstMatch = true
+                        firstMatch.request()
                     }, modifier = Modifier.weight(1f), transparent = true) {
                         Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(20.dp))
                         Text(term, modifier = Modifier.padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -365,6 +361,29 @@ fun SearchScreen(search: SearchState, model: CatalogViewModel, focusRequested: B
             }
         }
     }
+}
+
+/** Gives the focus to the first match of a validated search once its results arrive; it stays put without matches. */
+private class FirstMatchFocus {
+    val requester = FocusRequester()
+    var pending by mutableStateOf(false)
+    fun request() { pending = true }
+    fun cancel() { pending = false }
+}
+
+@Composable
+private fun rememberFirstMatchFocus(search: SearchState): FirstMatchFocus {
+    val focus = remember { FirstMatchFocus() }
+    val hasMatches = search.result?.groups.orEmpty().any { it.catalogKind != null && it.items.isNotEmpty() }
+    LaunchedEffect(focus.pending, search.loading, search.result, search.error) {
+        if (!focus.pending || search.loading) return@LaunchedEffect
+        focus.pending = false
+        if (!search.active || search.error != null || !hasMatches) return@LaunchedEffect
+        // The rows are laid out on the next frame.
+        withFrameNanos {}
+        runCatching { focus.requester.requestFocus() }
+    }
+    return focus
 }
 
 @Composable
