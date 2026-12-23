@@ -26,6 +26,7 @@
     "title": "Veja em ação",
     "lead": "A interface web, como ela aparece com uma biblioteca de verdade.",
     "open": "Abrir a captura em tamanho real",
+    "close": "Fechar",
     "credit": "Exibidos: filmes abertos da Blender Foundation (studio.blender.org), sob a licença Creative Commons Atribuição.",
     "items": [
       { "id": "home", "title": "Início", "text": "Continue de onde parou e encontre sua lista." },

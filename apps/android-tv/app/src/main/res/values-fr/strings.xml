@@ -111,6 +111,7 @@
     <string name="next_episode">Épisode suivant</string>
     <string name="unavailable">Aucune version lisible disponible.</string>
     <string name="error_network">Serveur inaccessible. Vérifiez son adresse et votre connexion.</string>
+    <string name="error_not_plys">Aucun serveur Plys ne répond à cette adresse. Vérifiez-la, y compris HTTP ou HTTPS.</string>
     <string name="error_credentials">Identifiant ou mot de passe incorrect.</string>
     <string name="error_session">Session expirée. Veuillez vous reconnecter.</string>
     <string name="error_setup">Initialisez le serveur avec le client web avant la connexion sur votre TV.</string>

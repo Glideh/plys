@@ -65,6 +65,7 @@ const icons = {
   layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
   download: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
 }
 
@@ -222,6 +223,10 @@ export function renderPage({ locale, t, version, compose, logo, allMessages }) {
           <ul class="shots">${t.screenshots.items.map(screenshot).join('')}
           </ul>
           <p class="shots-credit">${fmt(t.screenshots.credit)}</p>
+          <dialog class="lightbox" id="lightbox">
+            <button class="lightbox-close" type="button" aria-label="${escapeHtml(t.screenshots.close)}" title="${escapeHtml(t.screenshots.close)}">${icon('close')}</button>
+            <img alt="" width="${screenshotSize.width}" height="${screenshotSize.height}">
+          </dialog>
         </div>
       </section>
 
@@ -293,6 +298,24 @@ export function renderPage({ locale, t, version, compose, logo, allMessages }) {
           try { localStorage.setItem('plys-site-lang', a.dataset.lang) } catch (e) {}
         })
       })
+      // Screenshots open large in a dialog; without JavaScript (or with a modifier key) the link opens the image itself.
+      var lightbox = document.getElementById('lightbox')
+      if (lightbox && lightbox.showModal) {
+        var large = lightbox.querySelector('img')
+        // A click anywhere in the dialog (image, backdrop or close button) closes it, like Escape.
+        lightbox.addEventListener('click', function () { lightbox.close() })
+        lightbox.addEventListener('close', function () { large.removeAttribute('src') })
+        document.querySelectorAll('.shot-frame').forEach(function (a) {
+          a.addEventListener('click', function (e) {
+            if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+            e.preventDefault()
+            var thumb = a.querySelector('img')
+            large.src = thumb.currentSrc || thumb.src
+            large.alt = thumb.alt
+            lightbox.showModal()
+          })
+        })
+      }
       document.querySelectorAll('.copy').forEach(function (button) {
         var label = button.querySelector('span')
         var text = label.textContent

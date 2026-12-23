@@ -26,6 +26,7 @@
     "title": "See it in action",
     "lead": "The web interface, as it looks with a real library.",
     "open": "Open the full-size screenshot",
+    "close": "Close",
     "credit": "Shown: open movies by the Blender Foundation (studio.blender.org), under the Creative Commons Attribution license.",
     "items": [
       { "id": "home", "title": "Home", "text": "Resume where you stopped and find your watchlist." },
