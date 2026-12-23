@@ -1,7 +1,7 @@
 import type fr from './fr'
 
 export default {
-  app: { name: 'Plys', tagline: 'Sua videoteca pessoal', serverVersion: 'Servidor {version}', updateAvailable: 'Atualização disponível: {version}' },
+  app: { name: 'Plys', serverVersion: 'Servidor {version}', updateAvailable: 'Atualização disponível: {version}' },
   common: {
     showMore: 'Mostrar mais',
     showLess: 'Mostrar menos',
@@ -237,7 +237,6 @@ export default {
     editRevert: 'Restaurar metadados do TMDB',
     editRevertConfirm: 'Todas as edições manuais deste título, incluindo o pôster, serão substituídas pelos metadados do TMDB.',
     editRevertButton: 'Restaurar',
-    notFound: 'Este item não existe ou você não tem acesso a ele.',
   },
   admin: { libraries: 'Bibliotecas', users: 'Usuários', playback: 'Reproduções em andamento', servers: 'Servidores', settings: 'Configurações' },
   adminPlayback: {
@@ -264,7 +263,6 @@ export default {
     output: 'Saída',
     video: 'Vídeo',
     audio: 'Áudio',
-    subtitles: 'Legendas',
     channels: '{count} canal | {count} canais',
     bits: '{bits} bits',
     noLimit: 'sem limite',
@@ -367,7 +365,6 @@ export default {
     empty: 'Nenhuma biblioteca. Crie uma para começar a descobrir seus vídeos.',
     deleteTitle: 'Excluir biblioteca',
     deleteConfirm: 'Excluir "{name}"? Seus arquivos não são alterados: apenas os dados da biblioteca são removidos.',
-    folderCount: '{n} pasta | {n} pastas',
     metadataLanguage: 'Idioma dos metadados',
     metadataLanguageDefault: 'Padrão do servidor ({language})',
     metadataLanguageHelp: 'Idioma dos títulos e sinopses do TMDB nesta biblioteca. Alterá-lo busca novamente os metadados.',

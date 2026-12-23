@@ -17,9 +17,6 @@ export interface SubtitleStyle {
 export const SUBTITLE_STYLE_KEY = 'plys.subtitleStyle'
 export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = { size: 'medium', weight: 'extrabold', background: 'outline-thin' }
 
-/** Stored values of older versions: their single outline is the thin one. */
-const LEGACY_BACKGROUNDS: Record<string, SubtitleBackground> = { outline: 'outline-thin' }
-
 /** Reads a stored style; an unknown or missing field falls back to the default. */
 export function parseSubtitleStyle(raw: string | null): SubtitleStyle {
   let value: Partial<Record<keyof SubtitleStyle, unknown>> = {}
@@ -29,11 +26,10 @@ export function parseSubtitleStyle(raw: string | null): SubtitleStyle {
   } catch {
     // Unreadable preference: use the defaults.
   }
-  const background = typeof value.background === 'string' ? (LEGACY_BACKGROUNDS[value.background] ?? value.background) : undefined
   return {
     size: SUBTITLE_SIZES.find((s) => s === value.size) ?? DEFAULT_SUBTITLE_STYLE.size,
     weight: SUBTITLE_WEIGHTS.find((w) => w === value.weight) ?? DEFAULT_SUBTITLE_STYLE.weight,
-    background: SUBTITLE_BACKGROUNDS.find((b) => b === background) ?? DEFAULT_SUBTITLE_STYLE.background,
+    background: SUBTITLE_BACKGROUNDS.find((b) => b === value.background) ?? DEFAULT_SUBTITLE_STYLE.background,
   }
 }
 

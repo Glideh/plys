@@ -9,8 +9,8 @@ export interface WatchlistItem {
   kind: ItemKind
   title: string
   year: number | null
-  /** Groups the copies of a title; absent from older peers. */
-  tmdbId?: number | null
+  /** Groups the copies of a title. */
+  tmdbId: number | null
   posterUrl: string | null
   addedAt: string
   source: CardSource

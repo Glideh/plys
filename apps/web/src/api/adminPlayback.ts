@@ -51,7 +51,6 @@ export interface PlaybackDetails {
     videoBitrate?: number
   }
   reasons: PlaybackReason[]
-  videoAccel?: 'qsv' | 'vaapi' | 'none'
   videoPipeline?: {
     decode: ProcessingDevice
     toneMap?: ProcessingDevice

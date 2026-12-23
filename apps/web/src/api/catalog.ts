@@ -126,7 +126,7 @@ export interface Ancestor {
   seasonNumber?: number
 }
 
-/** A credited person; id is the TMDB person, absent when unknown (older servers or metadata). */
+/** A credited person; id is the TMDB person, absent when unknown. */
 export interface Person {
   id?: number
   name: string
@@ -162,35 +162,35 @@ export interface ItemDetail {
   libraryId: string
   title: string
   originalTitle: string | null
-  /** TMDB language the title was made in, the series' for seasons and episodes; absent from older servers. */
-  originalLanguage?: string | null
-  /** TMDB language used to enrich this copy; absent when unknown or on older servers. */
-  metadataLanguage?: string | null
+  /** TMDB language the title was made in, the series' for seasons and episodes. */
+  originalLanguage: string | null
+  /** TMDB language used to enrich this copy; absent when unknown. */
+  metadataLanguage?: string
   year: number | null
   overview: string | null
   tagline: string | null
   releaseDate: string | null
   runtimeMinutes: number | null
   rating: number | null
-  /** IMDb public rating (0–10) and vote count from IMDb's daily dataset; absent from older servers. */
-  imdbId?: string | null
-  imdbRating?: number | null
-  imdbVotes?: number | null
+  /** IMDb public rating (0–10) and vote count from IMDb's daily dataset. */
+  imdbId: string | null
+  imdbRating: number | null
+  imdbVotes: number | null
   genres: string[]
   directors: string[]
-  /** Directors or creators with their picture; absent from older servers, empty until the metadata is refreshed. */
-  directorCredits?: Person[]
+  /** Directors or creators with their picture. */
+  directorCredits: Person[]
   cast: Person[]
   posterUrl: string | null
   backdropUrl: string | null
-  /** Title logo shown by the player while paused; seasons, episodes and parts carry their series' or movie's. Absent from older servers. */
-  logoUrl?: string | null
+  /** Title logo shown by the player while paused; seasons, episodes and parts carry their series' or movie's. */
+  logoUrl: string | null
   thumbUrl: string | null
   tmdbId: number | null
-  /** TMDB saga of a movie, listed by catalogApi.tmdbCollection; absent on older servers. */
-  tmdbCollectionId?: number | null
-  /** FanKai identity is separate from TMDB; absent on older servers. */
-  fankaiId?: number | null
+  /** TMDB saga of a movie, listed by catalogApi.tmdbCollection. */
+  tmdbCollectionId: number | null
+  /** FanKai identity is separate from TMDB; absent when the title is not matched on FanKai. */
+  fankaiId?: number
   matchStatus: MatchStatus
   /** Subtitles can be searched online for the versions of this item. */
   subtitleSearch: boolean
@@ -203,8 +203,8 @@ export interface ItemDetail {
   children: ChildItem[]
   watched: boolean
   positionSeconds: number
-  /** Exact tracks of the unfinished playback; absent on older servers. */
-  resumeSelection?: PlaybackSelection | null
+  /** Exact tracks of the unfinished playback. */
+  resumeSelection: PlaybackSelection | null
   /** Set on top-level titles (movies, series, videos) the user added to their watchlist. */
   inWatchlist: boolean
   /** What "play" starts on a series or season. */
@@ -217,8 +217,8 @@ export interface ItemDetail {
   folder?: string
   /** Fields an administrator edited by hand, only sent to admins. */
   editedFields?: EditedField[]
-  /** Other titles grouped with this movie or video that the user can read, in release order. Absent from older servers. */
-  collection?: ItemCard[]
+  /** Other titles grouped with this movie or video that the user can read, in release order. */
+  collection: ItemCard[]
 }
 
 /** A title of a collection, as the administrator editing it sees it. */

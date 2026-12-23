@@ -191,7 +191,7 @@ function onSubtitlePicked() {
   const language = choice.startsWith('i')
     ? v?.subtitles.find((s) => `i${s.index}` === choice)?.language
     : choice.startsWith('e')
-      ? v?.externalSubtitles?.find((s) => `e${s.id}` === choice)?.language
+      ? v?.externalSubtitles.find((s) => `e${s.id}` === choice)?.language
       : null
   auth.learnTrackRules(subtitleRule(audioLanguage.value, language))
 }
@@ -206,7 +206,7 @@ const hasSelector = computed(
     choices.value.length > 1 ||
     (version.value?.audio.length ?? 0) > 1 ||
     (version.value?.subtitles.length ?? 0) > 0 ||
-    (version.value?.externalSubtitles?.length ?? 0) > 0,
+    (version.value?.externalSubtitles.length ?? 0) > 0,
 )
 const readonlyClass = computed(() =>
   hasSelector.value ? 'block max-w-md truncate border border-transparent px-3 py-1.5' : undefined,
@@ -234,8 +234,6 @@ function externalLabel(s: ExternalSubtitle): string {
 const paths = computed(() => (server ? [] : (item.value?.versions.map((v) => v.path).filter((p): p is string => !!p) ?? [])))
 const hasLocation = computed(() => !server && (!!item.value?.folder || paths.value.length > 0))
 const multiServer = computed(() => new Set(choices.value.map((c) => c.server.serverId)).size > 1)
-// Directors or creators, with their TMDB ID when known; older servers only send the names.
-const directorPeople = computed(() => (item.value?.directorCredits?.length ? item.value.directorCredits : (item.value?.directors ?? []).map((name) => ({ name, id: undefined }))))
 const hasOwnMetadata = computed(() => ['movie', 'series', 'video'].includes(item.value?.kind ?? ''))
 // Movies and videos can be grouped with other titles in a collection.
 const collectable = computed(() => item.value?.kind === 'movie' || item.value?.kind === 'video')
@@ -605,7 +603,7 @@ async function onMatched(merged: boolean) {
               <dt id="item-subtitles" class="text-slate-500">{{ t('catalog.subtitles') }}</dt>
               <dd class="min-w-0 text-slate-300">
                 <select
-                  v-if="version.subtitles.length || version.externalSubtitles?.length"
+                  v-if="version.subtitles.length || version.externalSubtitles.length"
                   v-model="subtitleChoice"
                   aria-labelledby="item-subtitles"
                   @change="onSubtitlePicked"
@@ -620,7 +618,7 @@ async function onMatched(merged: boolean) {
                   >
                     {{ subtitleLabel(s) }}
                   </option>
-                  <option v-for="s in version.externalSubtitles ?? []" :key="s.id" :value="`e${s.id}`">{{ externalLabel(s) }}</option>
+                  <option v-for="s in version.externalSubtitles" :key="s.id" :value="`e${s.id}`">{{ externalLabel(s) }}</option>
                 </select>
                 <span v-else :class="readonlyClass">{{ t('catalog.none') }}</span>
                 <p v-if="subtitleNeedsTranscode" class="mt-1 text-xs text-amber-400" data-testid="subtitle-transcode">⚠ {{ t('catalog.subtitleTranscode') }}</p>
@@ -684,11 +682,11 @@ async function onMatched(merged: boolean) {
           </ul>
         </section>
 
-        <section v-if="item.directors.length || item.cast.length">
+        <section v-if="item.directorCredits.length || item.cast.length">
           <h2 class="mb-4 text-xl font-semibold">{{ t('catalog.cast') }}</h2>
-          <p v-if="item.directors.length" class="mb-4 text-sm text-slate-400">
+          <p v-if="item.directorCredits.length" class="mb-4 text-sm text-slate-400">
             {{ item.kind === 'series' ? t('catalog.createdBy') : t('catalog.directedBy') }} :
-            <template v-for="(p, i) in directorPeople" :key="p.name">
+            <template v-for="(p, i) in item.directorCredits" :key="p.name">
               <template v-if="i">, </template>
               <RouterLink
                 v-if="p.id"
@@ -716,7 +714,7 @@ async function onMatched(merged: boolean) {
           </HorizontalRail>
         </section>
 
-        <section v-if="item.collection?.length">
+        <section v-if="item.collection.length">
           <h2 class="mb-4 text-xl font-semibold">{{ t('catalog.collection') }}</h2>
           <ul class="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-4 lg:grid-cols-6">
             <li v-for="c in item.collection" :key="c.id">

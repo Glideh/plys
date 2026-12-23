@@ -1,5 +1,5 @@
 export default {
-  app: { name: 'Plys', tagline: 'Votre cinémathèque personnelle', serverVersion: 'Serveur {version}', updateAvailable: 'Mise à jour disponible : {version}' },
+  app: { name: 'Plys', serverVersion: 'Serveur {version}', updateAvailable: 'Mise à jour disponible : {version}' },
   common: {
     showMore: 'Afficher plus',
     showLess: 'Afficher moins',
@@ -235,7 +235,6 @@ export default {
     editRevert: 'Restaurer les métadonnées TMDB',
     editRevertConfirm: 'Toutes les modifications manuelles de ce titre, affiche comprise, seront remplacées par les métadonnées TMDB.',
     editRevertButton: 'Restaurer',
-    notFound: 'Cet élément n’existe pas ou vous n’y avez pas accès.',
   },
   admin: { libraries: 'Bibliothèques', users: 'Utilisateurs', playback: 'Lectures en cours', servers: 'Serveurs', settings: 'Réglages' },
   adminPlayback: {
@@ -262,7 +261,6 @@ export default {
     output: 'Sortie',
     video: 'Vidéo',
     audio: 'Audio',
-    subtitles: 'Sous-titres',
     channels: '{count} canal | {count} canaux',
     bits: '{bits} bits',
     noLimit: 'sans limite',
@@ -366,7 +364,6 @@ export default {
     empty: 'Aucune bibliothèque. Créez-en une pour lancer la découverte de vos vidéos.',
     deleteTitle: 'Supprimer la bibliothèque',
     deleteConfirm: 'Supprimer « {name} » ? Vos fichiers ne sont pas modifiés : seules les données de la bibliothèque sont effacées.',
-    folderCount: '{n} dossier | {n} dossiers',
     metadataLanguage: 'Langue des métadonnées',
     metadataLanguageDefault: 'Langue du serveur ({language})',
     metadataLanguageHelp: 'Langue des titres et résumés TMDB de cette bibliothèque. La changer relance la récupération des métadonnées.',
