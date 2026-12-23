@@ -7,6 +7,7 @@
   "nav": {
     "skip": "Skip to content",
     "label": "Main",
+    "screenshots": "Screenshots",
     "features": "Features",
     "platforms": "Apps",
     "install": "Install",
@@ -20,6 +21,18 @@
     "github": "View on GitHub",
     "version": "Version {version}",
     "license": "MIT license"
+  },
+  "screenshots": {
+    "title": "See it in action",
+    "lead": "The web interface, as it looks with a real library.",
+    "open": "Open the full-size screenshot",
+    "credit": "Shown: open movies by the Blender Foundation (studio.blender.org), under the Creative Commons Attribution license.",
+    "items": [
+      { "id": "home", "title": "Home", "text": "Resume where you stopped and find your watchlist." },
+      { "id": "catalog", "title": "Catalog", "text": "Every title with its poster, sorted and filtered as you like." },
+      { "id": "details", "title": "Details", "text": "Synopsis, genres, rating and the audio and subtitle tracks of the file." },
+      { "id": "player", "title": "Player", "text": "Direct play when the device can, transcoding when it cannot." }
+    ]
   },
   "why": {
     "title": "Why Plys",

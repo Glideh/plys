@@ -5,7 +5,7 @@
 //   node build.mjs                    # version from ../VERSION
 //   PLYS_VERSION=1.2.3 node build.mjs # explicit version
 //   node build.mjs --out /tmp/site    # another output folder
-import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -85,6 +85,10 @@ const platformLinks = {
   ios: { href: `${githubUrl}/releases`, docs: `${githubUrl}/blob/master/apps/ios/README.md` },
 }
 
+// Screenshots of the web interface, in src/screenshots/<id>.webp (1600×1000). Their order and texts come from the
+// `screenshots.items` of each language.
+export const screenshotSize = { width: 1600, height: 1000 }
+
 // Decorative poster wall of the hero: colours only, no artwork.
 const posterHues = [212, 28, 268, 190, 340, 150, 230, 12, 200, 290, 45, 175, 250, 320, 95, 220, 5, 260]
 const posters = posterHues.map((h, i) => `<span class="poster" style="--h:${h};--d:${(i % 6) * 0.35}s"></span>`).join('')
@@ -108,6 +112,15 @@ export function renderPage({ locale, t, version, compose, logo, allMessages }) {
   const card = (it) => `
           <li class="card">
             <span class="card-icon">${icon(it.icon)}</span>
+            <h3>${fmt(it.title, v)}</h3>
+            <p>${fmt(it.text, v)}</p>
+          </li>`
+
+  const screenshot = (it, i) => `
+          <li class="shot">
+            <a class="shot-frame" href="/screenshots/${it.id}.webp" aria-label="${escapeHtml(`${it.title}: ${t.screenshots.open}`)}">
+              <img src="/screenshots/${it.id}.webp?v=${version}" width="${screenshotSize.width}" height="${screenshotSize.height}" alt="${escapeHtml(it.text)}"${i === 0 ? '' : ' loading="lazy"'} decoding="async">
+            </a>
             <h3>${fmt(it.title, v)}</h3>
             <p>${fmt(it.text, v)}</p>
           </li>`
@@ -175,6 +188,7 @@ export function renderPage({ locale, t, version, compose, logo, allMessages }) {
       <div class="wrap header-inner">
         <a class="brand" href="${path}">${logo}<span>Plys</span></a>
         <nav class="nav" aria-label="${escapeHtml(t.nav.label)}">
+          <a href="#screenshots">${fmt(t.nav.screenshots)}</a>
           <a href="#features">${fmt(t.nav.features)}</a>
           <a href="#platforms">${fmt(t.nav.platforms)}</a>
           <a href="#install">${fmt(t.nav.install)}</a>
@@ -198,6 +212,16 @@ export function renderPage({ locale, t, version, compose, logo, allMessages }) {
             <a class="button button-ghost" href="${githubUrl}">${githubMark}${fmt(t.hero.github)}</a>
           </div>
           <p class="hero-note"><a href="${latest}">${fmt(t.hero.version, v)}</a> · ${fmt(t.hero.license)}</p>
+        </div>
+      </section>
+
+      <section class="section section-alt" id="screenshots">
+        <div class="wrap">
+          <h2>${fmt(t.screenshots.title)}</h2>
+          <p class="section-lead">${fmt(t.screenshots.lead)}</p>
+          <ul class="shots">${t.screenshots.items.map(screenshot).join('')}
+          </ul>
+          <p class="shots-credit">${fmt(t.screenshots.credit)}</p>
         </div>
       </section>
 
@@ -348,6 +372,10 @@ export async function build({ outDir = join(here, 'dist'), version } = {}) {
   // GitHub Pages custom domain.
   await writeFile(join(outDir, 'CNAME'), `${domain}\n`)
   await copyFile(join(here, 'src/style.css'), join(outDir, 'style.css'))
+  await mkdir(join(outDir, 'screenshots'))
+  for (const file of await readdir(join(here, 'src/screenshots'))) {
+    if (file.endsWith('.webp')) await copyFile(join(here, 'src/screenshots', file), join(outDir, 'screenshots', file))
+  }
   for (const asset of ['favicon.svg', 'favicon.ico', 'apple-touch-icon.png']) {
     await copyFile(join(repo, 'apps/web/public', asset), join(outDir, asset))
   }

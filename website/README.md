@@ -14,6 +14,7 @@ Download links point at `releases/latest/download/<asset>`, so they always serve
 
 - Texts: `src/i18n/en.json`, `fr.json` and `pt-BR.json`. They must have the same keys and lists (the tests check it). In a text, `` `x` `` becomes code, `**x**` bold, and `{version}` the version.
 - Layout: `renderPage` in `build.mjs`. Styles: `src/style.css`.
+- Screenshots: `src/screenshots/<id>.webp`, 1600×1000 (a 1440×900 browser window at 2x, scaled down), listed in `screenshots.items` of each language. To stay legal, they only show free media: the open movies of the Blender Foundation (CC BY, credited under the gallery), matched on TMDB through a Kodi `.nfo` next to each file. Hide anything else that is not free, such as the photos of the cast.
 - A new language: add its JSON file and an entry in `locales` in `build.mjs`.
 
 ## Commands

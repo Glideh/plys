@@ -7,6 +7,7 @@
   "nav": {
     "skip": "Aller au contenu",
     "label": "Principale",
+    "screenshots": "Captures",
     "features": "Fonctionnalités",
     "platforms": "Applications",
     "install": "Installation",
@@ -20,6 +21,18 @@
     "github": "Voir sur GitHub",
     "version": "Version {version}",
     "license": "Licence MIT"
+  },
+  "screenshots": {
+    "title": "En images",
+    "lead": "L'interface web, telle qu'elle s'affiche avec une vraie bibliothèque.",
+    "open": "Ouvrir la capture en grand",
+    "credit": "Films présentés : les films libres de la Blender Foundation (studio.blender.org), sous licence Creative Commons Attribution.",
+    "items": [
+      { "id": "home", "title": "Accueil", "text": "Reprenez là où vous vous êtes arrêté et retrouvez votre liste « À regarder »." },
+      { "id": "catalog", "title": "Catalogue", "text": "Tous les titres avec leur affiche, triés et filtrés comme vous le souhaitez." },
+      { "id": "details", "title": "Fiche", "text": "Synopsis, genres, note et les pistes audio et de sous-titres du fichier." },
+      { "id": "player", "title": "Lecteur", "text": "Lecture directe quand l'appareil le permet, transcodage sinon." }
+    ]
   },
   "why": {
     "title": "Pourquoi Plys",

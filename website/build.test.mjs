@@ -59,7 +59,13 @@ test('build writes one page per language with the version, the compose file and 
       assert.doesNotMatch(html, /\{\w+\}/, `${l.code} has an unreplaced placeholder`)
     }
     assert.equal(await readFile(join(out, 'CNAME'), 'utf8'), 'plys.app\n')
-    for (const f of ['404.html', 'sitemap.xml', 'robots.txt', 'style.css', 'favicon.svg', 'favicon.ico', 'apple-touch-icon.png']) {
+    const en = await loadMessages('en')
+    const shots = en.screenshots.items.map((it) => `screenshots/${it.id}.webp`)
+    for (const l of locales) {
+      const html = await readFile(join(out, l.dir, 'index.html'), 'utf8')
+      for (const shot of shots) assert.ok(html.includes(`src="/${shot}?v=9.8.7"`), `${l.code} shows ${shot}`)
+    }
+    for (const f of ['404.html', 'sitemap.xml', 'robots.txt', 'style.css', 'favicon.svg', 'favicon.ico', 'apple-touch-icon.png', ...shots]) {
       assert.ok((await stat(join(out, f))).size > 0, f)
     }
   } finally {
