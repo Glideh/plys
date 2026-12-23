@@ -121,7 +121,8 @@ private data class SeekPreview(val offset: Double, val target: Double)
 private class SubtitlePlacement {
     /** Height of the controls while they show, null while they are hidden. */
     var controlsHeight: Int? = null
-    var style: SubtitleStyle? = null
+    /** Draws the text cues, over Media3's subtitle view and in the same frame; Media3's view keeps the image cues. */
+    var cueView: SubtitleCueView? = null
 
     fun place(playerView: PlayerView) {
         val view = playerView.subtitleView ?: return
@@ -130,6 +131,7 @@ private class SubtitlePlacement {
         val gap = (screen[1] + playerView.height) - (frame[1] + view.height)
         val bottom = subtitleBottomPadding(playerView.height, gap, controlsHeight)
         if (view.paddingBottom != bottom) view.setPadding(0, 0, 0, bottom)
+        cueView?.let { if (it.paddingBottom != bottom) it.setPadding(0, 0, 0, bottom) }
     }
 }
 internal fun playbackControlsVisible(
@@ -179,16 +181,20 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
     var showControls by remember { mutableStateOf(true) }
     var controlsHeight by remember { mutableIntStateOf(0) }
     var interaction by remember { mutableIntStateOf(0) }
-    var menu by remember { mutableStateOf("") }
+    // The open pages of the player menu, the last one shown; empty while it is closed.
+    var menu by remember { mutableStateOf(emptyList<PlayerMenu>()) }
+    fun openMenu(page: PlayerMenu) { menu = menu + page }
+    fun menuBack() { menu = menu.dropLast(1) }
+    fun closeMenu() { menu = emptyList() }
     val subtitleStore = remember { SubtitleStyleStore(context.applicationContext) }
     var subtitleStyle by remember { mutableStateOf(subtitleStore.read()) }
     fun setSubtitleStyle(style: SubtitleStyle) {
         subtitleStyle = style
         subtitleStore.save(style)
-        menu = ""
+        closeMenu()
     }
     val placement = remember { SubtitlePlacement() }
-    val typeface = remember { subtitleTypeface(context) }
+    val typeface = remember(subtitleStyle.weight) { subtitleTypeface(context, subtitleStyle.weight) }
     val scope = rememberCoroutineScope()
     // The preference is the user's, shared with the web player.
     var autoplay by remember { mutableStateOf(api.autoplayNext) }
@@ -204,7 +210,7 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
         if (!upNext) return@LaunchedEffect
         autoAdvancing = true
         showControls = false
-        menu = ""
+        closeMenu()
         model.closeSubtitleSearch()
         model.next()
     }
@@ -320,16 +326,24 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
                     setApplyEmbeddedFontSizes(false)
                     // The frame follows the picture's shape once the video size is known: the padding is computed again.
                     addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ -> view.post { placement.place(playerView) } }
+                    (parent as? android.view.ViewGroup)?.let { frame ->
+                        val cueView = SubtitleCueView(it)
+                        frame.addView(cueView, frame.indexOfChild(this) + 1, android.view.ViewGroup.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+                        placement.cueView = cueView
+                    }
                 }
             } },
             update = {
                 it.player = model.player
-                it.subtitleView?.setCues(cues)
-                if (placement.style != subtitleStyle) {
-                    placement.style = subtitleStyle
-                    it.subtitleView?.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, subtitleStyle.size.sp)
-                    it.subtitleView?.setStyle(captionStyle(subtitleStyle.background, typeface))
-                }
+                // Text cues are drawn with an outline proportional to their size; image cues stay with Media3.
+                val cueView = placement.cueView
+                it.subtitleView?.setCues(if (cueView == null) cues else cues.filter { cue -> cue.bitmap != null })
+                cueView?.setCues(cues.filter { cue -> cue.bitmap == null })
+                cueView?.setStyle(
+                    TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, subtitleStyle.size.sp, it.resources.displayMetrics),
+                    typeface, subtitleStyle.weight, subtitleStyle.background,
+                )
                 // WebVTT cues sit on the last line, which ignores the bottom padding fraction: a padding keeps them
                 // above the controls, or off the bottom edge that TVs may crop.
                 placement.controlsHeight = if (visible) controlsHeight else null
@@ -412,72 +426,82 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
                 // Presses add up like left and right; seeking while a seek loads moves from the position already requested.
                 IconAction(Icons.Outlined.Replay10, R.string.rewind) { queueSeek(-DPAD_SEEK_SECONDS) }
                 IconAction(Icons.Outlined.Forward10, R.string.forward, enabled = !state.ended) { queueSeek(DPAD_SEEK_SECONDS) }
-                if (version != null && version.audio.size > 1) IconAction(Icons.Outlined.Audiotrack, R.string.audio) { menu = "audio" }
-                if (version != null && (version.subtitles.isNotEmpty() || version.externalSubtitles.isNotEmpty() || state.item.subtitleSearch)) IconAction(Icons.Outlined.Subtitles, R.string.subtitles) { menu = "subtitles" }
-                IconAction(Icons.Outlined.Speed, R.string.quality) { menu = "quality" }
+                if (version != null && version.audio.size > 1) IconAction(Icons.Outlined.Audiotrack, R.string.audio) { menu = listOf(PlayerMenu.Audio) }
+                if (version != null && (version.subtitles.isNotEmpty() || version.externalSubtitles.isNotEmpty() || state.item.subtitleSearch)) IconAction(Icons.Outlined.Subtitles, R.string.subtitles) { menu = listOf(PlayerMenu.Subtitles) }
+                IconAction(Icons.Outlined.Speed, R.string.quality) { menu = listOf(PlayerMenu.Quality) }
                 if (state.item.next != null) IconAction(Icons.Outlined.SkipNext, R.string.next_episode) { model.next() }
                 if (state.item.next != null) AutoplayToggle(autoplay, ::toggleAutoplay)
                 if (state.loading) CircularProgressIndicator(Modifier.size(28.dp), color = Plys.Accent400, strokeWidth = 3.dp)
             }
         }
     }
-    if (menu == "quality") ChoiceDialog(stringResource(R.string.quality), { menu = "" }) {
-        item {
-            Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.detected_bandwidth,
-                    if (state.detectedBandwidth > 0) formatBitrate(state.detectedBandwidth) else stringResource(R.string.bandwidth_measuring)),
-                    style = MaterialTheme.typography.bodyMedium, color = Plys.Muted)
-                val current = streamQuality(state).ifBlank { stringResource(R.string.bandwidth_unknown) }
-                Text(stringResource(R.string.stream_bitrate, current) +
-                    (if (state.maxBitrate > 0) " · " + stringResource(R.string.bandwidth_limited, formatBitrate(state.maxBitrate)) else ""),
-                    style = MaterialTheme.typography.bodyMedium, color = Plys.Muted)
-            }
-        }
-        item { Choice(stringResource(R.string.bandwidth_auto), state.bandwidth == null) { model.setBandwidth(null); menu = "" } }
-        items(BANDWIDTH_LIMITS) { limit ->
-            val label = if (limit == 0L) stringResource(R.string.bandwidth_original) else stringResource(R.string.bandwidth_limit, formatBitrate(limit))
-            Choice(label, state.bandwidth == limit) { model.setBandwidth(limit); menu = "" }
-        }
-    }
     val version = state.selection.version(state.item)
-    if (version != null) when (menu) {
-        "audio" -> ChoiceDialog(stringResource(R.string.audio), { menu = "" }) {
-            items(version.audio, key = { it.index }) { track ->
-                Choice(track.audioLabel(state.item), track.index == state.selection.audioIndex) { model.select(state.selection.copy(audioIndex = track.index)); menu = "" }
+    MenuDialog(menu, ::menuBack, ::closeMenu) { page -> when (page) {
+        PlayerMenu.Quality -> MenuPage(stringResource(R.string.quality), ::menuBack) {
+            item {
+                Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.detected_bandwidth,
+                        if (state.detectedBandwidth > 0) formatBitrate(state.detectedBandwidth) else stringResource(R.string.bandwidth_measuring)),
+                        style = MaterialTheme.typography.bodyMedium, color = Plys.Muted)
+                    val current = streamQuality(state).ifBlank { stringResource(R.string.bandwidth_unknown) }
+                    Text(stringResource(R.string.stream_bitrate, current) +
+                        (if (state.maxBitrate > 0) " · " + stringResource(R.string.bandwidth_limited, formatBitrate(state.maxBitrate)) else ""),
+                        style = MaterialTheme.typography.bodyMedium, color = Plys.Muted)
+                }
+            }
+            item { Choice(stringResource(R.string.bandwidth_auto), state.bandwidth == null) { model.setBandwidth(null); closeMenu() } }
+            items(BANDWIDTH_LIMITS) { limit ->
+                val label = if (limit == 0L) stringResource(R.string.bandwidth_original) else stringResource(R.string.bandwidth_limit, formatBitrate(limit))
+                Choice(label, state.bandwidth == limit) { model.setBandwidth(limit); closeMenu() }
             }
         }
-        "subtitles" -> ChoiceDialog(stringResource(R.string.subtitles), { menu = "" }) {
+        PlayerMenu.Audio -> MenuPage(stringResource(R.string.audio), ::menuBack) {
+            if (version != null) items(version.audio, key = { it.index }) { track ->
+                Choice(track.audioLabel(state.item), track.index == state.selection.audioIndex) { model.select(state.selection.copy(audioIndex = track.index)); closeMenu() }
+            }
+        }
+        PlayerMenu.Subtitles -> MenuPage(stringResource(R.string.subtitles), ::menuBack) {
+            if (version == null) return@MenuPage
             val off = state.selection.subtitleIndex == null && state.selection.externalSubtitleId == null
-            item { Choice(stringResource(R.string.no_subtitles), off) { model.select(state.selection.copy(subtitleIndex = null, externalSubtitleId = null)); menu = "" } }
+            item { Choice(stringResource(R.string.no_subtitles), off) { model.select(state.selection.copy(subtitleIndex = null, externalSubtitleId = null)); closeMenu() } }
             items(version.subtitles, key = { it.index }) { track ->
                 Choice(track.subtitleLabel(), track.index == state.selection.subtitleIndex, warning = track.transcodeWarning()) {
-                    model.select(state.selection.copy(subtitleIndex = track.index, externalSubtitleId = null)); menu = ""
+                    model.select(state.selection.copy(subtitleIndex = track.index, externalSubtitleId = null)); closeMenu()
                 }
             }
             items(version.externalSubtitles, key = { it.id }) { subtitle ->
                 Choice(subtitle.label(), subtitle.id == state.selection.externalSubtitleId) {
-                    model.select(state.selection.copy(subtitleIndex = null, externalSubtitleId = subtitle.id)); menu = ""
+                    model.select(state.selection.copy(subtitleIndex = null, externalSubtitleId = subtitle.id)); closeMenu()
                 }
             }
             if (state.item.subtitleSearch) item {
-                Choice(stringResource(R.string.subtitles_search), false) { menu = ""; model.searchSubtitles(defaultSubtitleLanguage()) }
+                Choice(stringResource(R.string.subtitles_search), false) { closeMenu(); model.searchSubtitles(defaultSubtitleLanguage()) }
             }
-            item { Choice(stringResource(R.string.subtitle_size_value, stringResource(subtitleStyle.size.label)), false) { menu = "subtitle_size" } }
-            item { Choice(stringResource(R.string.subtitle_background_value, stringResource(subtitleStyle.background.label)), false) { menu = "subtitle_background" } }
+            item { Choice(stringResource(R.string.subtitle_size_value, stringResource(subtitleStyle.size.label)), false) { openMenu(PlayerMenu.SubtitleSize) } }
+            item { Choice(stringResource(R.string.subtitle_weight_value, stringResource(subtitleStyle.weight.label)), false) { openMenu(PlayerMenu.SubtitleWeight) } }
+            item { Choice(stringResource(R.string.subtitle_background_value, stringResource(subtitleStyle.background.label)), false) { openMenu(PlayerMenu.SubtitleBackground) } }
         }
-        "subtitle_size" -> ChoiceDialog(stringResource(R.string.subtitle_size), { menu = "subtitles" }) {
+        PlayerMenu.SubtitleSize -> MenuPage(stringResource(R.string.subtitle_size), ::menuBack) {
             items(SubtitleSize.entries) { size ->
                 Choice(stringResource(size.label), size == subtitleStyle.size) { setSubtitleStyle(subtitleStyle.copy(size = size)) }
             }
         }
-        "subtitle_background" -> ChoiceDialog(stringResource(R.string.subtitle_background), { menu = "subtitles" }) {
+        PlayerMenu.SubtitleWeight -> MenuPage(stringResource(R.string.subtitle_weight), ::menuBack) {
+            items(SubtitleWeight.entries) { weight ->
+                Choice(stringResource(weight.label), weight == subtitleStyle.weight) { setSubtitleStyle(subtitleStyle.copy(weight = weight)) }
+            }
+        }
+        PlayerMenu.SubtitleBackground -> MenuPage(stringResource(R.string.subtitle_background), ::menuBack) {
             items(SubtitleBackground.entries) { background ->
                 Choice(stringResource(background.label), background == subtitleStyle.background) { setSubtitleStyle(subtitleStyle.copy(background = background)) }
             }
         }
-    }
+    } }
     subtitleSearch?.let { SubtitleSearchDialog(it, model) }
 }
+
+/** The pages of the player menu: each opens over the one before it, and going back returns to it. */
+private enum class PlayerMenu { Quality, Audio, Subtitles, SubtitleSize, SubtitleWeight, SubtitleBackground }
 
 /** Seek text and the player's normal timeline, kept at the same position with or without controls. */
 @Composable

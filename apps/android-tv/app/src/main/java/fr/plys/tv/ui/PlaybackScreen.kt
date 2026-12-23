@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material.icons.outlined.FormatBold
 import androidx.compose.material.icons.outlined.FormatColorFill
 import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.Search
@@ -113,7 +114,8 @@ private data class SeekPreview(val offset: Double, val target: Double)
 private class SubtitlePlacement {
     /** Height of the controls while they show, null while they are hidden. */
     var controlsHeight: Int? = null
-    var style: SubtitleStyle? = null
+    /** Draws the text cues, over Media3's subtitle view and in the same frame; Media3's view keeps the image cues. */
+    var cueView: SubtitleCueView? = null
 
     fun place(playerView: PlayerView) {
         val view = playerView.subtitleView ?: return
@@ -122,6 +124,7 @@ private class SubtitlePlacement {
         val gap = (screen[1] + playerView.height) - (frame[1] + view.height)
         val bottom = subtitleBottomPadding(playerView.height, gap, controlsHeight)
         if (view.paddingBottom != bottom) view.setPadding(0, 0, 0, bottom)
+        cueView?.let { if (it.paddingBottom != bottom) it.setPadding(0, 0, 0, bottom) }
     }
 }
 internal fun playbackControlsVisible(
@@ -181,7 +184,7 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
         menuBack()
     }
     val placement = remember { SubtitlePlacement() }
-    val typeface = remember { subtitleTypeface(context) }
+    val typeface = remember(subtitleStyle.weight) { subtitleTypeface(context, subtitleStyle.weight) }
     val scope = rememberCoroutineScope()
     // The preference is the user's, shared with the web player.
     var autoplay by remember { mutableStateOf(api.autoplayNext) }
@@ -298,16 +301,24 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
                     setApplyEmbeddedFontSizes(false)
                     // The frame follows the picture's shape once the video size is known: the padding is computed again.
                     addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ -> view.post { placement.place(playerView) } }
+                    (parent as? android.view.ViewGroup)?.let { frame ->
+                        val cueView = SubtitleCueView(it)
+                        frame.addView(cueView, frame.indexOfChild(this) + 1, android.view.ViewGroup.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+                        placement.cueView = cueView
+                    }
                 }
             } },
             update = {
                 it.player = model.player
-                it.subtitleView?.setCues(cues)
-                if (placement.style != subtitleStyle) {
-                    placement.style = subtitleStyle
-                    it.subtitleView?.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, subtitleStyle.size.sp)
-                    it.subtitleView?.setStyle(captionStyle(subtitleStyle.background, typeface))
-                }
+                // Text cues are drawn with an outline proportional to their size; image cues stay with Media3.
+                val cueView = placement.cueView
+                it.subtitleView?.setCues(if (cueView == null) cues else cues.filter { cue -> cue.bitmap != null })
+                cueView?.setCues(cues.filter { cue -> cue.bitmap == null })
+                cueView?.setStyle(
+                    TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, subtitleStyle.size.sp, it.resources.displayMetrics),
+                    typeface, subtitleStyle.weight, subtitleStyle.background,
+                )
                 // WebVTT cues sit on the last line, which ignores the bottom padding fraction: a padding keeps them
                 // above the controls, or off the bottom edge that TVs may crop.
                 placement.controlsHeight = if (visible) controlsHeight else null
@@ -454,6 +465,11 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
                     }
                 }
                 item {
+                    MenuLink(Icons.Outlined.FormatBold, stringResource(R.string.subtitle_weight), stringResource(subtitleStyle.weight.label)) {
+                        openMenu(PlayerMenu.SubtitleWeight)
+                    }
+                }
+                item {
                     MenuLink(Icons.Outlined.FormatColorFill, stringResource(R.string.subtitle_background), stringResource(subtitleStyle.background.label)) {
                         openMenu(PlayerMenu.SubtitleBackground)
                     }
@@ -462,6 +478,11 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
             PlayerMenu.SubtitleSize -> MenuPage(stringResource(R.string.subtitle_size), ::menuBack) {
                 items(SubtitleSize.entries) { size ->
                     Choice(stringResource(size.label), size == subtitleStyle.size) { setSubtitleStyle(subtitleStyle.copy(size = size)) }
+                }
+            }
+            PlayerMenu.SubtitleWeight -> MenuPage(stringResource(R.string.subtitle_weight), ::menuBack) {
+                items(SubtitleWeight.entries) { weight ->
+                    Choice(stringResource(weight.label), weight == subtitleStyle.weight) { setSubtitleStyle(subtitleStyle.copy(weight = weight)) }
                 }
             }
             PlayerMenu.SubtitleBackground -> MenuPage(stringResource(R.string.subtitle_background), ::menuBack) {
@@ -479,7 +500,7 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
 }
 
 /** The pages of the player menu: each opens over the one before it, and going back returns to it. */
-private enum class PlayerMenu { Quality, Audio, Subtitles, SubtitleOptions, SubtitleSize, SubtitleBackground, SubtitleSearch, SubtitleLanguage }
+private enum class PlayerMenu { Quality, Audio, Subtitles, SubtitleOptions, SubtitleSize, SubtitleWeight, SubtitleBackground, SubtitleSearch, SubtitleLanguage }
 
 /** Seek text and the player's normal timeline, kept at the same position with or without controls. */
 @Composable

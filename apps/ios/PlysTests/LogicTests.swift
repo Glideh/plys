@@ -271,3 +271,45 @@ final class ServerAddressTests: XCTestCase {
         XCTAssertEqual(ServerAddress.from("https://plys.example.org/").url, "https://plys.example.org")
     }
 }
+
+final class SubtitleStyleTests: XCTestCase {
+    private func defaults(_ values: [String: String]) -> UserDefaults {
+        let suite = "SubtitleStyleTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        values.forEach { defaults.set($1, forKey: $0) }
+        return defaults
+    }
+
+    func testStoredStyleIsReadBack() {
+        let stored = defaults(["subtitle_size": "xlarge", "subtitle_weight": "bold", "subtitle_background": "outline-thick"])
+        XCTAssertEqual(SubtitleStyle.read(stored), SubtitleStyle(size: .xlarge, weight: .bold, background: .outlineThick))
+    }
+
+    func testOlderStylesKeepExtraBoldAndTheirBackground() {
+        // Before the weights and the outline thicknesses: the outline becomes the thin one, the box stays.
+        XCTAssertEqual(SubtitleStyle.read(defaults(["subtitle_size": "large", "subtitle_background": "outline"])),
+                       SubtitleStyle(size: .large, weight: .extrabold, background: .outlineThin))
+        XCTAssertEqual(SubtitleStyle.read(defaults(["subtitle_background": "box"])), SubtitleStyle(background: .box))
+    }
+
+    func testMissingOrUnknownValuesFallBackToTheDefault() {
+        XCTAssertEqual(SubtitleStyle(), SubtitleStyle(size: .medium, weight: .extrabold, background: .outlineThin))
+        XCTAssertEqual(SubtitleStyle.read(defaults([:])), SubtitleStyle())
+        XCTAssertEqual(SubtitleStyle.read(defaults(["subtitle_size": "huge", "subtitle_weight": "black", "subtitle_background": "blur"])), SubtitleStyle())
+    }
+
+    func testSavedStyleIsReadBack() {
+        let stored = defaults([:])
+        let style = SubtitleStyle(size: .small, weight: .semibold, background: .outlineMedium)
+        style.save(stored)
+        XCTAssertEqual(stored.string(forKey: "subtitle_background"), "outline-medium")
+        XCTAssertEqual(SubtitleStyle.read(stored), style)
+    }
+
+    func testKeysAndOutlinesMatchTheOtherClients() {
+        XCTAssertEqual(SubtitleBackground.allCases.map(\.rawValue), ["box", "outline-thin", "outline-medium", "outline-thick"])
+        XCTAssertEqual(SubtitleWeight.allCases.map(\.rawValue), ["regular", "semibold", "bold", "extrabold"])
+        XCTAssertEqual(SubtitleBackground.allCases.map(\.outline), [0, 0.035, 0.06, 0.09])
+    }
+}

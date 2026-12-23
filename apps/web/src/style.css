@@ -91,7 +91,7 @@ select:not([multiple], [size]):disabled {
   display: none;
 }
 
-/* Subtitles: Nunito's extra bold, sized and backed as chosen in the player (utils/subtitleStyle.ts). */
+/* Subtitles: Nunito, extra bold by default, sized, weighted and backed as chosen in the player (utils/subtitleStyle.ts). */
 video::cue {
   background: rgb(0 0 0 / 0.8);
   color: #fff;
@@ -112,14 +112,71 @@ video.subs-large::cue {
 video.subs-xlarge::cue {
   font-size: 2em;
 }
-video.subs-outline::cue {
+/* Nunito Variable covers these weights: no synthetic bold. */
+video.subs-regular::cue {
+  font-weight: 400;
+}
+video.subs-semibold::cue {
+  font-weight: 600;
+}
+video.subs-bold::cue {
+  font-weight: 700;
+}
+video.subs-extrabold::cue {
+  font-weight: 800;
+}
+/*
+ * Outlines: twelve sharp shadows on a circle around the letters, of a radius in em so that it follows the text size.
+ * The radii (0.035, 0.06 and 0.09 of the font size) are the ones of the Android and iOS players; the thin one matches
+ * the 2dp outline Media3 drew at the medium size.
+ */
+video.subs-outline-thin::cue {
   background: transparent;
   text-shadow:
-    -0.06em -0.06em 0 #000,
-    0.06em -0.06em 0 #000,
-    -0.06em 0.06em 0 #000,
-    0.06em 0.06em 0 #000,
-    0 0 0.15em #000;
+    0.035em 0 0 #000,
+    0.0303em 0.0175em 0 #000,
+    0.0175em 0.0303em 0 #000,
+    0 0.035em 0 #000,
+    -0.0175em 0.0303em 0 #000,
+    -0.0303em 0.0175em 0 #000,
+    -0.035em 0 0 #000,
+    -0.0303em -0.0175em 0 #000,
+    -0.0175em -0.0303em 0 #000,
+    0 -0.035em 0 #000,
+    0.0175em -0.0303em 0 #000,
+    0.0303em -0.0175em 0 #000;
+}
+video.subs-outline-medium::cue {
+  background: transparent;
+  text-shadow:
+    0.06em 0 0 #000,
+    0.052em 0.03em 0 #000,
+    0.03em 0.052em 0 #000,
+    0 0.06em 0 #000,
+    -0.03em 0.052em 0 #000,
+    -0.052em 0.03em 0 #000,
+    -0.06em 0 0 #000,
+    -0.052em -0.03em 0 #000,
+    -0.03em -0.052em 0 #000,
+    0 -0.06em 0 #000,
+    0.03em -0.052em 0 #000,
+    0.052em -0.03em 0 #000;
+}
+video.subs-outline-thick::cue {
+  background: transparent;
+  text-shadow:
+    0.09em 0 0 #000,
+    0.0779em 0.045em 0 #000,
+    0.045em 0.0779em 0 #000,
+    0 0.09em 0 #000,
+    -0.045em 0.0779em 0 #000,
+    -0.0779em 0.045em 0 #000,
+    -0.09em 0 0 #000,
+    -0.0779em -0.045em 0 #000,
+    -0.045em -0.0779em 0 #000,
+    0 -0.09em 0 #000,
+    0.045em -0.0779em 0 #000,
+    0.0779em -0.045em 0 #000;
 }
 video.subs-box::cue {
   background: rgb(0 0 0 / 0.8);

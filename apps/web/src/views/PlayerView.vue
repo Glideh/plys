@@ -20,6 +20,7 @@ import {
   saveSubtitleStyle,
   SUBTITLE_BACKGROUNDS,
   SUBTITLE_SIZES,
+  SUBTITLE_WEIGHTS,
   subtitleClasses,
   type SubtitleStyle,
 } from '@/utils/subtitleStyle'
@@ -689,9 +690,26 @@ function pickExternal(sub: ExternalSubtitle) {
                   </button>
                 </div>
               </li>
+              <li role="none" class="px-3 pt-1 pb-1">
+                <p class="mb-1.5 text-xs text-slate-400">{{ t('player.subtitleWeight') }}</p>
+                <div class="grid grid-cols-2 gap-1" role="group" :aria-label="t('player.subtitleWeight')">
+                  <button
+                    v-for="weight in SUBTITLE_WEIGHTS"
+                    :key="weight"
+                    type="button"
+                    role="menuitemradio"
+                    :aria-checked="subtitleStyle.weight === weight"
+                    class="flex-1 rounded-lg px-1 py-1.5 text-xs"
+                    :class="subtitleStyle.weight === weight ? 'bg-accent-500 font-semibold text-surface-950' : 'bg-white/5 hover:bg-white/15'"
+                    @click="setSubtitleStyle({ weight })"
+                  >
+                    {{ t(`player.subtitleWeights.${weight}`) }}
+                  </button>
+                </div>
+              </li>
               <li role="none" class="px-3 pt-1 pb-2">
                 <p class="mb-1.5 text-xs text-slate-400">{{ t('player.subtitleBackground') }}</p>
-                <div class="flex gap-1" role="group" :aria-label="t('player.subtitleBackground')">
+                <div class="grid grid-cols-2 gap-1" role="group" :aria-label="t('player.subtitleBackground')">
                   <button
                     v-for="background in SUBTITLE_BACKGROUNDS"
                     :key="background"

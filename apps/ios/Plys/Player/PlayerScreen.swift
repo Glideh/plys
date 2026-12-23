@@ -26,25 +26,79 @@ enum SubtitleSize: String, CaseIterable, Identifiable {
     }
 }
 
-/// What keeps subtitles readable over the picture: a black outline around the letters, or a dark box behind them.
-enum SubtitleBackground: String, CaseIterable, Identifiable {
-    case outline, box
+/// Weights of Nunito's variable weight axis, each one of the font's named instances; the keys are the ones the web
+/// player and the Android apps store.
+enum SubtitleWeight: String, CaseIterable, Identifiable {
+    case regular, semibold, bold, extrabold
     var id: String { rawValue }
-    var label: String { L(self == .outline ? "subtitle_background_outline" : "subtitle_background_box") }
+
+    var weight: UIFont.Weight {
+        switch self {
+        case .regular: return .regular
+        case .semibold: return .semibold
+        case .bold: return .bold
+        case .extrabold: return .heavy
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .regular: return L("subtitle_weight_regular")
+        case .semibold: return L("subtitle_weight_semi_bold")
+        case .bold: return L("subtitle_weight_bold")
+        case .extrabold: return L("subtitle_weight_extra_bold")
+        }
+    }
+}
+
+/// What keeps subtitles readable over the picture: a dark box behind the text, or a black outline around the letters.
+enum SubtitleBackground: String, CaseIterable, Identifiable {
+    case box
+    case outlineThin = "outline-thin"
+    case outlineMedium = "outline-medium"
+    case outlineThick = "outline-thick"
+    var id: String { rawValue }
+
+    /// The outline's width outside the letters, as a fraction of the text size, the same on every client.
+    var outline: CGFloat {
+        switch self {
+        case .box: return 0
+        case .outlineThin: return 0.035
+        case .outlineMedium: return 0.06
+        case .outlineThick: return 0.09
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .box: return L("subtitle_background_box")
+        case .outlineThin: return L("subtitle_background_outline_thin")
+        case .outlineMedium: return L("subtitle_background_outline_medium")
+        case .outlineThick: return L("subtitle_background_outline_thick")
+        }
+    }
+
+    /// A stored value; the single outline of older versions is the thin one.
+    init?(stored: String?) {
+        if stored == "outline" { self = .outlineThin } else if let stored, let value = SubtitleBackground(rawValue: stored) { self = value } else { return nil }
+    }
 }
 
 /// The subtitle style chosen on this device; an unknown or missing value falls back to the default.
 struct SubtitleStyle: Equatable {
     var size: SubtitleSize = .medium
-    var background: SubtitleBackground = .outline
+    var weight: SubtitleWeight = .extrabold
+    var background: SubtitleBackground = .outlineThin
 
     static func read(_ defaults: UserDefaults = .standard) -> SubtitleStyle {
         SubtitleStyle(size: SubtitleSize(rawValue: defaults.string(forKey: "subtitle_size") ?? "") ?? .medium,
-                      background: SubtitleBackground(rawValue: defaults.string(forKey: "subtitle_background") ?? "") ?? .outline)
+                      weight: SubtitleWeight(rawValue: defaults.string(forKey: "subtitle_weight") ?? "") ?? .extrabold,
+                      background: SubtitleBackground(stored: defaults.string(forKey: "subtitle_background")) ?? .outlineThin)
     }
 
     func save(_ defaults: UserDefaults = .standard) {
         defaults.set(size.rawValue, forKey: "subtitle_size")
+        defaults.set(weight.rawValue, forKey: "subtitle_weight")
         defaults.set(background.rawValue, forKey: "subtitle_background")
     }
 }
@@ -306,6 +360,9 @@ struct PlayerScreen: View {
                     Picker(L("subtitle_size"), selection: Binding(get: { subtitleStyle.size }, set: { subtitleStyle.size = $0; subtitleStyle.save() })) {
                         ForEach(SubtitleSize.allCases) { Text($0.label).tag($0) }
                     }
+                    Picker(L("subtitle_weight"), selection: Binding(get: { subtitleStyle.weight }, set: { subtitleStyle.weight = $0; subtitleStyle.save() })) {
+                        ForEach(SubtitleWeight.allCases) { Text($0.label).tag($0) }
+                    }
                     Picker(L("subtitle_background"), selection: Binding(get: { subtitleStyle.background }, set: { subtitleStyle.background = $0; subtitleStyle.save() })) {
                         ForEach(SubtitleBackground.allCases) { Text($0.label).tag($0) }
                     }
@@ -360,22 +417,39 @@ func playerYear(_ item: ItemDetail) -> Int? {
     return year
 }
 
-/// The subtitle texts at the bottom of the picture, in Nunito's extra bold, outlined or on a dark box.
+/// Directions of the black copies that draw an outline: twelve, on a circle around the letters, like the web player's
+/// shadows. Stacked `shadow` modifiers would each shadow the ones before them, which thickens the outline.
+private let outlineDirections: [CGSize] = (0..<12).map { step in
+    let angle = Double(step) * .pi / 6
+    return CGSize(width: cos(angle), height: sin(angle))
+}
+
+/// The subtitle texts at the bottom of the picture, in Nunito at the chosen weight, outlined or on a dark box.
 private struct SubtitleOverlay: View {
     let cues: [String]
     let style: SubtitleStyle
 
     var body: some View {
+        // The font follows the user's text size setting: the outline follows the size actually drawn.
+        let size = UIFontMetrics(forTextStyle: .title3).scaledValue(for: style.size.points)
+        let outline = style.background.outline * size
         VStack(spacing: 4) {
             Spacer()
             ForEach(Array(cues.enumerated()), id: \.offset) { _, text in
-                let label = Text(text).font(.nunito(style.size.points, weight: .heavy, relativeTo: .title3)).foregroundStyle(.white)
+                let label = Text(text).font(.nunito(style.size.points, weight: style.weight.weight, relativeTo: .title3))
                     .multilineTextAlignment(.center)
                 if style.background == .box {
-                    label.padding(.horizontal, 8).padding(.vertical, 2).background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 4))
+                    label.foregroundStyle(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 2).background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 4))
                 } else {
-                    label.shadow(color: .black, radius: 0, x: 1, y: 1).shadow(color: .black, radius: 0, x: -1, y: -1)
-                        .shadow(color: .black, radius: 0, x: 1, y: -1).shadow(color: .black, radius: 0, x: -1, y: 1).shadow(color: .black, radius: 2)
+                    label.foregroundStyle(.white).background {
+                        ZStack {
+                            ForEach(outlineDirections.indices, id: \.self) { index in
+                                label.foregroundStyle(.black)
+                                    .offset(x: outlineDirections[index].width * outline, y: outlineDirections[index].height * outline)
+                            }
+                        }
+                    }
                 }
             }
         }

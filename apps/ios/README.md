@@ -13,7 +13,7 @@ Android phone app (`../android/`) and offers the same features with the platform
   rules shared with the other clients), seasons, episodes, cast, crew, collection and saga; titles held by several
   servers merge their versions;
 - the player: HLS from the server through AVPlayer, touch controls (tap to show or hide, double tap to move 10
-  seconds, draggable timeline), audio and subtitle tracks, online subtitle search, subtitle size and background,
+  seconds, draggable timeline), audio and subtitle tracks, online subtitle search, subtitle size, weight and background,
   quality and bandwidth limit with auto mode, autoplay of the next episode (prepared shortly before the end),
   progress saved on the server, the lock screen and Control Center;
 - AirPlay in place of the Android app's DLNA casting: the AirPlay button of the top bar, of the item page and of the
