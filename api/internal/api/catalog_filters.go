@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,25 +22,23 @@ import (
 )
 
 type catalogFilters struct {
-	Genres        []int32 `json:"genres,omitempty"`
-	ExcludeGenres []int32 `json:"excludeGenres,omitempty"`
-	// LegacyGenreMode is accepted and dropped: web fronts and peers up to 0.3, or links they shared, may still send it.
-	LegacyGenreMode json.RawMessage `json:"genreMode,omitempty"`
-	Actors          []int32         `json:"actors,omitempty"`
-	Creators        []int32         `json:"creators,omitempty"`
-	Keywords        []int32         `json:"keywords,omitempty"`
-	Languages       []string        `json:"languages,omitempty"`
-	Countries       []string        `json:"countries,omitempty"`
+	Genres        []int32  `json:"genres,omitempty"`
+	ExcludeGenres []int32  `json:"excludeGenres,omitempty"`
+	Actors        []int32  `json:"actors,omitempty"`
+	Creators      []int32  `json:"creators,omitempty"`
+	Keywords      []int32  `json:"keywords,omitempty"`
+	Languages     []string `json:"languages,omitempty"`
+	Countries     []string `json:"countries,omitempty"`
 	// TMDBCollections keeps the movies of these TMDB sagas, which movie pages list; not offered as a catalog filter.
-	TMDBCollections []int32 `json:"tmdbCollections,omitempty"`
-	YearMin         *int            `json:"yearMin,omitempty"`
-	YearMax         *int            `json:"yearMax,omitempty"`
-	RatingMin       *float64        `json:"ratingMin,omitempty"`
-	VotesMin        *int            `json:"votesMin,omitempty"`
-	RuntimeMin      *int            `json:"runtimeMin,omitempty"`
-	RuntimeMax      *int            `json:"runtimeMax,omitempty"`
-	Resolution      string          `json:"resolution,omitempty"`
-	Audio           string          `json:"audio,omitempty"`
+	TMDBCollections []int32  `json:"tmdbCollections,omitempty"`
+	YearMin         *int     `json:"yearMin,omitempty"`
+	YearMax         *int     `json:"yearMax,omitempty"`
+	RatingMin       *float64 `json:"ratingMin,omitempty"`
+	VotesMin        *int     `json:"votesMin,omitempty"`
+	RuntimeMin      *int     `json:"runtimeMin,omitempty"`
+	RuntimeMax      *int     `json:"runtimeMax,omitempty"`
+	Resolution      string   `json:"resolution,omitempty"`
+	Audio           string   `json:"audio,omitempty"`
 }
 
 // Values of the technical filters, as computed by media_resolution and media_audio_formats (migration 00017).
@@ -217,21 +214,10 @@ func (s *Server) peerFilterOptions(ctx context.Context, peer store.Peer, userID 
 	if err != nil {
 		return response, err
 	}
-	fetch := func(locale string) error {
-		target := peer.Url + "/api/v1/federation/catalog/kinds/" + kind + "/filters?" + url.Values{"category": {category}, "query": {query}, "selected": {strings.Join(selected, ",")}, "locale": {locale}}.Encode()
-		response = catalogOptionsResponse{}
-		return s.getPeerCatalog(ctx, target, token, &response)
-	}
-	err = fetch(locale)
-	if err != nil && !errors.Is(err, errPeerDown) && !slices.Contains(legacyFilterLocales, locale) {
-		// Peers released before pt-BR reject it; English labels beat no suggestions, and clients relabel ISO names anyway.
-		err = fetch("en")
-	}
+	target := peer.Url + "/api/v1/federation/catalog/kinds/" + kind + "/filters?" + url.Values{"category": {category}, "query": {query}, "selected": {strings.Join(selected, ",")}, "locale": {locale}}.Encode()
+	err = s.getPeerCatalog(ctx, target, token, &response)
 	return response, err
 }
-
-// legacyFilterLocales are the filter locales every compatible peer accepts.
-var legacyFilterLocales = []string{"fr", "en"}
 
 func parseCatalogFilters(raw string) (json.RawMessage, error) {
 	if raw == "" {
@@ -249,7 +235,6 @@ func parseCatalogFilters(raw string) (json.RawMessage, error) {
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return nil, fmt.Errorf("filters must contain one object")
 	}
-	filters.LegacyGenreMode = nil
 	if filters.Resolution != "" && !slices.Contains(filterResolutions, filters.Resolution) {
 		return nil, fmt.Errorf("resolution must be one of %s", strings.Join(filterResolutions, ", "))
 	}

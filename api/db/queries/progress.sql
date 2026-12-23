@@ -13,7 +13,7 @@ ON CONFLICT (user_id, item_id) DO UPDATE SET
     watched          = playback_progress.watched OR EXCLUDED.watched,
     watched_at       = CASE WHEN EXCLUDED.watched AND NOT playback_progress.watched THEN now() ELSE playback_progress.watched_at END,
     selection        = CASE WHEN playback_progress.watched OR EXCLUDED.watched THEN NULL
-                            ELSE COALESCE(EXCLUDED.selection, playback_progress.selection) END,
+                            ELSE EXCLUDED.selection END,
     updated_at       = now()
 RETURNING watched;
 

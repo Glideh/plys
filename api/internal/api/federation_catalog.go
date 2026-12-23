@@ -28,9 +28,7 @@ const (
 	peerCatalogTimeout = 15 * time.Second
 	// maxPeerPageSize is the largest page a peer may ask for, so that it reads a whole catalog in one call.
 	maxPeerPageSize = 20000
-	// legacyPeerPageSize is the largest page that peers released before maxPeerPageSize serve.
-	legacyPeerPageSize = 200
-	// peerPageConcurrency bounds the pages read at once from a peer that serves small pages only.
+	// peerPageConcurrency bounds the pages read at once from a peer whose catalog exceeds one page.
 	peerPageConcurrency = 4
 )
 
@@ -41,13 +39,13 @@ type federatedCard struct {
 	SortTitle        string    `json:"sortTitle"`
 	AddedAt          time.Time `json:"addedAt"`
 	MetadataLanguage *string   `json:"metadataLanguage,omitempty"`
-	// WatchedOn is the last time the user played anything of the title; peers released before it leave it out.
+	// WatchedOn is the last time the user played anything of the title; absent when never played.
 	WatchedOn *time.Time `json:"watchedOn,omitempty"`
-	// IMDbRating orders the "imdbRating" sort; peers released before it leave it out.
+	// IMDbRating orders the "imdbRating" sort; absent when unknown.
 	IMDbRating *float32 `json:"imdbRating,omitempty"`
-	// ReleaseDate orders the "release" sort; peers released before it leave it out.
+	// ReleaseDate orders the "release" sort; absent when unknown.
 	ReleaseDate *time.Time `json:"releaseDate,omitempty"`
-	// DurationSeconds orders the "duration" sort; absent when unknown and from peers released before it.
+	// DurationSeconds orders the "duration" sort; absent when unknown.
 	DurationSeconds *float64 `json:"durationSeconds,omitempty"`
 }
 
@@ -175,16 +173,11 @@ type peerCardPage struct {
 }
 
 // fetchPeerCards reads the whole listing of one peer, with a federated token for the user. It asks for every card
-// in one page; a peer released before large pages refuses it, and is then read in parallel pages of legacyPeerPageSize.
+// in pages of maxPeerPageSize, the pages after the first read in parallel.
 func (s *Server) fetchPeerCards(ctx context.Context, p store.Peer, userID uuid.UUID, kind, query, sort string, filters json.RawMessage) ([]sourcedCard, error) {
 	token, err := s.federatedTokenFor(p.ID, userID)
 	if err != nil {
 		return nil, err
-	}
-	// The origin sorts the merged cards itself, so a sort that older peers refuse is asked by title instead:
-	// the peer still reports watchedOn, imdbRating and releaseDate when it knows them.
-	if sort == "watched" || sort == "imdbRating" || sort == "release" || sort == "duration" {
-		sort = "title"
 	}
 	fetch := func(ctx context.Context, offset, limit int) (peerCardPage, error) {
 		target := p.Url + "/api/v1/federation/catalog/kinds/" + url.PathEscape(kind) + "/items?" + url.Values{
@@ -198,12 +191,7 @@ func (s *Server) fetchPeerCards(ctx context.Context, p store.Peer, userID uuid.U
 		err := s.getPeerCatalog(ctx, target, token, &page)
 		return page, err
 	}
-	pageSize := maxPeerPageSize
-	first, err := fetch(ctx, 0, pageSize)
-	if errors.Is(err, errPeerBadRequest) {
-		pageSize = legacyPeerPageSize
-		first, err = fetch(ctx, 0, pageSize)
-	}
+	first, err := fetch(ctx, 0, maxPeerPageSize)
 	if err != nil {
 		return nil, err
 	}

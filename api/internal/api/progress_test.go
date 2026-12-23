@@ -217,19 +217,19 @@ func TestProgressSelection(t *testing.T) {
 		if got := e.get(t, admin, "/api/v1/items/"+id)["resumeSelection"]; !reflect.DeepEqual(got, selection) {
 			t.Fatalf("resume selection: got %v, want %v", got, selection)
 		}
-		// Older clients can still update the position without discarding the saved tracks.
-		e.putProgress(t, admin, id, 130, 7200)
-		if got := e.get(t, admin, "/api/v1/items/"+id)["resumeSelection"]; !reflect.DeepEqual(got, selection) {
-			t.Fatalf("selection lost after position-only report: %v", got)
-		}
 	}
-	e.putProgress(t, admin, id, 29, 7200)
+	put(map[string]any{"versionId": version, "audioIndex": float64(2), "subtitleIndex": nil, "externalSubtitleId": nil}, 29)
 	if got := e.get(t, admin, "/api/v1/items/"+id)["resumeSelection"]; got != nil {
 		t.Fatalf("a non-resumable sample exposes a selection: %v", got)
 	}
-	e.putProgress(t, admin, id, 30, 7200)
+	put(map[string]any{"versionId": version, "audioIndex": float64(2), "subtitleIndex": nil, "externalSubtitleId": nil}, 30)
 	if got := e.get(t, admin, "/api/v1/items/"+id)["resumeSelection"]; got == nil {
 		t.Fatal("the resume threshold must include the saved selection")
+	}
+	// A report without a selection clears the saved one.
+	e.putProgress(t, admin, id, 130, 7200)
+	if got := e.get(t, admin, "/api/v1/items/"+id)["resumeSelection"]; got != nil {
+		t.Fatalf("selection kept after a report without one: %v", got)
 	}
 	for _, selection := range []map[string]any{
 		{"versionId": otherVersion},
@@ -260,7 +260,7 @@ func TestProgressSelection(t *testing.T) {
 			t.Fatal("watched playback must clear the stored selection")
 		}
 	}
-	e.putProgress(t, admin, id, 7000, 7200)
+	put(map[string]any{"versionId": version, "audioIndex": float64(2)}, 7000)
 	assertSelectionCleared()
 	if got := e.get(t, admin, "/api/v1/items/"+id)["resumeSelection"]; got != nil {
 		t.Fatalf("finished playback still has a selection: %v", got)

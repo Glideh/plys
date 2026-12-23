@@ -342,11 +342,3 @@ func (s *Server) streamExternalSubtitle(w http.ResponseWriter, r *http.Request, 
 	w.Header().Set("X-Subtitles-Complete", "true")
 	_ = playback.ShiftVTT(strings.NewReader(vtt), w, sess.Start)
 }
-
-func (s *Server) transcodingInfo(w http.ResponseWriter, _ *http.Request) {
-	httpx.JSON(w, http.StatusOK, map[string]any{
-		"accel":    s.Playback.Encoder.Accel,
-		"device":   s.Playback.Encoder.Device,
-		"sessions": s.Playback.Count(),
-	})
-}

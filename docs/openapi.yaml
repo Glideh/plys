@@ -1077,7 +1077,7 @@ paths:
       description: >
         Clients call it periodically while playing, on pause and when leaving. Reaching 90% of the duration marks
         the item watched and clears its resume point; a watched item stays watched when played again.
-        The optional selection saves exact tracks for resuming on any device. Omitting it preserves the saved selection.
+        The selection saves exact tracks for resuming on any device. Omitting it clears the saved selection.
         Marking the item watched clears the selection.
       requestBody:
         required: true
@@ -1944,22 +1944,6 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
 
-  /admin/system/transcoding:
-    get:
-      operationId: getTranscodingInfo
-      summary: Hardware acceleration in use and running sessions (admin)
-      responses:
-        "200":
-          description: Transcoding state
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [accel, sessions]
-                properties:
-                  accel: { type: string, enum: [qsv, vaapi, none] }
-                  device: { type: string, example: /dev/dri/renderD128 }
-                  sessions: { type: integer }
   /images/tmdb/{size}/{file}:
     get:
       operationId: getTmdbImage
@@ -2046,7 +2030,6 @@ components:
     CatalogFilters:
       type: object
       additionalProperties: false
-      description: The genreMode key sent by clients up to 0.3 is still accepted and ignored.
       properties:
         genres: { $ref: "#/components/schemas/TMDBFilterIDs" }
         excludeGenres: { $ref: "#/components/schemas/TMDBFilterIDs" }
@@ -2211,10 +2194,6 @@ components:
           items:
             type: string
             enum: [image_subtitle, video_container_codec, video_client_codec, h264_high_bit_depth, hdr_unsupported, height_limit, bitrate_limit, rotation, audio_container_codec, audio_client_codec, preferred_surround]
-        videoAccel:
-          type: string
-          enum: [qsv, vaapi, none]
-          description: Legacy video encoder field (`none` means CPU); prefer videoPipeline
         videoPipeline:
           $ref: "#/components/schemas/VideoPipeline"
         outputAudioCodec: { type: string, description: Output codec when the audio is transcoded }

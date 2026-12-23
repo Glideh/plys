@@ -18,9 +18,11 @@ func TestParseCatalogFilters(t *testing.T) {
 	if got, err := parseCatalogFilters(`{"languages":["EN"],"countries":["fr"],"ratingMin":0}`); err != nil || string(got) != `{"languages":["en"],"countries":["FR"],"ratingMin":0}` {
 		t.Fatalf("normalization: %s %v", got, err)
 	}
-	// Web fronts and peers up to 0.3 may still send genreMode: it is accepted, then dropped.
-	if got, err := parseCatalogFilters(`{"genres":[27],"genreMode":"any","resolution":"1080p","audio":"atmos"}`); err != nil || string(got) != `{"genres":[27],"resolution":"1080p","audio":"atmos"}` {
-		t.Fatalf("legacy genreMode and technical filters: %s %v", got, err)
+	if got, err := parseCatalogFilters(`{"genres":[27],"resolution":"1080p","audio":"atmos"}`); err != nil || string(got) != `{"genres":[27],"resolution":"1080p","audio":"atmos"}` {
+		t.Fatalf("technical filters: %s %v", got, err)
+	}
+	if _, err := parseCatalogFilters(`{"genreMode":"any"}`); err == nil {
+		t.Fatal("accepted the removed genreMode")
 	}
 }
 
@@ -46,7 +48,6 @@ func TestAdvancedCatalogFilters(t *testing.T) {
 		total   int
 	}{
 		{`{}`, 2}, {`{"genres":[27]}`, 1}, {`{"genres":[27,18]}`, 1},
-		{`{"genres":[27,18],"genreMode":"all"}`, 1},
 		{`{"resolution":"2160p"}`, 1}, {`{"resolution":"1080p"}`, 1}, {`{"resolution":"720p"}`, 0},
 		{`{"audio":"atmos"}`, 1}, {`{"audio":"truehd"}`, 1}, {`{"audio":"ac3"}`, 1}, {`{"audio":"dts"}`, 1},
 		{`{"audio":"dtsHdMa"}`, 1}, {`{"audio":"eac3"}`, 0}, {`{"resolution":"2160p","audio":"dts"}`, 0},

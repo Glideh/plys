@@ -218,7 +218,6 @@ func (s *Server) Routes() http.Handler {
 				r.Put("/admin/federation/peers/{id}/alias", s.setPeerAlias)
 				r.Delete("/admin/federation/peers/{id}", s.deletePeer)
 				r.Patch("/admin/settings", s.updateSettings)
-				r.Get("/admin/system/transcoding", s.transcodingInfo)
 
 				r.Get("/items/{id}/match/search", s.searchMatch)
 				r.Get("/items/{id}/match/fankai/search", s.searchFanKaiMatch)

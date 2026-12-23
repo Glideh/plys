@@ -14,7 +14,6 @@ func TestPlaybackPlatform(t *testing.T) {
 	for ua, want := range map[string]string{
 		"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36": playback.PlatformWeb,
 		"Plys-TV/0.8.0":      playback.PlatformAndroidTV,
-		"okhttp/4.12.0":      playback.PlatformAndroidTV,
 		"Plys-Android/1.0.0": playback.PlatformAndroid,
 		"Plys-iOS/0.7.17":    playback.PlatformIOS,
 		"":                   playback.PlatformOther,

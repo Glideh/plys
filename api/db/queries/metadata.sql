@@ -19,12 +19,6 @@ ORDER BY i.created_at;
 -- name: GetItem :one
 SELECT * FROM items WHERE id = $1;
 
--- name: ListLibrariesForFilterEnrichment :many
-SELECT l.* FROM libraries l WHERE EXISTS (
-    SELECT 1 FROM items i WHERE i.library_id = l.id AND i.fankai_id IS NULL
-      AND i.match_status IN ('matched', 'manual') AND ((i.kind = 'movie' AND i.enrichment_version < 5) OR (i.kind = 'series' AND i.enrichment_version < 4))
-);
-
 -- name: UpdateItemMetadata :exec
 -- Fields listed in locked_fields were edited by an administrator and keep their value.
 UPDATE items SET

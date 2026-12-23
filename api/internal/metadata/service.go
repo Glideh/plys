@@ -179,25 +179,6 @@ func (s *Service) RefreshLibrary(ctx context.Context, lib store.Library, progres
 	return firstErr
 }
 
-func (s *Service) BackfillFilters(ctx context.Context) {
-	if _, _, err := s.Client(ctx); err != nil {
-		return
-	}
-	libraries, err := s.q.ListLibrariesForFilterEnrichment(ctx)
-	if err != nil {
-		slog.Warn("list libraries for metadata enrichment", "err", err)
-		return
-	}
-	for _, library := range libraries {
-		if ctx.Err() != nil {
-			return
-		}
-		if err := s.RefreshLibrary(ctx, library, func(int, int) {}); err != nil && ctx.Err() == nil {
-			slog.Warn("enrich library filter metadata", "library_id", library.ID, "err", err)
-		}
-	}
-}
-
 // RefreshItem refreshes one movie or series now. A non-nil tmdbID is an admin choice and locks the match.
 func (s *Service) RefreshItem(ctx context.Context, itemID uuid.UUID, tmdbID *int) error {
 	s.refreshMu.Lock()

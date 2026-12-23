@@ -87,7 +87,6 @@ func run() error {
 	go meta.WarmImages(ctx)
 	scan := scanner.New(pool, scanner.FFProbe{Binary: "ffprobe"}, meta, cfg.ScanInterval)
 	go scan.Run(ctx)
-	go meta.BackfillFilters(ctx)
 	go imdb.New(q, cfg.CacheDir, imdb.DatasetURL).Run(ctx)
 
 	player, err := playback.NewManager("ffmpeg", "ffprobe", playback.DetectEncoder(ctx, "ffmpeg", cfg.HWAccel), cfg.CacheDir, cfg.MaxTranscodes)

@@ -18,10 +18,10 @@ import (
 	"toto/api/internal/store"
 )
 
-// catalogPeer serves a catalog of count untagged movies, refusing pages larger than maxLimit like an older peer.
-func catalogPeer(t *testing.T, env testEnv, peer *fakePeer, count, maxLimit int) (*atomic.Int32, *atomic.Int32) {
+// catalogPeer serves a catalog of count untagged movies, in pages of at most maxLimit cards.
+func catalogPeer(t *testing.T, env testEnv, peer *fakePeer, count, maxLimit int) *atomic.Int32 {
 	t.Helper()
-	calls, refused := &atomic.Int32{}, &atomic.Int32{}
+	calls := &atomic.Int32{}
 	cards := make([]map[string]any, count)
 	for i := range cards {
 		title := "Remote " + strconv.Itoa(10000+i)
@@ -34,11 +34,7 @@ func catalogPeer(t *testing.T, env testEnv, peer *fakePeer, count, maxLimit int)
 		}
 		offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-		if limit > maxLimit {
-			refused.Add(1)
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
+		limit = min(limit, maxLimit)
 		calls.Add(1)
 		end := min(offset+limit, count)
 		_ = json.NewEncoder(w).Encode(map[string]any{"items": cards[min(offset, end):end], "total": count})
@@ -49,20 +45,20 @@ func catalogPeer(t *testing.T, env testEnv, peer *fakePeer, count, maxLimit int)
 	if _, err := env.srv.q.UpdatePeerURL(context.Background(), store.UpdatePeerURLParams{ID: peer.id, Url: remote.URL}); err != nil {
 		t.Fatal(err)
 	}
-	return calls, refused
+	return calls
 }
 
 func TestFederatedCatalogIsReadInOneCallAndCachedAcrossPages(t *testing.T) {
 	env, peer, admin := pairedEnv(t)
 	env.srv.peerCatalogs = newPeerCache[[]sourcedCard](time.Minute, 0, peerCatalogCacheSize)
-	calls, refused := catalogPeer(t, env, peer, 450, maxPeerPageSize)
+	calls := catalogPeer(t, env, peer, 450, maxPeerPageSize)
 
 	first := do(t, env.h, http.MethodGet, "/api/v1/kinds/movies/items?limit=60", admin, nil)
 	if first.status != http.StatusOK || first.body["total"] != float64(450) || len(first.body["items"].([]any)) != 60 {
 		t.Fatalf("first page: %d %v", first.status, first.body["total"])
 	}
-	if calls.Load() != 1 || refused.Load() != 0 {
-		t.Fatalf("whole catalog must be read in one call: %d calls, %d refused", calls.Load(), refused.Load())
+	if calls.Load() != 1 {
+		t.Fatalf("whole catalog must be read in one call: %d calls", calls.Load())
 	}
 	next := do(t, env.h, http.MethodGet, "/api/v1/kinds/movies/items?limit=60&offset=60", admin, nil)
 	if next.status != http.StatusOK || len(next.body["items"].([]any)) != 60 {
@@ -85,19 +81,16 @@ func TestFederatedCatalogIsReadInOneCallAndCachedAcrossPages(t *testing.T) {
 	}
 }
 
-func TestFederatedCatalogPagesThroughOlderPeers(t *testing.T) {
+func TestFederatedCatalogPagesThroughShortPages(t *testing.T) {
 	env, peer, admin := pairedEnv(t)
-	calls, refused := catalogPeer(t, env, peer, 450, 200)
+	calls := catalogPeer(t, env, peer, 450, 200)
 
 	result := do(t, env.h, http.MethodGet, "/api/v1/kinds/movies/items", admin, nil)
 	if result.status != http.StatusOK || result.body["total"] != float64(450) || result.body["unavailableServers"] != float64(0) {
-		t.Fatalf("older peer: %d %v", result.status, result.body)
+		t.Fatalf("paged peer: %d %v", result.status, result.body)
 	}
-	if refused.Load() != 1 || calls.Load() != 3 {
-		t.Fatalf("expected one refused large page then 3 pages: %d refused, %d calls", refused.Load(), calls.Load())
-	}
-	if p, _ := env.srv.q.GetPeer(context.Background(), peer.id); p.ConsecutiveFailures != 0 {
-		t.Fatalf("the refused page must not count as a failure: %+v", p)
+	if calls.Load() != 3 {
+		t.Fatalf("expected 3 pages: %d calls", calls.Load())
 	}
 }
 

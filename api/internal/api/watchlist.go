@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -144,13 +143,7 @@ func (s *Server) fetchPeerWatchlist(ctx context.Context, peer store.Peer, userID
 		if err != nil {
 			return err
 		}
-		err = s.getPeerCatalog(ctx, peer.Url+"/api/v1/federation/watchlist", token, &response)
-		// A peer older than the watchlist cannot hold any entry for this user.
-		if errors.Is(err, errPeerNotFound) {
-			response.Items = nil
-			return nil
-		}
-		return err
+		return s.getPeerCatalog(ctx, peer.Url+"/api/v1/federation/watchlist", token, &response)
 	})
 	if err != nil {
 		return nil, err
@@ -196,19 +189,13 @@ func (s *Server) removeTitleFromWatchlist(ctx context.Context, userID uuid.UUID,
 		return err
 	}
 	_, _, err = fanOutPeers(ctx, s, "watchlist removal", func(ctx context.Context, peer store.Peer) (struct{}, error) {
-		if !title.PeersMayWatchlist[peer.ID] {
+		if !title.PeersWatchlist[peer.ID] {
 			return struct{}{}, nil
 		}
-		// A current peer removes every copy it holds from one of its items; an older one only removes the item named,
-		// so each copy is named.
+		// The peer removes every copy it holds of the title from one of its items.
 		for _, source := range title.Sources {
-			if source.ServerID != peer.ID {
-				continue
-			}
-			err := s.removePeerWatchlist(ctx, peer, userID, source.ItemID)
-			// A peer older than the watchlist holds no entry.
-			if err != nil && !errors.Is(err, errPeerNotFound) {
-				return struct{}{}, err
+			if source.ServerID == peer.ID {
+				return struct{}{}, s.removePeerWatchlist(ctx, peer, userID, source.ItemID)
 			}
 		}
 		return struct{}{}, nil
