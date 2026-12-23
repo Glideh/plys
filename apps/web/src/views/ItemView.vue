@@ -61,7 +61,7 @@ const actionsOpen = ref(false)
 const actionsMenu = ref<HTMLElement | null>(null)
 const actionsPanel = ref<HTMLElement | null>(null)
 // On narrow viewports the button can sit near the right edge: keep the menu on screen.
-const actionsPanelStyle = useMenuInViewport(actionsPanel, actionsOpen)
+useMenuInViewport(actionsPanel, actionsOpen)
 const route = useRoute()
 // Null when this server holds the item; otherwise the paired server the page is read from.
 const server = serverFromQuery(route.query)
@@ -550,8 +550,7 @@ async function onMatched(merged: boolean) {
                   v-if="actionsOpen"
                   ref="actionsPanel"
                   role="menu"
-                  :style="actionsPanelStyle"
-                  class="absolute left-0 z-20 mt-2 w-64 max-w-[calc(100vw-1rem)] rounded-lg bg-surface-800 p-1 shadow-lg ring-1 ring-white/10"
+                  class="absolute left-0 z-20 mt-2 w-64 rounded-lg bg-surface-800 p-1 shadow-lg ring-1 ring-white/10"
                   @click="actionsOpen = false"
                 >
                   <button

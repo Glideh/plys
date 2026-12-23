@@ -19,7 +19,7 @@ const { t } = useI18n()
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
-const panelStyle = useMenuInViewport(panel, open)
+useMenuInViewport(panel, open)
 
 function closeOnOutsideClick(event: PointerEvent) {
   if (root.value && !root.value.contains(event.target as Node)) open.value = false
@@ -56,7 +56,7 @@ onUnmounted(() => {
     >
       <Ellipsis class="size-5" aria-hidden="true" />
     </BaseButton>
-    <div v-if="open" ref="panel" role="menu" :style="panelStyle" class="absolute right-0 z-20 mt-2 w-56 max-w-[calc(100vw-1rem)] rounded-lg bg-surface-800 p-1 shadow-lg ring-1 ring-white/10">
+    <div v-if="open" ref="panel" role="menu" class="absolute right-0 z-20 mt-2 w-56 rounded-lg bg-surface-800 p-1 shadow-lg ring-1 ring-white/10">
       <button
         v-for="item in items"
         :key="item.label"

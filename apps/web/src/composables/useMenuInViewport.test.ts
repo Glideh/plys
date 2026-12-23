@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { viewportShift } from './useMenuInViewport'
+import { menuMaxWidth, viewportShift } from './useMenuInViewport'
 
 describe('viewportShift', () => {
   it('leaves a box that already fits untouched', () => {
@@ -21,5 +21,17 @@ describe('viewportShift', () => {
 
   it('honours a custom margin', () => {
     expect(viewportShift(200, 456, 360, 0)).toBe(-96)
+  })
+})
+
+describe('menuMaxWidth', () => {
+  it('leaves the margin on both sides of the width that excludes the scrollbar', () => {
+    // 320px window with a 15px classic scrollbar: clientWidth is 305, not the 320 of 100vw.
+    expect(menuMaxWidth(305)).toBe(289)
+    expect(viewportShift(8, 8 + menuMaxWidth(305), 305)).toBe(0)
+  })
+
+  it('never goes negative', () => {
+    expect(menuMaxWidth(10)).toBe(0)
   })
 })
