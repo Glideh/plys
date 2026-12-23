@@ -295,9 +295,7 @@ final class PlysApi {
                 URLQueryItem(name: "locale", value: locale), URLQueryItem(name: "selected", value: selected.joined(separator: ",")),
             ]
             if let library { items.append(URLQueryItem(name: "library", value: library)) }
-            var result = try decode(FilterOptions.self, try await request("kinds/\(kind.rawValue)/filters?\(queryString(items))"))
-            // Older servers and peers name withdrawn country codes with an empty label.
-            result.options = result.options.mapValues(namedFilterOptions)
+            let result = try decode(FilterOptions.self, try await request("kinds/\(kind.rawValue)/filters?\(queryString(items))"))
             for (key, options) in result.options { for option in options { filterLabels["\(key):\(option.id)"] = option.label } }
             return result
         }

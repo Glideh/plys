@@ -1,7 +1,7 @@
 import Foundation
 
-// The API contract of docs/openapi.yaml, as the Android apps read it: fields missing from older servers decode to
-// their default instead of failing the whole answer.
+// The API contract of docs/openapi.yaml, as the Android apps read it: optional fields the server leaves out decode to
+// their default; fields it always sends are required.
 
 extension KeyedDecodingContainer {
     /// The value at [key], or [fallback] when the server left it out or sent null.
@@ -16,7 +16,7 @@ struct User: Codable, Equatable {
     var locale: String
     /// Starts the next episode when one ends; shared with the web player.
     var autoplayNext: Bool
-    /// Track rules learnt from the user's choices, on any device; absent from older servers.
+    /// Track rules learnt from the user's choices, on any device.
     var trackPreferences: TrackPreferences
 
     init(id: String, username: String, locale: String = "en", autoplayNext: Bool = false, trackPreferences: TrackPreferences = TrackPreferences()) {
@@ -318,7 +318,7 @@ struct WatchlistItem: Decodable, Equatable, Identifiable {
     var source: ServerRef
     var year: Int? = nil
     var posterUrl: String? = nil
-    /// Groups the copies of a title; absent from older servers.
+    /// Groups the copies of a title.
     var tmdbId: Int? = nil
 
     init(from decoder: Decoder) throws {
@@ -329,7 +329,7 @@ struct WatchlistItem: Decodable, Equatable, Identifiable {
         source = try c.decode(ServerRef.self, forKey: .source)
         year = try c.decodeIfPresent(Int.self, forKey: .year)
         posterUrl = try c.decodeIfPresent(String.self, forKey: .posterUrl)
-        tmdbId = try c.decodeIfPresent(Int.self, forKey: .tmdbId)
+        tmdbId = try c.decode(Int?.self, forKey: .tmdbId)
     }
 
     private enum CodingKeys: String, CodingKey { case id, kind, title, source, year, posterUrl, tmdbId }
@@ -363,7 +363,7 @@ struct TitleSources: Decodable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         sources = try c.value(.sources, [])
-        inWatchlist = try c.value(.inWatchlist, false)
+        inWatchlist = try c.decode(Bool.self, forKey: .inWatchlist)
     }
 
     private enum CodingKeys: String, CodingKey { case sources, inWatchlist }
@@ -485,12 +485,6 @@ let searchOnlyFilters: Set<String> = ["actors", "creators", "countries"]
 
 /// How long the whole list of a short filter category (genres, languages) is reused once read.
 let filterCacheSeconds: TimeInterval = 24 * 60 * 60
-
-/// Drops entries without an ID and names the unnamed ones by their ID, so no blank entry is ever listed.
-func namedFilterOptions(_ options: [FilterOption]) -> [FilterOption] {
-    options.filter { !$0.id.trimmingCharacters(in: .whitespaces).isEmpty }
-        .map { $0.label.trimmingCharacters(in: .whitespaces).isEmpty ? FilterOption(id: $0.id, label: $0.id) : $0 }
-}
 
 private func foldFilterText(_ text: String) -> String {
     text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased()
@@ -650,7 +644,7 @@ struct Version: Codable, Equatable, Hashable {
     var colorTransfer: String = ""
     /// File size in bytes.
     var size: Int64 = 0
-    /// Subtitles downloaded online for this file; absent from older servers.
+    /// Subtitles downloaded online for this file.
     var externalSubtitles: [ExternalSubtitle] = []
 
     init(id: String, label: String = "", durationSeconds: Double? = nil, error: String? = nil, audio: [MediaTrack] = [],
@@ -682,7 +676,7 @@ struct Version: Codable, Equatable, Hashable {
         videoCodec = try c.value(.videoCodec, "")
         colorTransfer = try c.value(.colorTransfer, "")
         size = try c.value(.size, 0)
-        externalSubtitles = try c.value(.externalSubtitles, [])
+        externalSubtitles = try c.decode([ExternalSubtitle].self, forKey: .externalSubtitles)
     }
 }
 
@@ -698,7 +692,7 @@ struct VersionChoice: Equatable {
     var version: Version
 }
 
-// id is the TMDB person, the value of the actors and creators filters; absent from older servers or metadata.
+// id is the TMDB person, the value of the actors and creators filters; absent when unknown.
 struct CastMember: Codable, Equatable, Hashable {
     var name: String
     var character: String = ""
@@ -837,27 +831,24 @@ struct ItemDetail: Decodable, Equatable {
     var positionSeconds: Double = 0
     var watched: Bool = false
     var resumeSelection: PlaybackSelection? = nil
-    /// Whether the server knows resume selections: older ones refuse a selection in progress reports.
-    var supportsResumeSelection: Bool = false
     var playTarget: PlayTarget? = nil
     var next: PlayTarget? = nil
     var cast: [CastMember] = []
-    var directors: [String] = []
-    // Absent from older servers and empty until the title's metadata is refreshed: fall back to directors.
+    /// Directors or creators with their picture.
     var directorCredits: [CastMember] = []
     var seasonNumber: Int? = nil
     var episodeNumber: Int? = nil
     var originalTitle: String? = nil
-    /// TMDB code of the original language; episodes carry their series'. Absent from older servers.
+    /// TMDB code of the original language; episodes carry their series'.
     var originalLanguage: String? = nil
     var tagline: String? = nil
     var runtimeMinutes: Int? = nil
     var rating: Double? = nil
-    /// IMDb public rating (0–10) from IMDb's daily dataset; absent from older servers.
+    /// IMDb public rating (0–10) from IMDb's daily dataset.
     var imdbRating: Double? = nil
     var genres: [String] = []
     var backdropUrl: String? = nil
-    /// Title logo shown while paused; episodes carry their series'. Absent from older servers.
+    /// Title logo shown while paused; episodes carry their series'.
     var logoUrl: String? = nil
     var thumbUrl: String? = nil
     /// Series then season for an episode.
@@ -866,15 +857,15 @@ struct ItemDetail: Decodable, Equatable {
     var inWatchlist: Bool = false
     /// Groups the copies of a title held by several libraries or servers.
     var tmdbId: Int? = nil
-    /// TMDB saga of a movie; absent from older servers.
+    /// TMDB saga of a movie.
     var tmdbCollectionId: Int? = nil
-    /// TMDB language used to enrich this copy; absent when unknown or on older servers.
+    /// TMDB language used to enrich this copy; absent when unknown.
     var metadataLanguage: String? = nil
     /// The copies of a top-level title across the servers, sent by the user's own server for its items only.
     var sources: [ServerRef] = []
     /// Subtitles can be searched online for the versions of this item.
     var subtitleSearch: Bool = false
-    /// Other titles an administrator grouped with this movie or video, in release order; absent from older servers.
+    /// Other titles an administrator grouped with this movie or video, in release order.
     var collection: [ItemCard] = []
 
     init(id: String, kind: String, title: String, versions: [Version] = [], children: [ChildItem] = [], positionSeconds: Double = 0,
@@ -907,38 +898,36 @@ struct ItemDetail: Decodable, Equatable {
         children = try c.value(.children, [])
         positionSeconds = try c.value(.positionSeconds, 0)
         watched = try c.value(.watched, false)
-        resumeSelection = try c.decodeIfPresent(PlaybackSelection.self, forKey: .resumeSelection)
-        supportsResumeSelection = c.contains(.resumeSelection)
+        resumeSelection = try c.decode(PlaybackSelection?.self, forKey: .resumeSelection)
         playTarget = try c.decodeIfPresent(PlayTarget.self, forKey: .playTarget)
         next = try c.decodeIfPresent(PlayTarget.self, forKey: .next)
         cast = try c.value(.cast, [])
-        directors = try c.value(.directors, [])
-        directorCredits = try c.value(.directorCredits, [])
+        directorCredits = try c.decode([CastMember].self, forKey: .directorCredits)
         seasonNumber = try c.decodeIfPresent(Int.self, forKey: .seasonNumber)
         episodeNumber = try c.decodeIfPresent(Int.self, forKey: .episodeNumber)
         originalTitle = try c.decodeIfPresent(String.self, forKey: .originalTitle)
-        originalLanguage = try c.decodeIfPresent(String.self, forKey: .originalLanguage)
+        originalLanguage = try c.decode(String?.self, forKey: .originalLanguage)
         tagline = try c.decodeIfPresent(String.self, forKey: .tagline)
         runtimeMinutes = try c.decodeIfPresent(Int.self, forKey: .runtimeMinutes)
         rating = try c.decodeIfPresent(Double.self, forKey: .rating)
-        imdbRating = try c.decodeIfPresent(Double.self, forKey: .imdbRating)
+        imdbRating = try c.decode(Double?.self, forKey: .imdbRating)
         genres = try c.value(.genres, [])
         backdropUrl = try c.decodeIfPresent(String.self, forKey: .backdropUrl)
-        logoUrl = try c.decodeIfPresent(String.self, forKey: .logoUrl)
+        logoUrl = try c.decode(String?.self, forKey: .logoUrl)
         thumbUrl = try c.decodeIfPresent(String.self, forKey: .thumbUrl)
         ancestors = try c.value(.ancestors, [])
-        inWatchlist = try c.value(.inWatchlist, false)
+        inWatchlist = try c.decode(Bool.self, forKey: .inWatchlist)
         tmdbId = try c.decodeIfPresent(Int.self, forKey: .tmdbId)
-        tmdbCollectionId = try c.decodeIfPresent(Int.self, forKey: .tmdbCollectionId)
+        tmdbCollectionId = try c.decode(Int?.self, forKey: .tmdbCollectionId)
         metadataLanguage = try c.decodeIfPresent(String.self, forKey: .metadataLanguage)
         sources = try c.value(.sources, [])
         subtitleSearch = try c.value(.subtitleSearch, false)
-        collection = try c.value(.collection, [])
+        collection = try c.decode([ItemCard].self, forKey: .collection)
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, kind, title, overview, year, posterUrl, versions, children, positionSeconds, watched, resumeSelection, playTarget, next,
-             cast, directors, directorCredits, seasonNumber, episodeNumber, originalTitle, originalLanguage, tagline, runtimeMinutes,
+             cast, directorCredits, seasonNumber, episodeNumber, originalTitle, originalLanguage, tagline, runtimeMinutes,
              rating, imdbRating, genres, backdropUrl, logoUrl, thumbUrl, ancestors, inWatchlist, tmdbId, tmdbCollectionId,
              metadataLanguage, sources, subtitleSearch, collection
     }
@@ -946,7 +935,6 @@ struct ItemDetail: Decodable, Equatable {
     /// Movies, series and videos can be watchlisted; seasons, episodes and parts cannot.
     var canWatchlist: Bool { ancestors.isEmpty && ["movie", "series", "video"].contains(kind) }
     var playableVersion: Version? { versions.first { $0.error == nil } }
-    var directorPeople: [CastMember] { directorCredits.isEmpty ? directors.map { CastMember(name: $0) } : directorCredits }
 }
 
 struct ClientCaps: Encodable, Equatable {
@@ -955,7 +943,7 @@ struct ClientCaps: Encodable, Equatable {
     var hdr: Bool = false
     var maxHeight: Int = 1080
     var preferredAudioCodec: String = ""
-    /// Bandwidth limit in bits per second, left out when unset: servers older than it refuse unknown fields.
+    /// Bandwidth limit in bits per second, left out when unset.
     var maxBitrate: Int64? = nil
 }
 
@@ -965,7 +953,6 @@ struct PlaybackRequest: Encodable {
     var caps: ClientCaps
     var audioIndex: Int?
     var subtitleIndex: Int?
-    // Left out when unset: servers older than online subtitles refuse unknown fields.
     var externalSubtitleId: String?
 }
 
@@ -977,7 +964,7 @@ struct PlaybackSession: Decodable, Equatable {
     var subtitleUrl: String? = nil
     var burnedSubtitle: Bool = false
     var copyVideo: Bool? = nil
-    /// Expected stream bitrate in bits per second; absent when only measuring can tell, or from older servers.
+    /// Expected stream bitrate in bits per second; absent when only measuring can tell.
     var bitrate: Int64? = nil
     /// Height of the picture sent.
     var height: Int? = nil

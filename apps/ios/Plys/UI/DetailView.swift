@@ -154,8 +154,8 @@ struct DetailView: View {
                     if !item.cast.isEmpty {
                         PeopleRail(title: L("cast"), people: item.cast, source: state.source) { model.openPerson(item, category: "actors", person: $0) }
                     }
-                    if !item.directorPeople.isEmpty {
-                        PeopleRail(title: L(item.kind == "series" ? "creators_title" : "directors_title"), people: item.directorPeople, source: state.source) {
+                    if !item.directorCredits.isEmpty {
+                        PeopleRail(title: L(item.kind == "series" ? "creators_title" : "directors_title"), people: item.directorCredits, source: state.source) {
                             model.openPerson(item, category: "creators", person: $0)
                         }
                     }

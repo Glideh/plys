@@ -240,7 +240,6 @@ final class FilterTests: XCTestCase {
         let options = [FilterOption(id: "1", label: "Comédie"), FilterOption(id: "2", label: "Drame"), FilterOption(id: "3", label: "Action")]
         XCTAssertEqual(searchFilterOptions(options, query: "come", selected: []).map(\.id), ["1"])
         XCTAssertEqual(searchFilterOptions(options, query: "", selected: ["3"]).map(\.id), ["3", "1", "2"])
-        XCTAssertEqual(namedFilterOptions([FilterOption(id: "", label: "x"), FilterOption(id: "XK", label: " ")]), [FilterOption(id: "XK", label: "XK")])
     }
 
     func testPersonCatalogQuery() {
@@ -284,13 +283,6 @@ final class SubtitleStyleTests: XCTestCase {
     func testStoredStyleIsReadBack() {
         let stored = defaults(["subtitle_size": "xlarge", "subtitle_weight": "bold", "subtitle_background": "outline-thick"])
         XCTAssertEqual(SubtitleStyle.read(stored), SubtitleStyle(size: .xlarge, weight: .bold, background: .outlineThick))
-    }
-
-    func testOlderStylesKeepExtraBoldAndTheirBackground() {
-        // Before the weights and the outline thicknesses: the outline becomes the thin one, the box stays.
-        XCTAssertEqual(SubtitleStyle.read(defaults(["subtitle_size": "large", "subtitle_background": "outline"])),
-                       SubtitleStyle(size: .large, weight: .extrabold, background: .outlineThin))
-        XCTAssertEqual(SubtitleStyle.read(defaults(["subtitle_background": "box"])), SubtitleStyle(background: .box))
     }
 
     func testMissingOrUnknownValuesFallBackToTheDefault() {
