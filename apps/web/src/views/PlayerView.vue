@@ -529,12 +529,13 @@ function pickExternal(sub: ExternalSubtitle) {
         <h1 class="min-w-0 flex-1 truncate text-lg font-semibold">
           {{ title }}<span v-if="titleYear" class="ml-2 font-normal text-slate-300">{{ titleYear }}</span>
         </h1>
-        <span v-if="endsAt" class="text-sm whitespace-nowrap text-slate-200">{{ t('player.endsAt', { time: endsAt }) }}</span>
-        <span v-if="mode" class="rounded-full bg-white/10 px-3 py-1 text-xs text-slate-200">{{ [mode, streamInfo].filter(Boolean).join(' · ') }}</span>
+        <span v-if="mode" class="hidden shrink-0 rounded-full bg-white/10 px-3 py-1 text-xs text-slate-200 md:inline" data-testid="player-mode">{{ [mode, streamInfo].filter(Boolean).join(' · ') }}</span>
       </header>
 
       <footer ref="controlsFooter" class="pointer-events-auto bg-gradient-to-t from-black/85 to-transparent px-4 pt-12 pb-4 sm:px-6">
         <p v-if="subtitleNote" class="mb-2 text-sm text-slate-300">{{ subtitleNote }}</p>
+
+        <p v-if="endsAt" class="mb-1 text-right text-sm text-slate-200" data-testid="player-ends-at">{{ t('player.endsAt', { time: endsAt }) }}</p>
 
         <div class="relative h-5">
           <div class="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-white/20">
@@ -555,15 +556,15 @@ function pickExternal(sub: ExternalSubtitle) {
           />
         </div>
 
-        <div class="mt-1 flex items-center gap-1 sm:gap-2">
+        <div class="relative mt-1 flex items-center gap-1 sm:gap-2">
           <button type="button" class="rounded-full p-2 hover:bg-white/15" :aria-label="paused ? t('player.play') : t('player.pause')" @click="player.togglePlay">
             <svg v-if="paused" viewBox="0 0 24 24" class="size-7" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
             <svg v-else viewBox="0 0 24 24" class="size-7" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
           </button>
-          <button type="button" class="rounded-full p-2 text-sm font-semibold hover:bg-white/15" :aria-label="t('player.back10')" @click="player.skip(-10)">
+          <button type="button" class="hidden rounded-full p-2 text-sm font-semibold hover:bg-white/15 sm:block" :aria-label="t('player.back10')" @click="player.skip(-10)">
             <svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><text x="8.2" y="15.5" font-size="7" fill="currentColor" stroke="none" font-weight="700">10</text></svg>
           </button>
-          <button type="button" class="rounded-full p-2 hover:bg-white/15" :aria-label="t('player.forward10')" @click="player.skip(10)">
+          <button type="button" class="hidden rounded-full p-2 hover:bg-white/15 sm:block" :aria-label="t('player.forward10')" @click="player.skip(10)">
             <svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /><text x="8.2" y="15.5" font-size="7" fill="currentColor" stroke="none" font-weight="700">10</text></svg>
           </button>
 
@@ -587,7 +588,7 @@ function pickExternal(sub: ExternalSubtitle) {
             />
           </div>
 
-          <span class="ml-1 text-sm tabular-nums text-slate-200">{{ formatClock(shown) }} / {{ formatClock(total) }}</span>
+          <span class="ml-1 text-sm whitespace-nowrap tabular-nums text-slate-200">{{ formatClock(shown) }} / {{ formatClock(total) }}</span>
           <button v-if="item?.next" type="button" class="rounded-full p-2 hover:bg-white/15" :aria-label="t('player.next')" :title="t('player.next')" @click="playNext">
             <svg viewBox="0 0 24 24" class="size-6" fill="currentColor"><path d="M6 5v14l9-7zM17 5h2v14h-2z" /></svg>
           </button>
@@ -596,20 +597,23 @@ function pickExternal(sub: ExternalSubtitle) {
             type="button"
             role="switch"
             :aria-checked="autoplayNext"
+            :aria-label="t('player.autoplay')"
             :title="t('player.autoplayHelp')"
-            class="rounded-full px-2.5 py-1 text-xs font-semibold transition"
+            class="flex items-center gap-1 rounded-full p-1.5 text-xs font-semibold transition md:px-2.5 md:py-1"
             :class="autoplayNext ? 'bg-accent-500 text-surface-950' : 'bg-white/10 text-slate-300 hover:bg-white/20'"
             @click="toggleAutoplay"
           >
-            {{ t('player.autoplay') }}
+            <svg viewBox="0 0 24 24" class="size-4 md:hidden" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4" /><path d="M3 11v-1a4 4 0 0 1 4-4h14" /><path d="M7 22l-4-4 4-4" /><path d="M21 13v1a4 4 0 0 1-4 4H3" /></svg>
+            <span class="hidden md:inline">{{ t('player.autoplay') }}</span>
           </button>
           <span class="flex-1" />
 
-          <div v-if="version && version.audio.length > 1" class="relative">
-            <button type="button" class="rounded-full px-3 py-2 text-sm hover:bg-white/15" :aria-expanded="menu === 'audio'" @click="toggleMenu('audio')">
-              {{ t('player.audio') }}
+          <div v-if="version && version.audio.length > 1" class="sm:relative">
+            <button type="button" class="rounded-full p-2 text-sm hover:bg-white/15 md:px-3" :aria-label="t('player.audio')" :title="t('player.audio')" :aria-expanded="menu === 'audio'" @click="toggleMenu('audio')">
+              <svg viewBox="0 0 24 24" class="size-6 md:hidden" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18v-6a9 9 0 0 1 18 0v6" /><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z" /></svg>
+              <span class="hidden md:inline">{{ t('player.audio') }}</span>
             </button>
-            <ul v-if="menu === 'audio'" class="absolute right-0 bottom-full mb-2 max-h-80 w-72 overflow-y-auto rounded-xl bg-surface-900/95 p-1 shadow-2xl ring-1 ring-white/10 backdrop-blur" role="menu">
+            <ul v-if="menu === 'audio'" class="absolute right-0 bottom-full mb-2 max-h-80 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl bg-surface-900/95 p-1 shadow-2xl ring-1 ring-white/10 backdrop-blur" role="menu">
               <li v-for="a in version.audio" :key="a.index" role="none">
                 <button type="button" role="menuitemradio" :aria-checked="a.index === audioIndex" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-white/10" @click="pick('audio', a.index)">
                   <span class="w-4 text-accent-400">{{ a.index === audioIndex ? '✓' : '' }}</span>{{ trackLabel(a, true) }}
@@ -618,11 +622,12 @@ function pickExternal(sub: ExternalSubtitle) {
             </ul>
           </div>
 
-          <div v-if="hasSubtitleMenu" class="relative">
-            <button type="button" class="rounded-full px-3 py-2 text-sm hover:bg-white/15" :aria-expanded="menu === 'subtitles'" @click="toggleMenu('subtitles')">
-              {{ t('player.subtitles') }}
+          <div v-if="hasSubtitleMenu" class="sm:relative">
+            <button type="button" class="rounded-full p-2 text-sm hover:bg-white/15 md:px-3" :aria-label="t('player.subtitles')" :title="t('player.subtitles')" :aria-expanded="menu === 'subtitles'" @click="toggleMenu('subtitles')">
+              <svg viewBox="0 0 24 24" class="size-6 md:hidden" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M6 15h4M14 15h4M6 11h8M16 11h2" /></svg>
+              <span class="hidden md:inline">{{ t('player.subtitles') }}</span>
             </button>
-            <ul v-if="menu === 'subtitles'" class="absolute right-0 bottom-full mb-2 max-h-80 w-72 overflow-y-auto rounded-xl bg-surface-900/95 p-1 shadow-2xl ring-1 ring-white/10 backdrop-blur" role="menu">
+            <ul v-if="menu === 'subtitles'" class="absolute right-0 bottom-full mb-2 max-h-80 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl bg-surface-900/95 p-1 shadow-2xl ring-1 ring-white/10 backdrop-blur" role="menu">
               <li role="none">
                 <button type="button" role="menuitemradio" :aria-checked="subtitleIndex === null && externalSubtitleId === null" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-white/10" @click="pick('subtitles', null)">
                   <span class="w-4 text-accent-400">{{ subtitleIndex === null && externalSubtitleId === null ? '✓' : '' }}</span>{{ t('player.subtitlesOff') }}
@@ -704,11 +709,12 @@ function pickExternal(sub: ExternalSubtitle) {
             </ul>
           </div>
 
-          <div class="relative">
-            <button type="button" class="rounded-full px-3 py-2 text-sm hover:bg-white/15" :aria-expanded="menu === 'quality'" @click="toggleMenu('quality')">
-              {{ t('player.quality') }}
+          <div class="sm:relative">
+            <button type="button" class="rounded-full p-2 text-sm hover:bg-white/15 md:px-3" :aria-label="t('player.quality')" :title="t('player.quality')" :aria-expanded="menu === 'quality'" @click="toggleMenu('quality')">
+              <svg viewBox="0 0 24 24" class="size-6 md:hidden" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" /></svg>
+              <span class="hidden md:inline">{{ t('player.quality') }}</span>
             </button>
-            <div v-if="menu === 'quality'" class="absolute right-0 bottom-full mb-2 w-72 rounded-xl bg-surface-900/95 p-1 shadow-2xl ring-1 ring-white/10 backdrop-blur">
+            <div v-if="menu === 'quality'" class="absolute right-0 bottom-full mb-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl bg-surface-900/95 p-1 shadow-2xl ring-1 ring-white/10 backdrop-blur">
               <dl class="space-y-1 border-b border-white/10 px-3 pt-2 pb-2.5 text-xs">
                 <div class="flex justify-between gap-3">
                   <dt class="text-slate-400">{{ t('player.detectedBandwidth') }}</dt>
