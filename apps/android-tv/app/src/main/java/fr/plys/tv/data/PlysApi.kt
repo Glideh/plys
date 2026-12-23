@@ -35,7 +35,7 @@ import kotlin.coroutines.resumeWithException
 
 enum class Failure {
     URL, NETWORK, CREDENTIALS, SESSION, SETUP, DEVICE_LOGIN, BUSY, RATE_LIMITED, NOT_FOUND, HOME_UNAVAILABLE, SUBTITLES, SUBTITLES_QUOTA,
-    SUBTITLES_ONLINE, STORAGE, RESPONSE, SERVER,
+    SUBTITLES_ONLINE, STORAGE, RESPONSE, SERVER, NOT_PLYS,
 }
 
 class ClientException(val failure: Failure, val status: Int = 0, cause: Throwable? = null) :
@@ -83,6 +83,8 @@ class PlysApi(
         .connectionPool(ConnectionPool(5, 30, TimeUnit.SECONDS))
         .build(),
     private val clock: () -> Long = System::currentTimeMillis,
+    // Sign-in first checks the server: an address that never answers must fail quickly, not after every timeout.
+    private val probeTimeoutMillis: Long = 10_000,
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -131,8 +133,31 @@ class PlysApi(
         synchronized(filterCache) { filterCache.clear() }
         localServerId = null
         base = serverUrl(server)
-        val setup = decode<SetupStatus>(request("setup/status", authenticated = false))
+        val setup = probe()
         if (setup.needsSetup) throw ClientException(Failure.SETUP)
+    }
+
+    /**
+     * Reads the setup status of a server not yet known to answer: a silent address is a network failure,
+     * and anything that does not answer like Plys (another site, a redirect, a missing API) is [Failure.NOT_PLYS].
+     */
+    private suspend fun probe(): SetupStatus {
+        val text = try {
+            withTimeoutOrNull(probeTimeoutMillis) { request("setup/status", authenticated = false) }
+                ?: throw ClientException(Failure.NETWORK)
+        } catch (error: ClientException) {
+            throw when {
+                error.failure == Failure.NETWORK || error.failure == Failure.RATE_LIMITED -> error
+                // A proxy in front of a stopped server answers 502, 503 or 504.
+                error.status in 502..504 -> ClientException(Failure.NETWORK, error.status, error)
+                else -> ClientException(Failure.NOT_PLYS, error.status, error)
+            }
+        }
+        return try {
+            decode<SetupStatus>(text)
+        } catch (error: ClientException) {
+            throw ClientException(Failure.NOT_PLYS, cause = error)
+        }
     }
 
     /** Starts a sign-in approved from a phone; [pollDeviceLogin] then waits for the approval. */

@@ -122,6 +122,7 @@
     <string name="next_episode">Próximo episódio</string>
     <string name="unavailable">Nenhuma versão reproduzível está disponível.</string>
     <string name="error_network">Não foi possível acessar o servidor. Verifique o endereço e sua conexão.</string>
+    <string name="error_not_plys">Nenhum servidor Plys responde neste endereço. Verifique-o, incluindo HTTP ou HTTPS.</string>
     <string name="error_credentials">Nome de usuário ou senha inválidos.</string>
     <string name="error_session">Sessão expirada. Entre novamente.</string>
     <string name="error_setup">Inicialize o servidor pelo cliente web antes de entrar na sua TV.</string>

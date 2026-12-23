@@ -191,6 +191,40 @@ class PlysApiTest {
         assertNull(store.value)
     }
 
+    @Test fun `a server that never answers fails quickly instead of waiting for every timeout`() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val silent = PlysApi(store, probeTimeoutMillis = 300)
+        val started = System.nanoTime()
+        val error = assertThrows(ClientException::class.java) {
+            runBlocking { silent.login(server.url("/").toString(), "viewer", "password") }
+        }
+        assertEquals(Failure.NETWORK, error.failure)
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 5_000)
+        assertNull(store.value)
+    }
+
+    @Test fun `an address that does not answer like Plys is reported as such`() = runBlocking {
+        listOf(
+            MockResponse().setResponseCode(200).setHeader("Content-Type", "text/html").setBody("<html>Welcome</html>"),
+            MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody("{}"),
+            MockResponse().setResponseCode(404).setBody("Not found"),
+            MockResponse().setResponseCode(301).setHeader("Location", "https://elsewhere.test/"),
+        ).forEach { response ->
+            server.enqueue(response)
+            val error = assertThrows(ClientException::class.java) {
+                runBlocking { api.startDeviceLogin(server.url("/").toString()) }
+            }
+            assertEquals(Failure.NOT_PLYS, error.failure)
+        }
+        server.enqueue(MockResponse().setResponseCode(502))
+        val error = assertThrows(ClientException::class.java) {
+            runBlocking { api.login(server.url("/").toString(), "viewer", "password") }
+        }
+        assertEquals(Failure.NETWORK, error.failure)
+        assertNull(store.value)
+    }
+
     @Test fun `concurrent requests rotate only once and retry with new access token`() = runBlocking {
         login()
         json("""{"code":"expired"}""", 401)

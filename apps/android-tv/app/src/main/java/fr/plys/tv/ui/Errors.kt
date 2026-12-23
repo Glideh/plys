@@ -22,4 +22,5 @@ fun Context.errorMessage(error: ClientException): String = when (error.failure) 
     Failure.STORAGE -> getString(R.string.error_storage)
     Failure.RESPONSE -> getString(R.string.error_response)
     Failure.SERVER -> getString(R.string.error_server, error.status)
+    Failure.NOT_PLYS -> getString(R.string.error_not_plys)
 }

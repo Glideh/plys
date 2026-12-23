@@ -121,6 +121,7 @@
     <string name="next_episode">Next episode</string>
     <string name="unavailable">No playable version is available.</string>
     <string name="error_network">Cannot reach the server. Check its address and your connection.</string>
+    <string name="error_not_plys">No Plys server answers at this address. Check it, including HTTP or HTTPS.</string>
     <string name="error_credentials">Invalid username or password.</string>
     <string name="error_session">Session expired. Please sign in again.</string>
     <string name="error_setup">Initialize the server using the web client before signing in on your TV.</string>
