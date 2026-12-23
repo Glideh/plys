@@ -298,7 +298,7 @@ fun PeopleRow(title: Int, people: List<CastMember>, api: PlysApi, source: Server
                 else action.focusable(),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.size(76.dp).clip(CircleShape)
-                    .border(if (focused) 3.dp else 1.dp, if (focused) Plys.Accent300 else Plys.Hairline, CircleShape)) {
+                    .border(if (focused) FocusRingWidth else 1.dp, if (focused) Plys.Accent300 else Plys.Hairline, CircleShape)) {
                     // Pictures are portraits: crop them to fill the disc.
                     if (person.photoUrl != null) coil.compose.AsyncImage(model = api.posterUrl(person.photoUrl, source), contentDescription = null,
                         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant), contentScale = androidx.compose.ui.layout.ContentScale.Crop)

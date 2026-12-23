@@ -71,7 +71,7 @@ import fr.plys.tv.data.Library
 import fr.plys.tv.data.MIN_SEARCH_LENGTH
 import fr.plys.tv.data.SearchGroup
 
-// Focused tiles grow and draw a border and a shadow: rows keep this room around them so nothing is clipped,
+// Focused tiles draw a ring and a glow: rows keep this room around them so nothing is clipped,
 // and every element of the screen starts at the same horizontal gutter.
 val FocusGutter = 16.dp
 val RowFocusPadding = PaddingValues(horizontal = FocusGutter, vertical = FocusGutter)

@@ -3,6 +3,8 @@ import type fr from './fr'
 export default {
   app: { name: 'Plys', tagline: 'Your personal film library', serverVersion: 'Server {version}', updateAvailable: 'Update available: {version}' },
   common: {
+    showMore: 'Show more',
+    showLess: 'Show less',
     username: 'Username',
     password: 'Password',
     language: 'Language',
@@ -51,7 +53,7 @@ export default {
     remaining: '{time} left',
     emptyNextUp: 'No episodes to watch next.',
   },
-  nav: { admin: 'Administration', profile: 'Profile', search: 'Search', closeSearch: 'Close search' },
+  nav: { admin: 'Administration', profile: 'Profile', search: 'Search', closeSearch: 'Close search', searchIn: 'Search in {label}', searchLibrary: 'This library', searchAll: 'All of Plys', searchScope: 'Search in' },
   profile: {
     title: 'My profile',
     subtitle: 'Settings for your account.',
@@ -140,6 +142,8 @@ export default {
   },
   catalog: {
     search: 'Search…',
+    searchingFor: 'Matching “{query}”',
+    clearSearch: 'Clear the search “{query}”',
     sort: 'Sort by',
     sorts: { title: 'Title', year: 'Year', added: 'Date added', rating: 'TMDB rating', imdbRating: 'IMDb rating', watched: 'Date watched', duration: 'Duration' },
     reverseSort: 'Reverse order',
@@ -527,7 +531,9 @@ export default {
     versionMismatch: 'Local version: {local}. The major version must match.',
     status: { compatible: 'Compatible', incompatible: 'Incompatible', unverified: 'Unverified', offline: 'Offline', paused: 'Paused' },
     offlineHelp: 'Checked automatically in the background.',
-    lastSeen: 'Last seen {date}',
+    lastSeen: 'Last seen',
+    address: 'Address',
+    version: 'Version',
     pausedHelp: 'Left out of the catalog, the home page and searches until resumed.',
     pause: 'Pause',
     resume: 'Resume',

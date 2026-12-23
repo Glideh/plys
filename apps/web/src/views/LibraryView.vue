@@ -6,6 +6,7 @@ import { librariesApi, type Library } from '@/api/libraries'
 import CatalogGrid from '@/components/CatalogGrid.vue'
 import CatalogFilters from '@/components/CatalogFilters.vue'
 import SortControl from '@/components/SortControl.vue'
+import SearchTermChip from '@/components/SearchTermChip.vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import LibraryTabs from '@/components/LibraryTabs.vue'
 import { useCatalogList } from '@/composables/useCatalogList'
@@ -46,14 +47,8 @@ onMounted(async () => {
         </RouterLink>
         <h1 v-if="library" class="text-3xl font-bold tracking-tight break-words">{{ library.name }}</h1>
         <p v-if="library" class="mt-1 text-sm text-slate-500">{{ t('catalog.count', total) }}</p>
+        <SearchTermChip v-model="query" class="mt-2" />
       </div>
-      <input
-        v-model="query"
-        type="search"
-        :placeholder="t('catalog.search')"
-        :aria-label="t('catalog.search')"
-        class="w-full rounded-lg border border-white/10 bg-surface-800 px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/30 focus:outline-none sm:w-64"
-      />
       <SortControl v-model:sort="sort" v-model:reverse="reverse" />
       <CatalogFilters v-if="library && library.kind !== 'other'" v-model="filters" :kind="library.kind" :library="id" />
     </header>

@@ -194,7 +194,7 @@ fun SearchField(
     Box(
         modifier.height(height)
             .background(if (focused) Plys.Surface700 else Plys.Surface800, Plys.Small)
-            .border(if (focused) 2.dp else 1.dp, if (focused) Plys.Accent400 else Plys.Hairline, Plys.Small)
+            .border(if (focused) FocusRingWidth else 1.dp, if (focused) Plys.Accent300 else Plys.Hairline, Plys.Small)
             .focusRequester(box)
             .rememberedFocus()
             .onFocusChanged { focused = it.hasFocus }
@@ -260,7 +260,7 @@ fun CatalogToolbar(
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = FocusGutter),
-            // Spans the grid's gutters, so the chips line up with the cards and are not clipped when scaled by focus.
+            // Spans the grid's gutters, so the chips line up with the cards and their focus glow is not clipped.
             modifier = Modifier.padding(vertical = 4.dp).layout { measurable, constraints ->
                 val gutter = FocusGutter.roundToPx()
                 val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + 2 * gutter, maxWidth = constraints.maxWidth + 2 * gutter))

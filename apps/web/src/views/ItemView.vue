@@ -9,6 +9,7 @@ import { personCatalogRoute } from '@/api/catalogFilters'
 import { loadLocalServer, localServerId, serverApi, serverFromQuery, serverQuery, type ServerRef } from '@/api/federation'
 import { watchlistApi } from '@/api/watchlist'
 import BaseButton from '@/components/BaseButton.vue'
+import CollapsibleText from '@/components/CollapsibleText.vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import CollectionDialog from '@/components/CollectionDialog.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -439,7 +440,7 @@ async function onMatched(merged: boolean) {
           <div class="absolute inset-0 bg-gradient-to-r from-surface-950 via-surface-950/60 to-transparent" />
         </div>
 
-        <div class="mx-auto flex max-w-screen-xl flex-col gap-8 px-4 pt-10 pb-12 sm:px-8 md:flex-row md:items-end">
+        <div class="mx-auto flex max-w-screen-xl flex-col gap-8 px-4 pt-10 pb-12 sm:px-8 md:flex-row md:items-start">
           <img
             v-if="poster"
             :src="poster"
@@ -480,7 +481,7 @@ async function onMatched(merged: boolean) {
               </span>
             </p>
             <p v-if="item.tagline" class="mt-4 text-lg text-slate-300 italic">{{ item.tagline }}</p>
-            <p v-if="item.overview" class="mt-3 max-w-3xl leading-relaxed text-slate-300">{{ item.overview }}</p>
+            <CollapsibleText v-if="item.overview" :text="item.overview" class="mt-3 max-w-3xl leading-relaxed text-slate-300" />
 
             <div class="mt-6 flex flex-wrap items-center gap-3">
               <!-- When resuming, the restart choice is attached to the play button so both clearly open the player. -->

@@ -77,6 +77,12 @@ async function togglePause(peer: Peer) {
   }
 }
 
+function statusClass(peer: Peer) {
+  if (peer.status === 'compatible') return 'bg-emerald-500/15 text-emerald-300'
+  if (peer.status === 'paused') return 'bg-white/5 text-slate-300'
+  return 'bg-amber-500/15 text-amber-300'
+}
+
 function formatDate(value: string) {
   return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
@@ -119,16 +125,25 @@ onMounted(load)
       {{ t('servers.empty') }}
     </p>
     <ul v-else class="divide-y divide-white/5 rounded-2xl border border-white/5 bg-surface-900">
-      <li v-for="peer in peers" :key="peer.id" class="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 sm:px-5">
-        <div class="min-w-0 flex-1 basis-60">
-          <p class="font-medium wrap-break-word text-slate-100">
-            {{ peer.displayName }}
-            <span v-if="peer.alias" class="ml-1 text-xs font-normal text-slate-500">{{ t('aliases.original', { name: peer.name }) }}</span>
-          </p>
-          <p class="truncate font-mono text-xs text-slate-500" :title="peer.url">{{ peer.url }}</p>
-          <p class="mt-1 text-xs" :class="peer.status === 'compatible' ? 'text-emerald-400' : 'text-amber-400'">
-            {{ peer.version ?? t('servers.unknownVersion') }} · {{ t(`servers.status.${peer.status}`) }}
-          </p>
+      <!-- Identity and status first, then labelled details (the address is never cut), then the
+           actions: beside the details on wide screens, in a full-width row below on narrow ones. -->
+      <li v-for="peer in peers" :key="peer.id" data-testid="admin-server" class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:gap-4 sm:px-5">
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p class="font-medium wrap-break-word text-slate-100">{{ peer.displayName }}</p>
+            <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="statusClass(peer)">{{ t(`servers.status.${peer.status}`) }}</span>
+          </div>
+          <p v-if="peer.alias" class="mt-0.5 text-xs text-slate-500">{{ t('aliases.original', { name: peer.name }) }}</p>
+          <dl class="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+            <dt class="text-slate-500">{{ t('servers.address') }}</dt>
+            <dd class="font-mono break-all text-slate-300">{{ peer.url }}</dd>
+            <dt class="text-slate-500">{{ t('servers.version') }}</dt>
+            <dd class="text-slate-300">{{ peer.version ?? t('servers.unknownVersion') }}</dd>
+            <template v-if="peer.lastSeenAt && peer.status !== 'compatible'">
+              <dt class="text-slate-500">{{ t('servers.lastSeen') }}</dt>
+              <dd class="text-slate-300">{{ formatDate(peer.lastSeenAt) }}</dd>
+            </template>
+          </dl>
           <p v-if="peer.status === 'incompatible'" class="mt-1 text-xs text-slate-400">
             {{ t('servers.versionMismatch', { local: peer.localVersion }) }}
           </p>
@@ -136,12 +151,10 @@ onMounted(load)
           <p v-else-if="peer.status === 'offline'" class="mt-1 text-xs text-slate-400">
             {{ t('servers.offlineHelp') }}
           </p>
-          <p v-if="peer.lastSeenAt && peer.status !== 'compatible'" class="mt-1 text-xs text-slate-500">
-            {{ t('servers.lastSeen', { date: formatDate(peer.lastSeenAt) }) }}
-          </p>
         </div>
-        <div class="ml-auto flex gap-2">
+        <div class="flex gap-2 sm:shrink-0">
           <BaseButton
+            class="flex-1 sm:flex-none"
             :disabled="peer.status !== 'compatible' && peer.status !== 'offline'"
             :loading="syncingId === peer.id"
             @click="sync(peer)"

@@ -1,6 +1,8 @@
 export default {
   app: { name: 'Plys', tagline: 'Votre cinémathèque personnelle', serverVersion: 'Serveur {version}', updateAvailable: 'Mise à jour disponible : {version}' },
   common: {
+    showMore: 'Afficher plus',
+    showLess: 'Afficher moins',
     username: "Nom d'utilisateur",
     password: 'Mot de passe',
     language: 'Langue',
@@ -49,7 +51,7 @@ export default {
     remaining: 'reste {time}',
     emptyNextUp: 'Aucun épisode à suivre.',
   },
-  nav: { admin: 'Administration', profile: 'Mon profil', search: 'Rechercher', closeSearch: 'Fermer la recherche' },
+  nav: { admin: 'Administration', profile: 'Mon profil', search: 'Rechercher', closeSearch: 'Fermer la recherche', searchIn: 'Rechercher dans {label}', searchLibrary: 'Cette bibliothèque', searchAll: 'Tout Plys', searchScope: 'Rechercher dans' },
   profile: {
     title: 'Mon profil',
     subtitle: 'Réglages de votre compte.',
@@ -138,6 +140,8 @@ export default {
   },
   catalog: {
     search: 'Rechercher…',
+    searchingFor: 'Contenant « {query} »',
+    clearSearch: 'Effacer la recherche « {query} »',
     sort: 'Trier par',
     sorts: { title: 'Titre', year: 'Année', added: 'Date d’ajout', rating: 'Note TMDB', imdbRating: 'Note IMDb', watched: 'Date de visionnage', duration: 'Durée' },
     reverseSort: 'Inverser l’ordre',
@@ -526,7 +530,9 @@ export default {
     versionMismatch: 'Version locale : {local}. La version majeure doit être identique.',
     status: { compatible: 'Compatible', incompatible: 'Incompatible', unverified: 'Non vérifié', offline: 'Hors ligne', paused: 'En pause' },
     offlineHelp: 'Vérification automatique en arrière-plan.',
-    lastSeen: 'Vu pour la dernière fois le {date}',
+    lastSeen: 'Vu pour la dernière fois',
+    address: 'Adresse',
+    version: 'Version',
     pausedHelp: 'Exclu du catalogue, de l\'accueil et des recherches jusqu\'à la reprise.',
     pause: 'Mettre en pause',
     resume: 'Reprendre',

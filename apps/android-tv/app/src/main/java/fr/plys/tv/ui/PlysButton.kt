@@ -14,8 +14,9 @@ import androidx.tv.material3.ButtonDefaults
 /**
  * Buttons follow the web's `BaseButton`: the primary one is filled with the accent, the others are quiet glass.
  * Both use muted text on their dark disabled backgrounds.
- * On a TV the focus must read from the couch, so a focused button fills with a light colour and grows slightly
- * instead of only drawing a thin outline.
+ * On a TV the focus must read from the couch: a focused button fills with a light colour and draws a
+ * [FocusRingWidth] ring, the same ring as the cards and chips. It does not grow, so it neither shifts nor covers
+ * the controls around it.
  */
 @Composable
 fun PlysButton(
@@ -26,7 +27,7 @@ fun PlysButton(
     transparent: Boolean = false,
     shape: Shape = Plys.Small,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
-    focusedScale: Float = 1.05f,
+    focusedScale: Float = 1f,
     pressedScale: Float = 0.98f,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -38,7 +39,7 @@ fun PlysButton(
         contentPadding = contentPadding,
         border = ButtonDefaults.border(
             border = Border(BorderStroke(1.dp, if (primary || transparent) Color.Transparent else Plys.Hairline), shape = shape),
-            focusedBorder = Border(BorderStroke(2.dp, if (primary) Plys.Accent300 else Color.White), shape = shape),
+            focusedBorder = Border(BorderStroke(FocusRingWidth, if (primary) Color.White else Plys.Accent300), shape = shape),
         ),
         colors = if (primary) ButtonDefaults.colors(
             containerColor = Plys.Accent500, contentColor = Plys.Surface950,

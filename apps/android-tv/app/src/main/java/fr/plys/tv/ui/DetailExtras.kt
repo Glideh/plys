@@ -140,7 +140,7 @@ fun Synopsis(text: String, open: () -> Unit) {
         onClick = open, modifier = Modifier.fillMaxWidth().offset(x = (-8).dp),
         shape = ClickableSurfaceDefaults.shape(shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-        border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(2.dp, palette.primary), shape = shape)),
+        border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(FocusRingWidth, Plys.Accent300), shape = shape)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = palette.onSurface,
             focusedContainerColor = palette.onSurface.copy(alpha = 0.08f), focusedContentColor = palette.onSurface,
@@ -162,7 +162,7 @@ fun SynopsisDialog(title: String, text: String, dismiss: () -> Unit) {
                 // The text is focusable so the remote scrolls long overviews.
                 Text(text, style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.weight(1f, fill = false)
-                        .border(2.dp, if (focused) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(6.dp))
+                        .border(FocusRingWidth, if (focused) Plys.Accent300 else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(6.dp))
                         .focusInitially()
                         .onFocusChanged { focused = it.isFocused }
                         .onKeyEvent { event ->
@@ -331,7 +331,7 @@ fun PeopleRow(title: Int, people: List<CastMember>, api: PlysApi, source: Server
                 else action.focusable(),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.size(100.dp).clip(CircleShape)
-                    .border(if (focused) 3.dp else 1.dp, if (focused) Plys.Accent300 else Plys.Hairline, CircleShape)) {
+                    .border(if (focused) FocusRingWidth else 1.dp, if (focused) Plys.Accent300 else Plys.Hairline, CircleShape)) {
                     // Pictures are portraits: crop them to fill the disc.
                     if (person.photoUrl != null) coil.compose.AsyncImage(model = api.posterUrl(person.photoUrl, source), contentDescription = null,
                         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant), contentScale = androidx.compose.ui.layout.ContentScale.Crop)

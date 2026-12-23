@@ -135,7 +135,8 @@ struct DetailView: View {
                     ZStack(alignment: .bottomLeading) {
                         Backdrop(path: item.backdropUrl ?? item.thumbUrl, source: state.source, wide: wide)
                             .frame(height: backdropHeight)
-                        HStack(alignment: .bottom, spacing: 24) {
+                        // Top-aligned, like the web: a long header (title, tagline, synopsis) no longer pushes the poster down.
+                        HStack(alignment: .top, spacing: 24) {
                             if wide {
                                 Poster(path: item.posterUrl ?? item.thumbUrl, source: state.source)
                                     .frame(width: 160, height: item.posterUrl == nil && item.thumbUrl != nil ? 90 : 240)

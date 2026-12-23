@@ -1,6 +1,5 @@
 package fr.plys.tv.ui
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,7 +36,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -50,12 +48,10 @@ import fr.plys.tv.data.PlysApi
 import fr.plys.tv.data.ServerRef
 import java.util.Locale
 
-/** Focused tiles grow by this factor: rows and grids keep [FocusGutter] around them so nothing is clipped. */
-private const val FOCUSED_SCALE = 1.08f
-
 /**
  * A poster (2:3) or a thumbnail (16:9) with its title, mirroring the web's `PosterCard`: rounded artwork, a
- * watched check or the count of episodes left, and a resume bar. Focus lifts the tile and rings it with the accent.
+ * watched check or the count of episodes left, and a resume bar. Focus rings the tile with the accent and makes it glow,
+ * without growing it: a scaled tile jumped, covered its neighbours and was clipped by its row.
  * [onPlay], when set, runs on the remote's play key while the tile has the focus.
  */
 @Composable
@@ -66,17 +62,15 @@ fun PosterTile(
     onPlay: (() -> Unit)? = null, current: Boolean = false, onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) FOCUSED_SCALE else 1f, label = "posterFocus")
     val shape = Plys.Card
     // The title of the open page is not focusable, so the remote skips it, like the web leaves it out of the links.
     Column(if (current) modifier.fillMaxWidth() else modifier.fillMaxWidth().rememberedFocus().onFocusChanged { focused = it.hasFocus }.onPlayKey(onPlay).clickable(
         interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick,
     )) {
         Box(Modifier.fillMaxWidth().aspectRatio(if (landscape) 16f / 9f else 2f / 3f)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
             .shadow(if (focused) 18.dp else 4.dp, shape, ambientColor = if (focused) Plys.Accent500 else Color.Black, spotColor = if (focused) Plys.Accent500 else Color.Black)
             .clip(shape)
-            .border(if (focused) 3.dp else 1.dp, if (focused) Plys.Accent300 else Plys.Hairline, shape)) {
+            .border(if (focused) FocusRingWidth else 1.dp, if (focused) Plys.Accent300 else Plys.Hairline, shape)) {
             if (image != null) Poster(image, api, Modifier.fillMaxSize().alpha(if (current) CURRENT_ALPHA else 1f), source,
                 colorFilter = if (current) Grayscale else null)
             else Box(Modifier.fillMaxSize().alpha(if (current) CURRENT_ALPHA else 1f).background(Brush.linearGradient(listOf(Plys.Surface700, Plys.Surface900)))) {

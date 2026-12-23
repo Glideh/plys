@@ -155,9 +155,10 @@ onUnmounted(() => {
 
       <ul v-if="history.length" class="divide-y divide-white/5 overflow-hidden rounded-2xl border border-white/5 bg-surface-900">
         <li v-for="entry in history" :key="entry.id" class="px-4 py-3 sm:px-5">
-          <div class="flex min-w-0 items-center gap-3">
+          <!-- The track badges and the details toggle move under the title when it would be squeezed. -->
+          <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
             <UserAvatar :user="entry.user" class="size-9 shrink-0" />
-            <div class="min-w-0 flex-1">
+            <div class="min-w-0 flex-1 basis-52">
               <RouterLink v-if="entry.media.itemId" :to="{ name: 'item', params: { id: entry.media.itemId } }"
                 class="font-semibold wrap-break-word hover:text-accent-300 focus-visible:text-accent-300">
                 {{ mediaTitle(entry) }}
@@ -176,7 +177,7 @@ onUnmounted(() => {
                 <span class="tabular-nums" :title="t('adminPlayback.history.duration')">{{ formatDuration(entry.durationSeconds) }}</span>
               </p>
             </div>
-            <div class="flex shrink-0 items-center gap-2">
+            <div class="ml-auto flex shrink-0 items-center gap-2">
               <template v-for="track in (['video', 'audio'] as const)" :key="track">
                 <span v-if="trackState(entry, track) !== 'none'" class="grid size-7 place-items-center rounded-full"
                   :class="trackState(entry, track) === 'copy' ? 'bg-emerald-500/15 text-emerald-300' : track === 'video' ? 'bg-amber-500/15 text-amber-300' : 'bg-sky-500/15 text-sky-300'"
@@ -192,7 +193,7 @@ onUnmounted(() => {
                 {{ entry.speed < 1 ? '< 1×' : '≥ 1×' }}
                 <span class="sr-only">{{ entry.speed < 1 ? t('adminPlayback.history.slow') : t('adminPlayback.history.fast') }}</span>
               </span>
-              <button type="button" class="grid size-8 place-items-center rounded-lg text-slate-400 transition hover:bg-white/5 hover:text-slate-100"
+              <button type="button" class="grid size-10 place-items-center rounded-lg text-slate-400 transition hover:bg-white/5 hover:text-slate-100"
                 :aria-expanded="expanded.has(entry.id)" :aria-controls="`playback-history-${entry.id}`"
                 :aria-label="t('adminPlayback.history.details')" @click="toggle(entry.id)">
                 <ChevronDown class="size-4 transition" :class="{ 'rotate-180': expanded.has(entry.id) }" aria-hidden="true" />

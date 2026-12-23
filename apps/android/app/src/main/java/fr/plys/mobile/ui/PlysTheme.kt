@@ -24,6 +24,13 @@ import fr.plys.mobile.R
 import kotlin.math.hypot
 
 /**
+ * Width of the focus ring that buttons, cards and chips share. Focus is shown by this accent ring (white on a
+ * primary button) and a lighter surface or glow, never by growing the element, which shifted the layout and
+ * overlapped or clipped its neighbours.
+ */
+val FocusRingWidth = 3.dp
+
+/**
  * Design tokens shared with the web client (`web/src/style.css`): blue-grey surfaces, the slate-blue brand accent
  * (oklch, hue 230, chroma 0.1, converted to sRGB) and lifted secondary text. Keep both in sync when the brand changes.
  */

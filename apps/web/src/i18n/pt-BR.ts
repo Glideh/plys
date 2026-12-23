@@ -3,6 +3,8 @@ import type fr from './fr'
 export default {
   app: { name: 'Plys', tagline: 'Sua videoteca pessoal', serverVersion: 'Servidor {version}', updateAvailable: 'Atualização disponível: {version}' },
   common: {
+    showMore: 'Mostrar mais',
+    showLess: 'Mostrar menos',
     username: 'Nome de usuário',
     password: 'Senha',
     language: 'Idioma',
@@ -51,7 +53,7 @@ export default {
     remaining: 'Faltam {time}',
     emptyNextUp: 'Nenhum episódio para assistir em seguida.',
   },
-  nav: { admin: 'Administração', profile: 'Perfil', search: 'Pesquisar', closeSearch: 'Fechar a pesquisa' },
+  nav: { admin: 'Administração', profile: 'Perfil', search: 'Pesquisar', closeSearch: 'Fechar a pesquisa', searchIn: 'Buscar em {label}', searchLibrary: 'Esta biblioteca', searchAll: 'Todo o Plys', searchScope: 'Buscar em' },
   profile: {
     title: 'Meu perfil',
     subtitle: 'Configurações da sua conta.',
@@ -140,6 +142,8 @@ export default {
   },
   catalog: {
     search: 'Buscar…',
+    searchingFor: 'Contendo “{query}”',
+    clearSearch: 'Limpar a busca “{query}”',
     sort: 'Ordenar por',
     sorts: { title: 'Título', year: 'Ano', added: 'Data de adição', rating: 'Nota no TMDB', imdbRating: 'Nota no IMDb', watched: 'Data em que assistiu', duration: 'Duração' },
     reverseSort: 'Inverter ordem',
@@ -527,7 +531,9 @@ export default {
     versionMismatch: 'Versão local: {local}. A versão principal precisa ser a mesma.',
     status: { compatible: 'Compatível', incompatible: 'Incompatível', unverified: 'Não verificado', offline: 'Offline', paused: 'Pausado' },
     offlineHelp: 'Verificação automática em segundo plano.',
-    lastSeen: 'Visto pela última vez em {date}',
+    lastSeen: 'Visto pela última vez',
+    address: 'Endereço',
+    version: 'Versão',
     pausedHelp: 'Excluído do catálogo, da página inicial e das buscas até ser retomado.',
     pause: 'Pausar',
     resume: 'Retomar',

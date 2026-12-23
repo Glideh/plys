@@ -135,10 +135,10 @@ onUnmounted(() => clearTimeout(pollTimer))
       >
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
-            <h3 class="truncate text-base font-semibold">{{ lib.name }}</h3>
+            <h3 class="text-base font-semibold wrap-break-word">{{ lib.name }}</h3>
             <p class="mt-0.5 text-sm text-slate-300">{{ summary(lib) }}</p>
           </div>
-          <span class="rounded-full bg-accent-500/10 px-2.5 py-1 text-xs font-medium text-accent-300">
+          <span class="shrink-0 rounded-full bg-accent-500/10 px-2.5 py-1 text-xs font-medium text-accent-300">
             {{ t(`libraries.kinds.${lib.kind}`) }}
           </span>
         </div>
@@ -147,7 +147,7 @@ onUnmounted(() => clearTimeout(pollTimer))
           {{ t('libraries.metadataLanguage') }} · {{ metadataLanguageNames[lib.metadataLanguage] ?? lib.metadataLanguage }}
         </p>
         <ul class="mt-4 flex-1 space-y-1">
-          <li v-for="p in lib.paths" :key="p" class="truncate font-mono text-xs text-slate-400" :title="p">{{ p }}</li>
+          <li v-for="p in lib.paths" :key="p" class="font-mono text-xs break-all text-slate-400">{{ p }}</li>
         </ul>
 
         <div class="mt-4 rounded-lg bg-surface-950/60 px-3.5 py-2.5 text-xs" aria-live="polite">

@@ -175,11 +175,17 @@ onUnmounted(() => clearTimeout(syncTimer))
 
     <div v-if="loading && users.length === 0" class="h-40 animate-pulse rounded-2xl bg-surface-800/60" />
 
-    <!-- A list rather than a table: rows wrap on small viewports instead of scrolling sideways. -->
+    <!-- A list rather than a table: one row per user on wide screens; on narrow ones the role moves
+         under the name, so the name keeps the width and the actions stay at the end of the row. -->
     <ul v-else class="divide-y divide-white/5 rounded-2xl border border-white/5 bg-surface-900">
-      <li v-for="user in users" :key="user.id" class="flex items-center gap-3 px-4 py-3 sm:px-5">
-        <UserAvatar :user="user" class="size-9 shrink-0" />
-        <div class="min-w-0 flex-1">
+      <li
+        v-for="user in users"
+        :key="user.id"
+        data-testid="admin-user"
+        class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:px-5"
+      >
+        <UserAvatar :user="user" class="col-start-1 row-start-1 size-9 shrink-0" />
+        <div class="col-start-2 row-start-1 min-w-0">
           <p class="flex flex-wrap items-baseline gap-x-2">
             <span class="font-medium wrap-break-word">{{ user.displayName }}</span>
             <span v-if="user.id === auth.user?.id" class="text-xs text-slate-500">({{ t('users.you') }})</span>
@@ -192,11 +198,12 @@ onUnmounted(() => clearTimeout(syncTimer))
         </div>
         <span
           :class="user.role === 'admin' ? 'bg-accent-500/10 text-accent-300' : 'bg-white/5 text-slate-300'"
-          class="shrink-0 rounded-full px-2.5 py-1 text-xs font-medium"
+          class="col-start-2 row-start-2 justify-self-start rounded-full px-2.5 py-1 text-xs font-medium sm:col-start-3 sm:row-start-1"
         >
-          {{ t(`users.roles.${user.role}`) }}
+          <span class="sr-only">{{ t('users.role') }}: </span>{{ t(`users.roles.${user.role}`) }}
         </span>
         <ActionMenu
+          class="col-start-3 row-start-1 sm:col-start-4"
           :items="[
             { label: t('common.edit'), action: () => openEdit(user) },
             ...(!user.remote && user.id !== auth.user?.id ? [{ label: t('common.delete'), action: () => askDelete(user), danger: true }] : []),
