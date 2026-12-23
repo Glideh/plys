@@ -1,10 +1,8 @@
 package fr.plys.mobile.data
 
-import kotlinx.serialization.EncodeDefault
-import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Required
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
-import kotlinx.serialization.Transient
 
 @Serializable
 data class User(
@@ -13,7 +11,7 @@ data class User(
     val locale: String,
     /** Starts the next episode when one ends; shared with the web player. */
     val autoplayNext: Boolean = false,
-    /** Track rules learnt from the user's choices, on any device; absent from older servers. */
+    /** Track rules learnt from the user's choices, on any device. */
     val trackPreferences: TrackPreferences = TrackPreferences(),
 )
 
@@ -103,8 +101,8 @@ data class WatchlistItem(
     val id: String, val kind: String, val title: String,
     val source: ServerRef,
     val year: Int? = null, val posterUrl: String? = null,
-    /** Groups the copies of a title; absent from older servers. */
-    val tmdbId: Int? = null,
+    /** Groups the copies of a title. */
+    @Required val tmdbId: Int? = null,
 )
 
 /** The copies of a title, as the user's own server sees them. */
@@ -120,8 +118,8 @@ data class HomeResponse(
     val nextUp: List<HomeItem> = emptyList(),
     val unavailableServers: Int = 0,
     val unavailableServerNames: List<String> = emptyList(),
-    /** The same servers, as the serverId of their items' source; null from servers older than this field. */
-    val unavailableServerIds: List<String>? = null,
+    /** The same servers, as the serverId of their items' source. */
+    val unavailableServerIds: List<String> = emptyList(),
 )
 
 @Serializable
@@ -172,10 +170,6 @@ val SEARCH_ONLY_FILTERS = setOf("actors", "creators", "countries")
 /** How long the whole list of a short filter category (genres, languages) is reused once read. */
 const val FILTER_CACHE_MILLIS = 24L * 60 * 60 * 1000
 
-/** Drops entries without an ID and names the unnamed ones by their ID, so no blank entry is ever listed. */
-fun namedFilterOptions(options: List<FilterOption>): List<FilterOption> =
-    options.filter { it.id.isNotBlank() }.map { if (it.label.isBlank()) it.copy(label = it.id) else it }
-
 private fun foldFilterText(text: String): String =
     java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase()
 
@@ -206,8 +200,8 @@ data class Version(
     val colorTransfer: String = "",
     /** File size in bytes. */
     val size: Long = 0,
-    /** Subtitles downloaded online for this file; absent from older servers. */
-    val externalSubtitles: List<ExternalSubtitle> = emptyList(),
+    /** Subtitles downloaded online for this file. */
+    @Required val externalSubtitles: List<ExternalSubtitle> = emptyList(),
 )
 
 /** A subtitle downloaded from OpenSubtitles; the language is an OpenSubtitles code ("fr", "pt-BR"). */
@@ -240,7 +234,7 @@ data class MediaTrack(
 )
 
 @Serializable
-// id is the TMDB person, the value of the actors and creators filters; absent from older servers or metadata.
+// id is the TMDB person, the value of the actors and creators filters; absent when unknown.
 data class CastMember(val name: String, val character: String = "", val photoUrl: String? = null, val id: Int? = null)
 
 /** Catalog of a title's kind filtered on one person (category "actors" or "creators"), opened from its detail page. */
@@ -307,91 +301,80 @@ data class ItemDetail(
     val children: List<ChildItem>,
     val positionSeconds: Double = 0.0,
     val watched: Boolean = false,
-    val resumeSelection: PlaybackSelection? = null,
-    @Transient val supportsResumeSelection: Boolean = false,
+    @Required val resumeSelection: PlaybackSelection? = null,
     val playTarget: PlayTarget? = null,
     val next: PlayTarget? = null,
     val cast: List<CastMember> = emptyList(),
-    val directors: List<String> = emptyList(),
-    // Absent from older servers and empty until the title's metadata is refreshed: fall back to directors.
-    val directorCredits: List<CastMember> = emptyList(),
+    /** Directors or creators with their picture. */
+    @Required val directorCredits: List<CastMember> = emptyList(),
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
     val originalTitle: String? = null,
-    /** TMDB code of the original language; episodes carry their series'. Absent from older servers. */
-    val originalLanguage: String? = null,
+    /** TMDB code of the original language; episodes carry their series'. */
+    @Required val originalLanguage: String? = null,
     val tagline: String? = null,
     val runtimeMinutes: Int? = null,
     val rating: Double? = null,
-    /** IMDb public rating (0–10) from IMDb's daily dataset; absent from older servers. */
-    val imdbRating: Double? = null,
+    /** IMDb public rating (0–10) from IMDb's daily dataset. */
+    @Required val imdbRating: Double? = null,
     val genres: List<String> = emptyList(),
     val backdropUrl: String? = null,
-    /** Title logo shown while paused; episodes carry their series'. Absent from older servers. */
-    val logoUrl: String? = null,
+    /** Title logo shown while paused; episodes carry their series'. */
+    @Required val logoUrl: String? = null,
     val thumbUrl: String? = null,
     /** Series then season for an episode. */
     val ancestors: List<Ancestor> = emptyList(),
-    /**
-     * Set on top-level titles the user added to their watchlist, through this copy or another copy of the title;
-     * absent from servers older than the watchlist.
-     */
-    val inWatchlist: Boolean = false,
+    /** Set on top-level titles the user added to their watchlist, through this copy or another copy of the title. */
+    @Required val inWatchlist: Boolean = false,
     /** Groups the copies of a title held by several libraries or servers. */
     val tmdbId: Int? = null,
-    /** TMDB saga of a movie, listed by [PlysApi.tmdbCollection]; absent from older servers. */
-    val tmdbCollectionId: Int? = null,
-    /** TMDB language used to enrich this copy; absent when unknown or on older servers. */
+    /** TMDB saga of a movie, listed by [PlysApi.tmdbCollection]. */
+    @Required val tmdbCollectionId: Int? = null,
+    /** TMDB language used to enrich this copy; absent when unknown. */
     val metadataLanguage: String? = null,
     /** The copies of a top-level title across the servers, sent by the user's own server for its items only. */
     val sources: List<ServerRef> = emptyList(),
     /** Subtitles can be searched online for the versions of this item. */
     val subtitleSearch: Boolean = false,
-    /** Other titles an administrator grouped with this movie or video, in release order; absent from older servers. */
-    val collection: List<ItemCard> = emptyList(),
+    /** Other titles an administrator grouped with this movie or video, in release order. */
+    @Required val collection: List<ItemCard> = emptyList(),
 ) {
     /** Movies, series and videos can be watchlisted; seasons, episodes and parts cannot. */
     val canWatchlist: Boolean get() = ancestors.isEmpty() && kind in setOf("movie", "series", "video")
     val playableVersion: Version? get() = versions.firstOrNull { it.error == null }
-    val directorPeople: List<CastMember> get() = directorCredits.ifEmpty { directors.map { CastMember(it) } }
 }
 
 @Serializable
-@OptIn(ExperimentalSerializationApi::class)
 data class ClientCaps(
     val videoCodecs: List<String>,
     val audioCodecs: List<String>,
     val hdr: Boolean = false,
     val maxHeight: Int = 1080,
     val preferredAudioCodec: String = "",
-    // Bandwidth limit in bits per second, left out when unset: servers older than it refuse unknown fields.
-    @EncodeDefault(EncodeDefault.Mode.NEVER) val maxBitrate: Long = 0,
+    /** Bandwidth limit in bits per second, 0 when unset. */
+    val maxBitrate: Long = 0,
 )
 
 @Serializable
-@OptIn(ExperimentalSerializationApi::class)
 data class PlaybackRequest(
     val versionId: String, val start: Double, val caps: ClientCaps, val audioIndex: Int? = null, val subtitleIndex: Int? = null,
-    // Left out when unset: servers older than online subtitles refuse unknown fields.
-    @EncodeDefault(EncodeDefault.Mode.NEVER) val externalSubtitleId: String? = null,
+    val externalSubtitleId: String? = null,
 )
 
 @Serializable
 data class PlaybackSession(
     val id: String, val playlistUrl: String, val start: Double, val duration: Double,
     val subtitleUrl: String? = null, val burnedSubtitle: Boolean = false, val copyVideo: Boolean? = null,
-    /** Expected stream bitrate in bits per second; absent when only measuring can tell, or from older servers. */
+    /** Expected stream bitrate in bits per second; absent when only measuring can tell. */
     val bitrate: Long? = null,
     /** Height of the picture sent. */
     val height: Int? = null,
 )
 
 @Serializable
-@OptIn(ExperimentalSerializationApi::class)
 data class ProgressRequest(
     val positionSeconds: Double,
     val durationSeconds: Double,
-    @EncodeDefault(EncodeDefault.Mode.NEVER)
     val selection: PlaybackSelection? = null,
 )
 

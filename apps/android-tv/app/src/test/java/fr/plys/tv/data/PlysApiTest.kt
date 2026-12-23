@@ -263,15 +263,14 @@ class PlysApiTest {
         assertTrue(body.contains("\"versionId\":\"version\""))
         assertTrue(body.contains("\"start\":120.0"))
         assertTrue(body.contains("\"maxHeight\":1080"))
-        // Older servers refuse unknown fields: the external subtitle is only sent when chosen.
-        assertFalse(body.contains("externalSubtitleId"))
+        assertTrue(body.contains("\"externalSubtitleId\":null"))
         assertTrue(api.mediaUrl(playback.playlistUrl).endsWith("/api/v1/stream/session/index.m3u8"))
         assertEquals(Failure.RESPONSE, assertThrows(ClientException::class.java) {
             api.mediaUrl("https://other.example/stream")
         }.failure)
         json("""{"watched":false}""")
         api.progress("item", 125.0, 600.0)
-        assertEquals("""{"positionSeconds":125.0,"durationSeconds":600.0}""", server.takeRequest().body.readUtf8())
+        assertEquals("""{"positionSeconds":125.0,"durationSeconds":600.0,"selection":null}""", server.takeRequest().body.readUtf8())
         json("", 204)
         api.stop("session")
         assertEquals("DELETE", server.takeRequest().method)
@@ -285,10 +284,9 @@ class PlysApiTest {
 
     @Test fun `unfinished playback decodes and saves its exact selection`() = runBlocking<Unit> {
         login()
-        json("""{"id":"item","kind":"movie","title":"Film","versions":[],"children":[],"positionSeconds":125,"resumeSelection":{"versionId":"v","audioIndex":7,"subtitleIndex":null,"externalSubtitleId":"x"}}""")
+        json("""{"id":"item","kind":"movie","title":"Film","directorCredits":[],"originalLanguage":null,"imdbRating":null,"logoUrl":null,"inWatchlist":false,"tmdbCollectionId":null,"collection":[],"versions":[],"children":[],"positionSeconds":125,"resumeSelection":{"versionId":"v","audioIndex":7,"subtitleIndex":null,"externalSubtitleId":"x"}}""")
         val item = api.item("item")
         server.takeRequest()
-        assertTrue(item.supportsResumeSelection)
         val saved = PlaybackSelection("v", audioIndex = 7, externalSubtitleId = "x")
         assertEquals(saved, item.resumeSelection)
         json("""{"watched":false}""")
@@ -297,12 +295,6 @@ class PlysApiTest {
             """{"positionSeconds":125.0,"durationSeconds":600.0,"selection":{"versionId":"v","audioIndex":7,"subtitleIndex":null,"externalSubtitleId":"x"}}""",
             server.takeRequest().body.readUtf8(),
         )
-        json("""{"id":"item","kind":"movie","title":"Film","versions":[],"children":[],"resumeSelection":null}""")
-        assertTrue(api.item("item").supportsResumeSelection)
-        server.takeRequest()
-        json("""{"id":"item","kind":"movie","title":"Film","versions":[],"children":[]}""")
-        assertFalse(api.item("item").supportsResumeSelection)
-        server.takeRequest()
     }
 
     @Test fun `malformed catalog data is reported explicitly`() = runBlocking {
@@ -338,7 +330,7 @@ class PlysApiTest {
         assertEquals("/api/v1/kinds/movie/titles/348/sources", server.takeRequest().requestUrl?.encodedPath)
         json("""{"items":[{"id":"copy","kind":"movie","title":"Alien","tmdbId":348,"addedAt":"2026-11-18T10:00:00Z","source":{"serverId":"peer","serverName":"Peer","serverUrl":"https://peer.example.org","itemId":"copy"}}],"unavailableServers":0}""")
         assertEquals(348, api.watchlist().items.single().tmdbId)
-        json("""{"id":"film","kind":"movie","title":"Alien","versions":[],"children":[],"tmdbId":348,"sources":[{"serverId":"origin","itemId":"film"},{"serverId":"peer","serverUrl":"https://peer.example.org","itemId":"copy"}]}""")
+        json("""{"id":"film","kind":"movie","title":"Alien","resumeSelection":null,"directorCredits":[],"originalLanguage":null,"imdbRating":null,"logoUrl":null,"inWatchlist":false,"tmdbCollectionId":null,"collection":[],"versions":[],"children":[],"tmdbId":348,"sources":[{"serverId":"origin","itemId":"film"},{"serverId":"peer","serverUrl":"https://peer.example.org","itemId":"copy"}]}""")
         assertEquals(2, api.item("film").sources.size)
     }
 
@@ -387,12 +379,12 @@ class PlysApiTest {
         assertEquals("fr", url.queryParameter("locale"))
     }
 
-    @Test fun `filter suggestions never list blank entries`() = runBlocking {
+    @Test fun `filter suggestions keep their labels`() = runBlocking {
         login()
-        json("""{"options":{"countries":[{"id":"SU","label":""},{"id":"","label":""},{"id":"FR","label":"France"}]},"unavailableServers":0}""")
+        json("""{"options":{"countries":[{"id":"SU","label":"Union soviétique"},{"id":"FR","label":"France"}]},"unavailableServers":0}""")
         val options = api.filterOptions(CatalogKind.MOVIES, "countries", "", null, emptyList(), "fr").options["countries"]
-        assertEquals(listOf(FilterOption("SU", "SU"), FilterOption("FR", "France")), options)
-        assertEquals("SU", api.filterOptionLabel("countries", "SU"))
+        assertEquals(listOf(FilterOption("SU", "Union soviétique"), FilterOption("FR", "France")), options)
+        assertEquals("Union soviétique", api.filterOptionLabel("countries", "SU"))
     }
 
     @Test fun `short filter lists are read once and reused for a day`() = runBlocking {
@@ -436,7 +428,7 @@ class PlysApiTest {
             json("""{"token":"peer-1","expiresAt":"2099-01-01T00:00:00Z"}""")
             json("""{"token":"peer-2","expiresAt":"2099-01-01T00:00:00Z"}""")
             peer.enqueue(MockResponse().setResponseCode(401))
-            peer.enqueue(MockResponse().setBody("""{"id":"film","kind":"movie","title":"Alien","versions":[],"children":[]}"""))
+            peer.enqueue(MockResponse().setBody("""{"id":"film","kind":"movie","title":"Alien","resumeSelection":null,"directorCredits":[],"originalLanguage":null,"imdbRating":null,"logoUrl":null,"inWatchlist":false,"tmdbCollectionId":null,"collection":[],"versions":[],"children":[]}"""))
             assertEquals("Alien", api.item("film", source).title)
             repeat(2) {
                 val originRequest = server.takeRequest()
@@ -549,18 +541,18 @@ class PlysApiTest {
 
     @Test fun `details preserve server sequence instead of sorting children by title`() = runBlocking {
         login()
-        json("""{"id":"series","kind":"series","title":"Series","versions":[],"children":[{"id":"s0","kind":"season","title":"Zulu","seasonNumber":0},{"id":"s1","kind":"season","title":"Zebra","seasonNumber":1},{"id":"s2","kind":"season","title":"Middle","seasonNumber":2},{"id":"s10","kind":"season","title":"Alpha","seasonNumber":10}]}""")
+        json("""{"id":"series","kind":"series","title":"Series","resumeSelection":null,"directorCredits":[],"originalLanguage":null,"imdbRating":null,"logoUrl":null,"inWatchlist":false,"tmdbCollectionId":null,"collection":[],"versions":[],"children":[{"id":"s0","kind":"season","title":"Zulu","seasonNumber":0},{"id":"s1","kind":"season","title":"Zebra","seasonNumber":1},{"id":"s2","kind":"season","title":"Middle","seasonNumber":2},{"id":"s10","kind":"season","title":"Alpha","seasonNumber":10}]}""")
         assertEquals(listOf("s0", "s1", "s2", "s10"), api.item("series").children.map { it.id })
-        json("""{"id":"s1","kind":"season","title":"Season","versions":[],"children":[{"id":"e1","kind":"episode","title":"Zebra","episodeNumber":1},{"id":"e2","kind":"episode","title":"Middle","episodeNumber":2},{"id":"e10","kind":"episode","title":"Alpha","episodeNumber":10}]}""")
+        json("""{"id":"s1","kind":"season","title":"Season","resumeSelection":null,"directorCredits":[],"originalLanguage":null,"imdbRating":null,"logoUrl":null,"inWatchlist":false,"tmdbCollectionId":null,"collection":[],"versions":[],"children":[{"id":"e1","kind":"episode","title":"Zebra","episodeNumber":1},{"id":"e2","kind":"episode","title":"Middle","episodeNumber":2},{"id":"e10","kind":"episode","title":"Alpha","episodeNumber":10}]}""")
         assertEquals(listOf("e1", "e2", "e10"), api.item("s1").children.map { it.id })
     }
 
     @Test fun `details decode cast directors and media tracks`() = runBlocking {
         login()
-        json("""{"id":"film","kind":"movie","title":"Alien","imdbRating":8.5,"cast":[{"name":"Sigourney Weaver","character":"Ripley","photoUrl":null}],"directors":["Ridley Scott"],"versions":[{"id":"version","label":"1080p","audio":[{"index":1,"language":"en","default":true},{"index":7,"language":"fr"}],"subtitles":[{"index":9,"language":"fr","codec":"subrip"}]}],"children":[]}""")
+        json("""{"id":"film","kind":"movie","title":"Alien","imdbRating":8.5,"cast":[{"name":"Sigourney Weaver","character":"Ripley","photoUrl":null}],"resumeSelection":null,"directorCredits":[{"id":578,"name":"Ridley Scott","photoUrl":null}],"originalLanguage":null,"logoUrl":null,"inWatchlist":false,"tmdbCollectionId":null,"collection":[],"versions":[{"id":"version","label":"1080p","externalSubtitles":[],"audio":[{"index":1,"language":"en","default":true},{"index":7,"language":"fr"}],"subtitles":[{"index":9,"language":"fr","codec":"subrip"}]}],"children":[]}""")
         val item = api.item("film")
         assertEquals("Sigourney Weaver", item.cast.single().name)
-        assertEquals(listOf("Ridley Scott"), item.directors)
+        assertEquals(listOf("Ridley Scott"), item.directorCredits.map { it.name })
         assertEquals(8.5, item.imdbRating!!, 0.0)
         assertEquals(7, item.versions.single().audio[1].index)
         assertEquals(9, item.versions.single().subtitles.single().index)
@@ -623,13 +615,13 @@ class PlysApiTest {
         assertFalse(session.burnedSubtitle)
     }
 
-    @Test fun `rotation flag is sent only for a rotated version, as older servers refuse unknown fields`() = runBlocking {
+    @Test fun `rotation flag is sent for every version`() = runBlocking {
         login()
         val started = """{"id":"session","playlistUrl":"/api/v1/stream/session/index.m3u8","start":0,"duration":120}"""
         json(started, 201)
         api.start("upright", 0.0, ClientCaps(listOf("h264"), listOf("aac")))
         val upright = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
-        assertFalse("ignoresRotation" in upright["caps"]!!.jsonObject)
+        assertFalse(upright["caps"]!!.jsonObject["ignoresRotation"]!!.jsonPrimitive.boolean)
         json(started, 201)
         api.start("portrait", 0.0, ClientCaps(listOf("h264"), listOf("aac"), ignoresRotation = true))
         val portrait = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
@@ -675,8 +667,8 @@ class PlysApiTest {
     @Test fun `local HDR conversion requires the tested Shield software and HEVC PQ`() {
         val fingerprint = "NVIDIA/mdarcy/mdarcy:11/RQ1A.210105.003/7825230_4387.0822:user/release-keys"
         val version = Version("id", "label", hdr = true, videoCodec = "HEVC", colorTransfer = "smpte2084")
-        assertEquals("smpte2084", Json.decodeFromString<Version>("""{"id":"id","label":"label","colorTransfer":"smpte2084"}""").colorTransfer)
-        assertEquals("", Json.decodeFromString<Version>("""{"id":"id","label":"label"}""").colorTransfer)
+        assertEquals("smpte2084", Json.decodeFromString<Version>("""{"id":"id","label":"label","externalSubtitles":[],"colorTransfer":"smpte2084"}""").colorTransfer)
+        assertEquals("", Json.decodeFromString<Version>("""{"id":"id","label":"label","externalSubtitles":[]}""").colorTransfer)
         assertTrue(supportsLocalHdrToSdr(fingerprint, version))
         assertFalse(supportsLocalHdrToSdr("other", version))
         assertFalse(supportsLocalHdrToSdr(fingerprint, version.copy(videoCodec = "av1")))

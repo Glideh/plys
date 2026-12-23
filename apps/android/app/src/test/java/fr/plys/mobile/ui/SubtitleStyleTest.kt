@@ -11,12 +11,6 @@ class SubtitleStyleTest {
         assertEquals(SubtitleStyle(background = SubtitleBackground.OUTLINE_MEDIUM), subtitleStyleOf("medium", "extrabold", "outline-medium"))
     }
 
-    @Test fun `styles of older versions keep extra bold and their background`() {
-        // Before the weights and the outline thicknesses: the outline becomes the thin one, the box stays.
-        assertEquals(SubtitleStyle(SubtitleSize.LARGE, SubtitleWeight.EXTRA_BOLD, SubtitleBackground.OUTLINE_THIN), subtitleStyleOf("large", null, "outline"))
-        assertEquals(SubtitleStyle(SubtitleSize.SMALL, SubtitleWeight.EXTRA_BOLD, SubtitleBackground.BOX), subtitleStyleOf("small", null, "box"))
-    }
-
     @Test fun `missing or unknown keys fall back to the default`() {
         assertEquals(SubtitleStyle(SubtitleSize.MEDIUM, SubtitleWeight.EXTRA_BOLD, SubtitleBackground.OUTLINE_THIN), SubtitleStyle())
         assertEquals(SubtitleStyle(), subtitleStyleOf(null, null, null))

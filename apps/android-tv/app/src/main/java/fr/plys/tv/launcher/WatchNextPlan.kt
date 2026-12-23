@@ -2,7 +2,6 @@ package fr.plys.tv.launcher
 
 import fr.plys.tv.data.HomeItem
 import fr.plys.tv.data.HomeResponse
-import fr.plys.tv.data.ServerRef
 import java.time.Instant
 
 /** A card of the launcher's Watch Next row, built from the server's resume and next-up rails. */
@@ -66,12 +65,3 @@ fun watchNextPlan(entries: List<WatchNextEntry>, published: List<PublishedProgra
     val insert = entries.filter { it.key !in kept }
     return WatchNextPlan(insert, update, delete)
 }
-
-/**
- * The servers that did not answer the home. Older servers only name them: the names are matched against the servers
- * remembered from earlier homes, the only ones that can have published programs.
- */
-fun unavailableServers(home: HomeResponse, known: Collection<ServerRef>): Set<String> =
-    home.unavailableServerIds?.toSet()
-        ?: if (home.unavailableServers == 0) emptySet()
-        else known.filter { it.serverName in home.unavailableServerNames }.map { it.serverId }.toSet()

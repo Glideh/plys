@@ -86,7 +86,7 @@ class WatchNext(context: Context, private val api: PlysApi) {
     }
 
     private suspend fun publishNow(home: HomeResponse) = lock.withLock {
-        val unavailable = unavailableServers(home, servers().values)
+        val unavailable = home.unavailableServerIds.toSet()
         rememberServers(home)
         guarded {
             val entries = watchNextEntries(home, System.currentTimeMillis())

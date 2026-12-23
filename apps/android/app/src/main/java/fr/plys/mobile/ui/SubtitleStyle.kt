@@ -43,14 +43,11 @@ data class SubtitleStyle(
     val background: SubtitleBackground = SubtitleBackground.OUTLINE_THIN,
 )
 
-/** Stored values of older versions: their single outline is the thin one. */
-private val legacyBackgrounds = mapOf("outline" to SubtitleBackground.OUTLINE_THIN)
-
 /** Reads stored keys; an unknown or missing one falls back to the default. */
 internal fun subtitleStyleOf(size: String?, weight: String?, background: String?) = SubtitleStyle(
     SubtitleSize.entries.firstOrNull { it.key == size } ?: SubtitleSize.MEDIUM,
     SubtitleWeight.entries.firstOrNull { it.key == weight } ?: SubtitleWeight.EXTRA_BOLD,
-    SubtitleBackground.entries.firstOrNull { it.key == background } ?: legacyBackgrounds[background] ?: SubtitleBackground.OUTLINE_THIN,
+    SubtitleBackground.entries.firstOrNull { it.key == background } ?: SubtitleBackground.OUTLINE_THIN,
 )
 
 /** Dark box behind the text, at 80% opacity. */

@@ -136,7 +136,7 @@ fun DetailScreen(screen: Screen.Detail, model: CatalogViewModel) {
                 if (item.cast.isNotEmpty()) item("cast") {
                     PeopleRow(R.string.cast, item.cast, model.api, source) { model.openPerson(item, "actors", it) }
                 }
-                val directors = item.directorPeople
+                val directors = item.directorCredits
                 if (directors.isNotEmpty()) item("directors") {
                     PeopleRow(if (item.kind == "series") R.string.creators_title else R.string.directors_title, directors, model.api, source) {
                         model.openPerson(item, "creators", it)

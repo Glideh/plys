@@ -704,7 +704,7 @@ class PlayerController(
         val position = if (ended) current.duration else mutableState.value.position
         val reportedSelection = selection
         if (position < 1 || (kotlin.math.abs(position - lastReported) < 1 && reportedSelection == lastReportedSelection)) return
-        api.progress(current.item.id, position, current.duration, source, reportedSelection.takeIf { current.item.supportsResumeSelection })
+        api.progress(current.item.id, position, current.duration, source, reportedSelection)
         lastReported = position
         lastReportedSelection = reportedSelection
     }

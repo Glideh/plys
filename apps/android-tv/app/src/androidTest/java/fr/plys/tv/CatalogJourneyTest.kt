@@ -120,7 +120,7 @@ class CatalogJourneyTest {
                         path.startsWith("/api/v1/kinds/") -> """{"items":[],"total":0,"offset":0,"limit":20}"""
                         path.startsWith("/api/v1/items/recent-") -> {
                             val index = path.substringAfterLast("-").toInt()
-                            """{"id":"recent-$index","kind":"movie","title":"Recent movie $index","versions":[{"id":"version","label":"1080p"}],"children":[]}"""
+                            """{"id":"recent-$index","kind":"movie","title":"Recent movie $index","resumeSelection":null,"directorCredits":[],"originalLanguage":null,"imdbRating":null,"logoUrl":null,"inWatchlist":false,"tmdbCollectionId":null,"collection":[],"versions":[{"id":"version","label":"1080p","externalSubtitles":[]}],"children":[]}"""
                         }
                         else -> return MockResponse().setResponseCode(404)
                     }
@@ -468,7 +468,7 @@ class CatalogJourneyTest {
                         path == "/api/v1/me/watchlist" -> if (listed.get()) {
                             """{"items":[{"id":"film","kind":"movie","title":"Alien","year":1979,"addedAt":"2026-01-01T00:00:00Z","source":{"serverId":"local","serverName":"Home","itemId":"film"}}],"unavailableServers":0}"""
                         } else """{"items":[],"unavailableServers":0}"""
-                        path == "/api/v1/items/film" -> """{"id":"film","kind":"movie","title":"Alien","year":1979,"inWatchlist":${listed.get()},"versions":[],"children":[]}"""
+                        path == "/api/v1/items/film" -> """{"id":"film","kind":"movie","title":"Alien","year":1979,"inWatchlist":${listed.get()},"resumeSelection":null,"directorCredits":[],"originalLanguage":null,"imdbRating":null,"logoUrl":null,"tmdbCollectionId":null,"collection":[],"versions":[],"children":[]}"""
                         path == "/api/v1/items/film/watchlist" -> {
                             listed.set(request.method == "POST")
                             return MockResponse().setResponseCode(204)
@@ -545,7 +545,7 @@ class CatalogJourneyTest {
                             val children = if (id == "series") (1..16).joinToString(",", "[", "]") { season ->
                                 """{"id":"season-$season","kind":"season","title":"Season $season","seasonNumber":$season}"""
                             } else "[]"
-                            """{"id":"$id","kind":"$kind","tmdbId":1,"tmdbCollectionId":$collection,"metadataLanguage":"fr-FR","title":"Detail $id","versions":[{"id":"version","label":"1080p"}],"children":$children}"""
+                            """{"id":"$id","kind":"$kind","tmdbId":1,"tmdbCollectionId":$collection,"metadataLanguage":"fr-FR","title":"Detail $id","resumeSelection":null,"directorCredits":[],"originalLanguage":null,"imdbRating":null,"logoUrl":null,"inWatchlist":false,"collection":[],"versions":[{"id":"version","label":"1080p","externalSubtitles":[]}],"children":$children}"""
                         }
                         else -> return MockResponse().setResponseCode(404)
                     }
@@ -652,8 +652,8 @@ class CatalogJourneyTest {
             server.dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     val path = request.requestUrl!!.encodedPath
-                    val versions = """[{"id":"version","label":"1080p","audio":[{"index":1,"language":"en","codec":"aac","channels":2,"default":true},{"index":2,"language":"fr","codec":"aac","channels":2}],"subtitles":[{"index":5,"language":"fr","codec":"subrip"}]}]"""
-                    fun film(id: String, position: Int) = """{"id":"$id","kind":"movie","title":"Alien","overview":"A crew encounters an unknown life form.","year":1979,"runtimeMinutes":117,"rating":7.53,"positionSeconds":$position,"versions":$versions,"children":[]}"""
+                    val versions = """[{"id":"version","label":"1080p","externalSubtitles":[],"audio":[{"index":1,"language":"en","codec":"aac","channels":2,"default":true},{"index":2,"language":"fr","codec":"aac","channels":2}],"subtitles":[{"index":5,"language":"fr","codec":"subrip"}]}]"""
+                    fun film(id: String, position: Int) = """{"id":"$id","kind":"movie","title":"Alien","overview":"A crew encounters an unknown life form.","year":1979,"runtimeMinutes":117,"rating":7.53,"positionSeconds":$position,"resumeSelection":null,"directorCredits":[],"originalLanguage":null,"imdbRating":null,"logoUrl":null,"inWatchlist":false,"tmdbCollectionId":null,"collection":[],"versions":$versions,"children":[]}"""
                     val body = when {
                         path == "/api/v1/setup/status" -> """{"needsSetup":false}"""
                         path == "/api/v1/auth/login" -> """{"accessToken":"started-fixture","refreshToken":"started-refresh","user":{"id":"viewer","username":"Viewer","locale":"en"}}"""
@@ -755,7 +755,7 @@ class CatalogJourneyTest {
                             queries.add(query)
                             """{"groups":[{"kind":"movies","items":[{"id":"first","kind":"movie","title":"$query movie 1"},{"id":"second","kind":"movie","title":"$query movie 2"}],"total":2},{"kind":"series","items":[{"id":"series","kind":"series","title":"$query series"}],"total":1}]}"""
                         }
-                        "/api/v1/items/second" -> """{"id":"second","kind":"movie","title":"Home movie 2","versions":[{"id":"version","label":"1080p"}],"children":[]}"""
+                        "/api/v1/items/second" -> """{"id":"second","kind":"movie","title":"Home movie 2","resumeSelection":null,"directorCredits":[],"originalLanguage":null,"imdbRating":null,"logoUrl":null,"inWatchlist":false,"tmdbCollectionId":null,"collection":[],"versions":[{"id":"version","label":"1080p","externalSubtitles":[]}],"children":[]}"""
                         else -> if (url.encodedPath.startsWith("/api/v1/kinds/")) """{"items":[],"total":0,"offset":0,"limit":20}"""
                             else return MockResponse().setResponseCode(404)
                     }
@@ -911,7 +911,7 @@ class CatalogJourneyTest {
                         "/api/v1/kinds/series/items" -> """{"items":[],"total":0,"offset":0,"limit":1}"""
                         "/api/v1/kinds/other/items" -> """{"items":[],"total":2,"offset":0,"limit":1,"unavailableServers":1}"""
                         "/api/v1/kinds/movies/filters" -> """{"options":{"genres":[{"id":"878","label":"Science-fiction"},{"id":"18","label":"Drama"}]}}"""
-                        "/api/v1/items/film" -> """{"id":"film","kind":"movie","title":"Alien","posterUrl":"/poster.png","overview":"A crew encounters an unknown life form.","year":1979,"cast":[{"name":"Sigourney Weaver","character":"Ripley"},{"name":"Tom Skerritt","character":"Dallas"}],"directors":["Ridley Scott"],"versions":[{"id":"version","label":"1080p","audio":[{"index":1,"language":"en","codec":"aac","channels":2,"default":true},{"index":2,"language":"fr","codec":"aac","channels":2}],"subtitles":[{"index":5,"language":"fr","codec":"subrip"}]},{"id":"alt","label":"720p","audio":[{"index":4,"language":"en","codec":"aac","channels":2,"default":true},{"index":7,"language":"fr","codec":"aac","channels":2}],"subtitles":[{"index":9,"language":"fr","codec":"subrip"},{"index":10,"language":"fr","codec":"hdmv_pgs_subtitle","imageBased":true}]}],"children":[]}"""
+                        "/api/v1/items/film" -> """{"id":"film","kind":"movie","title":"Alien","posterUrl":"/poster.png","overview":"A crew encounters an unknown life form.","year":1979,"cast":[{"name":"Sigourney Weaver","character":"Ripley"},{"name":"Tom Skerritt","character":"Dallas"}],"directors":["Ridley Scott"],"resumeSelection":null,"directorCredits":[],"originalLanguage":null,"imdbRating":null,"logoUrl":null,"inWatchlist":false,"tmdbCollectionId":null,"collection":[],"versions":[{"id":"version","label":"1080p","externalSubtitles":[],"audio":[{"index":1,"language":"en","codec":"aac","channels":2,"default":true},{"index":2,"language":"fr","codec":"aac","channels":2}],"subtitles":[{"index":5,"language":"fr","codec":"subrip"}]},{"id":"alt","label":"720p","externalSubtitles":[],"audio":[{"index":4,"language":"en","codec":"aac","channels":2,"default":true},{"index":7,"language":"fr","codec":"aac","channels":2}],"subtitles":[{"index":9,"language":"fr","codec":"subrip"},{"index":10,"language":"fr","codec":"hdmv_pgs_subtitle","imageBased":true}]}],"children":[]}"""
                         "/api/v1/playback/sessions" -> {
                             playbackRequest.set(JSONObject(request.body.readUtf8()))
                             """{"id":"session","playlistUrl":"/api/v1/stream/session/index.m3u8","start":0,"duration":8,"subtitleUrl":"/api/v1/stream/session/subtitles/9.vtt","burnedSubtitle":false}"""
@@ -975,7 +975,6 @@ class CatalogJourneyTest {
             val layouts = mutableListOf<TextLayoutResult>()
             rule.onNodeWithText(longTitle).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertEquals(1, layouts.single().lineCount)
-            rule.onAllNodesWithText(text(R.string.next_page)).assertCountEquals(0)
             val grid = rule.onNode(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
             grid.performScrollToIndex(35)
             rule.waitUntil(10000) { appended.get() }

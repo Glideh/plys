@@ -16,6 +16,6 @@ class PersonCatalogTest {
     @Test fun `the TMDB id of a person is optional`() {
         val json = Json { ignoreUnknownKeys = true }
         assertEquals(578, json.decodeFromString<CastMember>("""{"id":578,"name":"Ridley Scott","photoUrl":null}""").id)
-        assertNull(json.decodeFromString<CastMember>("""{"name":"Older server","photoUrl":null}""").id)
+        assertNull(json.decodeFromString<CastMember>("""{"name":"Unknown person","photoUrl":null}""").id)
     }
 }
