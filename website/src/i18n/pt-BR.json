@@ -65,9 +65,9 @@
     "docs": "Detalhes",
     "items": [
       { "id": "web", "icon": "browser", "title": "Navegador web", "text": "Incluído no servidor: abra em qualquer computador, celular ou tablet.", "cta": "Instalar o servidor" },
-      { "id": "androidtv", "icon": "tv", "title": "Android TV", "text": "Android TV e Google TV, Android 8.0 ou mais recente. Atualiza sozinho.", "cta": "Baixar o APK" },
-      { "id": "firetv", "icon": "tv", "title": "Fire TV", "text": "Amazon Fire TV, Fire OS 7 ou mais recente, por instalação manual. Atualiza sozinho.", "cta": "Baixar o APK" },
-      { "id": "android", "icon": "phone", "title": "Celular Android", "text": "Android 8.0 ou mais recente, com transmissão para aparelhos DLNA. Atualiza sozinho.", "cta": "Baixar o APK" },
+      { "id": "androidtv", "icon": "tv", "title": "Android TV", "text": "Android TV e Google TV, Android 8.0 ou mais recente. Atualizações para instalar pelo app.", "cta": "Baixar o APK" },
+      { "id": "firetv", "icon": "tv", "title": "Fire TV", "text": "Amazon Fire TV, Fire OS 7 ou mais recente, por instalação manual. Atualizações para instalar pelo app.", "cta": "Baixar o APK" },
+      { "id": "android", "icon": "phone", "title": "Celular Android", "text": "Android 8.0 ou mais recente, com transmissão para aparelhos DLNA. Atualizações para instalar pelo app.", "cta": "Baixar o APK" },
       { "id": "ios", "icon": "tablet", "title": "iPhone e iPad", "text": "iOS e iPadOS 17 ou mais recente, com AirPlay. Ainda não está na App Store: instale com uma ferramenta de sideloading.", "cta": "Ver as versões" }
     ]
   },

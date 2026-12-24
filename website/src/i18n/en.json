@@ -65,9 +65,9 @@
     "docs": "Details",
     "items": [
       { "id": "web", "icon": "browser", "title": "Web browser", "text": "Included with the server: open it from any computer, phone or tablet.", "cta": "Install the server" },
-      { "id": "androidtv", "icon": "tv", "title": "Android TV", "text": "Android TV and Google TV, Android 8.0 or newer. Updates itself.", "cta": "Download the APK" },
-      { "id": "firetv", "icon": "tv", "title": "Fire TV", "text": "Amazon Fire TV, Fire OS 7 or newer, to sideload. Updates itself.", "cta": "Download the APK" },
-      { "id": "android", "icon": "phone", "title": "Android phone", "text": "Android 8.0 or newer, with casting to DLNA renderers. Updates itself.", "cta": "Download the APK" },
+      { "id": "androidtv", "icon": "tv", "title": "Android TV", "text": "Android TV and Google TV, Android 8.0 or newer. Updates are installed from within the app.", "cta": "Download the APK" },
+      { "id": "firetv", "icon": "tv", "title": "Fire TV", "text": "Amazon Fire TV, Fire OS 7 or newer, to sideload. Updates are installed from within the app.", "cta": "Download the APK" },
+      { "id": "android", "icon": "phone", "title": "Android phone", "text": "Android 8.0 or newer, with casting to DLNA renderers. Updates are installed from within the app.", "cta": "Download the APK" },
       { "id": "ios", "icon": "tablet", "title": "iPhone and iPad", "text": "iOS and iPadOS 17 or newer, with AirPlay. Not on the App Store yet: install it with a sideloading tool.", "cta": "See the releases" }
     ]
   },
