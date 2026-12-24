@@ -67,12 +67,12 @@ onMounted(async () => {
   if (route.query.s === undefined && route.query.e === undefined) {
     const audio = v.audio.find((a) => a.index === audioIndex.value) ?? defaultAudio(v.audio)
     const pick = route.query.a === undefined || audioIndex.value === initial.audioIndex
-      ? initial : preferredSubtitles(v.subtitles, v.externalSubtitles ?? [], languageKey(audio?.language), prefs, interfaceLanguage)
+      ? initial : preferredSubtitles(v.subtitles, v.externalSubtitles, languageKey(audio?.language), prefs, interfaceLanguage)
     subtitleIndex.value = pick.subtitleIndex
     externalSubtitleId.value = pick.externalSubtitleId
   }
   if (!v.subtitles.some((s) => s.index === subtitleIndex.value)) subtitleIndex.value = null
-  if (!v.externalSubtitles?.some((s) => s.id === externalSubtitleId.value)) externalSubtitleId.value = null
+  if (!v.externalSubtitles.some((s) => s.id === externalSubtitleId.value)) externalSubtitleId.value = null
   player.init()
 })
 
@@ -148,9 +148,7 @@ function sendProgress(position: number, duration: number, keepalive = false) {
     method: 'PUT',
     body: {
       positionSeconds: position, durationSeconds: duration,
-      ...('resumeSelection' in (item.value ?? {}) ? {
-        selection: { versionId: version.value?.id, audioIndex: audioIndex.value, subtitleIndex: subtitleIndex.value, externalSubtitleId: externalSubtitleId.value },
-      } : {}),
+      selection: { versionId: version.value?.id, audioIndex: audioIndex.value, subtitleIndex: subtitleIndex.value, externalSubtitleId: externalSubtitleId.value },
     },
     keepalive,
   }).then(() => {
@@ -424,8 +422,7 @@ function openSubtitleSearch() {
 
 function onSubtitleDownloaded(sub: ExternalSubtitle) {
   const v = version.value
-  // A peer running an older version sends no externalSubtitles.
-  if (v && !v.externalSubtitles?.some((s) => s.id === sub.id)) v.externalSubtitles = [...(v.externalSubtitles ?? []), sub]
+  if (v && !v.externalSubtitles.some((s) => s.id === sub.id)) v.externalSubtitles = [...v.externalSubtitles, sub]
   auth.learnTrackRules(subtitleRule(playedAudioLanguage.value, sub.language))
   player.setExternalSubtitle(sub.id)
 }
@@ -463,7 +460,7 @@ function pick(kind: 'audio' | 'subtitles', index: number | null) {
     const language = v?.audio.find((a) => a.index === index)?.language
     auth.learnTrackRules(audioRule(language, originalLanguage.value))
     if (v && index !== audioIndex.value) {
-      const subtitles = preferredSubtitles(v.subtitles, v.externalSubtitles ?? [], languageKey(language), auth.trackPreferences, languageKey(locale.value))
+      const subtitles = preferredSubtitles(v.subtitles, v.externalSubtitles, languageKey(language), auth.trackPreferences, languageKey(locale.value))
       // Set before the audio, so that a single new stream serves both.
       subtitleIndex.value = subtitles.subtitleIndex
       externalSubtitleId.value = subtitles.externalSubtitleId

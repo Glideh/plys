@@ -8,7 +8,7 @@ plugins {
 // The repository's VERSION (x.y.z), set here by scripts/bump.sh like the TV app's versionName. The version code
 // follows it, so each release updates the previous one (including the 0.1.x builds released on their own before the
 // app joined this repository): x * 1,000,000 + y * 1,000 + z.
-val appVersion = "0.8.0"
+val appVersion = "1.0.0"
 val appVersionCode = Regex("""(\d{1,3})\.(\d{1,3})\.(\d{1,3})""").matchEntire(appVersion)
     ?.destructured?.let { (major, minor, patch) -> major.toInt() * 1_000_000 + minor.toInt() * 1_000 + patch.toInt() }
     ?: error("The version must contain x.y.z with numbers below 1000, got '$appVersion'")

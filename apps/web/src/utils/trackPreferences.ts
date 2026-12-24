@@ -115,11 +115,11 @@ export function selectionForVersion(
   const resume = saved?.versionId === version.id ? saved : null
   const audio = version.audio.find((a) => a.index === resume?.audioIndex)
     ?? preferredAudio(version.audio, original, prefs, interfaceLanguage) ?? defaultAudio(version.audio)
-  const fallback = preferredSubtitles(version.subtitles, version.externalSubtitles ?? [], languageKey(audio?.language), prefs, interfaceLanguage)
+  const fallback = preferredSubtitles(version.subtitles, version.externalSubtitles, languageKey(audio?.language), prefs, interfaceLanguage)
   const subtitlesAvailable = resume && (
     (resume.subtitleIndex === null && resume.externalSubtitleId === null)
     || version.subtitles.some((s) => s.index === resume.subtitleIndex)
-    || version.externalSubtitles?.some((s) => s.id === resume.externalSubtitleId)
+    || version.externalSubtitles.some((s) => s.id === resume.externalSubtitleId)
   )
   return {
     audioIndex: audio?.index ?? null,

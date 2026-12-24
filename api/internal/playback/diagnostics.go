@@ -36,7 +36,6 @@ type SessionDetails struct {
 	Caps             ClientCaps     `json:"caps"`
 	Plan             Plan           `json:"plan"`
 	Reasons          []Reason       `json:"reasons"`
-	VideoAccel       Accel          `json:"videoAccel,omitempty"`
 	VideoPipeline    *VideoPipeline `json:"videoPipeline,omitempty"`
 	OutputAudioCodec string         `json:"outputAudioCodec,omitempty"`
 }
@@ -102,7 +101,6 @@ func (s *Session) details() SessionDetails {
 	d.Source.Audio = cloneStream(s.source.Audio)
 	d.Source.Subtitle = cloneStream(s.source.Subtitle)
 	if d.Source.Video != nil && !d.Plan.CopyVideo {
-		d.VideoAccel = s.accel
 		d.VideoPipeline = s.pipeline
 	}
 	if d.Source.Audio != nil && !d.Plan.CopyAudio {

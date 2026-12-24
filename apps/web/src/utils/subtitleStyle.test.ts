@@ -9,11 +9,6 @@ describe('parseSubtitleStyle', () => {
       background: 'outline-thick',
     })
   })
-  it('migrates the styles of older versions', () => {
-    // Before the weights and the outline thicknesses: extra bold, the outline becomes the thin one, the box stays.
-    expect(parseSubtitleStyle('{"size":"large","background":"outline"}')).toEqual({ size: 'large', weight: 'extrabold', background: 'outline-thin' })
-    expect(parseSubtitleStyle('{"size":"small","background":"box"}')).toEqual({ size: 'small', weight: 'extrabold', background: 'box' })
-  })
   it('falls back to the default for missing, unknown or unreadable values', () => {
     expect(DEFAULT_SUBTITLE_STYLE).toEqual({ size: 'medium', weight: 'extrabold', background: 'outline-thin' })
     expect(parseSubtitleStyle(null)).toEqual(DEFAULT_SUBTITLE_STYLE)

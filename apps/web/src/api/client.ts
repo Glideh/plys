@@ -59,7 +59,7 @@ export interface User {
   role: 'admin' | 'user'
   locale: Locale
   autoplayNext: boolean
-  /** Track rules learnt from the user's choices; only on the signed-in user, absent from older servers. */
+  /** Track rules learnt from the user's choices; only on the signed-in user. */
   trackPreferences?: TrackPreferences
   createdAt: string
   /** Present only when the user has an avatar; used as a cache-busting version. */

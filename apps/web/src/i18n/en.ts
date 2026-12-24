@@ -1,7 +1,7 @@
 import type fr from './fr'
 
 export default {
-  app: { name: 'Plys', tagline: 'Your personal film library', serverVersion: 'Server {version}', updateAvailable: 'Update available: {version}' },
+  app: { name: 'Plys', serverVersion: 'Server {version}', updateAvailable: 'Update available: {version}' },
   common: {
     showMore: 'Show more',
     showLess: 'Show less',
@@ -237,7 +237,6 @@ export default {
     editRevert: 'Restore TMDB metadata',
     editRevertConfirm: 'Every manual edit of this title, including its poster, will be replaced by the TMDB metadata.',
     editRevertButton: 'Restore',
-    notFound: 'This item does not exist or you do not have access to it.',
   },
   admin: { libraries: 'Libraries', users: 'Users', playback: 'Playback sessions', servers: 'Servers', settings: 'Settings' },
   adminPlayback: {
@@ -264,7 +263,6 @@ export default {
     output: 'Output',
     video: 'Video',
     audio: 'Audio',
-    subtitles: 'Subtitles',
     channels: '{count} channel | {count} channels',
     bits: '{bits}-bit',
     noLimit: 'no limit',
@@ -367,7 +365,6 @@ export default {
     empty: 'No libraries. Create one to start discovering your videos.',
     deleteTitle: 'Delete library',
     deleteConfirm: 'Delete "{name}"? Your files are not modified: only the library data is removed.',
-    folderCount: '{n} folder | {n} folders',
     metadataLanguage: 'Metadata language',
     metadataLanguageDefault: 'Server default ({language})',
     metadataLanguageHelp: 'Language of the TMDB titles and overviews for this library. Changing it fetches the metadata again.',

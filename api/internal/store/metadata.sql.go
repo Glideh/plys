@@ -390,42 +390,6 @@ func (q *Queries) ListItemsToMatch(ctx context.Context, arg ListItemsToMatchPara
 	return items, nil
 }
 
-const listLibrariesForFilterEnrichment = `-- name: ListLibrariesForFilterEnrichment :many
-SELECT l.id, l.name, l.kind, l.created_at, l.updated_at, l.last_scanned_at, l.restricted, l.metadata_language FROM libraries l WHERE EXISTS (
-    SELECT 1 FROM items i WHERE i.library_id = l.id AND i.fankai_id IS NULL
-      AND i.match_status IN ('matched', 'manual') AND ((i.kind = 'movie' AND i.enrichment_version < 5) OR (i.kind = 'series' AND i.enrichment_version < 4))
-)
-`
-
-func (q *Queries) ListLibrariesForFilterEnrichment(ctx context.Context) ([]Library, error) {
-	rows, err := q.db.Query(ctx, listLibrariesForFilterEnrichment)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Library
-	for rows.Next() {
-		var i Library
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.Kind,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.LastScannedAt,
-			&i.Restricted,
-			&i.MetadataLanguage,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listTMDBPosterPaths = `-- name: ListTMDBPosterPaths :many
 SELECT DISTINCT poster_path::text FROM items
 WHERE poster_path LIKE '/%' AND kind IN ('movie', 'series', 'season')

@@ -64,8 +64,7 @@ func (h *PlaybackHistory) Add(ctx context.Context, id uuid.UUID, activity playba
 }
 
 // playbackPlatform names the client from its User-Agent: browsers send their own, the Android clients
-// "Plys-TV/<version>" or "Plys-Android/<version>", the iOS client "Plys-iOS/<version>". Older TV clients sent OkHttp's
-// default.
+// "Plys-TV/<version>" or "Plys-Android/<version>", the iOS client "Plys-iOS/<version>".
 func playbackPlatform(userAgent string) string {
 	switch {
 	case strings.HasPrefix(userAgent, "Plys-TV/"):
@@ -74,8 +73,6 @@ func playbackPlatform(userAgent string) string {
 		return playback.PlatformAndroid
 	case strings.HasPrefix(userAgent, "Plys-iOS/"):
 		return playback.PlatformIOS
-	case strings.HasPrefix(userAgent, "okhttp/"):
-		return playback.PlatformAndroidTV
 	case strings.HasPrefix(userAgent, "Mozilla/"):
 		return playback.PlatformWeb
 	}

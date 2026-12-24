@@ -37,10 +37,6 @@ const (
 
 var (
 	errPeerUnreachable = errors.New("peer unreachable")
-	// errPeerNotFound reports a 404 from a peer, such as an endpoint its version does not have yet.
-	errPeerNotFound = errors.New("peer answered not found")
-	// errPeerBadRequest reports a 400 from a peer, such as a parameter its version does not accept yet.
-	errPeerBadRequest = errors.New("peer refused the request")
 	// errPeerResponseTooLarge reports an answer longer than the size accepted for the call.
 	errPeerResponseTooLarge = errors.New("peer answer too large")
 	errPeerRejected         = errors.New("peer rejected the pairing")
@@ -261,10 +257,8 @@ func peerStatusError(status int) error {
 	switch {
 	case status >= http.StatusInternalServerError:
 		return fmt.Errorf("%w: %w: status %d", errPeerUnreachable, errPeerDown, status)
-	case status == http.StatusNotFound:
-		return fmt.Errorf("%w: %w: %w", errPeerUnreachable, errPeerNotFound, errPeerUnexpected)
-	case status == http.StatusBadRequest:
-		return fmt.Errorf("%w: %w: %w", errPeerUnreachable, errPeerBadRequest, errPeerUnexpected)
+	case status == http.StatusNotFound || status == http.StatusBadRequest:
+		return fmt.Errorf("%w: %w: status %d", errPeerUnreachable, errPeerUnexpected, status)
 	}
 	return fmt.Errorf("%w: status %d", errPeerUnreachable, status)
 }

@@ -269,7 +269,7 @@ func TestSessionsWithFFmpeg(t *testing.T) {
 				t.Fatal("FFmpeg did not finish producing a short copied stream")
 			}
 			if items := m.Diagnostics(); len(items) != 1 || items[0].Process != ProcessFinished ||
-				len(items[0].Reasons) != 0 || items[0].VideoAccel != "" || items[0].OutputAudioCodec != "" {
+				len(items[0].Reasons) != 0 || items[0].VideoPipeline != nil || items[0].OutputAudioCodec != "" {
 				t.Errorf("unexpected copy diagnostics: %+v", items)
 			}
 			if !copied.progress.sampled() {
@@ -286,7 +286,7 @@ func TestSessionsWithFFmpeg(t *testing.T) {
 			if transcoded.Plan.CopyVideo || transcoded.Plan.CopyAudio || transcoded.Start != 3 {
 				t.Errorf("Xvid/AC3 must be transcoded from 3 s exactly: %+v start=%.3f", transcoded.Plan, transcoded.Start)
 			}
-			if d := transcoded.diagnostic(); d.VideoAccel != enc.Accel || d.OutputAudioCodec != "aac" ||
+			if d := transcoded.diagnostic(); d.VideoPipeline == nil || d.VideoPipeline.encoder != enc.Accel || d.OutputAudioCodec != "aac" ||
 				d.Source.Video.Codec != "mpeg4" || d.Source.Audio.Codec != "ac3" || len(d.Reasons) != 3 {
 				t.Errorf("unexpected transcode diagnostics: %+v", d)
 			}

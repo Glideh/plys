@@ -593,7 +593,7 @@ final class PlayerController {
         let reportedSelection = selection
         if reported < 1 || (abs(reported - lastReported) < 1 && reportedSelection == lastReportedSelection) { return }
         try await api.progress(item.id, position: reported, duration: duration, source: source,
-                               selection: item.supportsResumeSelection ? reportedSelection : nil)
+                               selection: reportedSelection)
         lastReported = reported
         lastReportedSelection = reportedSelection
     }

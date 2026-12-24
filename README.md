@@ -191,6 +191,8 @@ docker compose up -d
 
 The database is migrated automatically at startup. To stay on a given release, set `PLYS_VERSION` in `.env`. A major version can break the compatibility between paired servers: their versions are shown in *Administration → Servers*.
 
+**Upgrading to 1.0.0:** a 1.0.0 server cannot pair with 0.x servers, and it drops the compatibility code for 0.x servers and apps. Upgrade every paired server to 1.0.0, and update the apps (web, Android, Android TV, Fire TV, iOS), which then require a 1.0.0 server.
+
 ### Lost password
 
 Another administrator can set a new password in *Administration → Users*. If no administrator can sign in anymore, run this on the server, in the folder of `compose.yaml`:
@@ -209,7 +211,7 @@ Set these in `.env` when needed (complete installation):
 |---|---|---|
 | `COOKIE_SECURE` | `false` | `true` behind an HTTPS reverse proxy; keep `false` over plain http |
 | `PLYS_FEDERATION_REQUIRE_HTTPS` | `true` | Refuses paired servers whose public URL is not `https://`; set `false` only for pairing over plain http on a trusted network |
-| `PLYS_VERSION` | `latest` | Image version, e.g. `0.8.0` to stay on a release |
+| `PLYS_VERSION` | `latest` | Image version, e.g. `1.0.0` to stay on a release |
 | `MAX_TRANSCODES` | `2` | Videos converted at the same time |
 | `RENDER_GID` | | Group of the GPU render node, for hardware transcoding (see the comment in the compose file) |
 | `TRUSTED_PROXIES` | compose network | Proxies allowed to set `X-Forwarded-For`, as comma-separated CIDRs or addresses (`none` trusts none) |
@@ -220,7 +222,7 @@ Set these in `.env` when needed (complete installation):
 
 The app runs on Android TV and Google TV, Android 8.0 or newer.
 
-1. Download `plys-tv.apk` from the [latest release](https://github.com/Glideh/plys/releases/latest) (releases up to 0.7.17 name it `app-release.apk`).
+1. Download `plys-tv.apk` from the [latest release](https://github.com/Glideh/plys/releases/latest).
 2. Install it on the TV, for example with a file manager app or `adb install plys-tv.apk`; Android asks to allow apps from unknown sources.
 3. Sign in with the server address, such as `http://192.168.1.10:8096`, and an account created on the web.
 

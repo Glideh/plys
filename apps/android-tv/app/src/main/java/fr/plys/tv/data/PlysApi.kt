@@ -17,7 +17,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
 import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -325,10 +324,8 @@ class PlysApi(
             .addQueryParameter("query", query).addQueryParameter("locale", locale)
             .addQueryParameter("selected", selected.joinToString(","))
         library?.let { params.addQueryParameter("library", it) }
-        val result = decode<FilterOptions>(request("kinds/${kind.value}/filters?${params.build().encodedQuery}"))
-        // Older servers and peers name withdrawn country codes with an empty label.
-        result.copy(options = result.options.mapValues { (_, options) -> namedFilterOptions(options) }).also { named ->
-            named.options.forEach { (key, options) -> options.forEach { filterLabels["$key:${it.id}"] = it.label } }
+        decode<FilterOptions>(request("kinds/${kind.value}/filters?${params.build().encodedQuery}")).also { result ->
+            result.options.forEach { (key, options) -> options.forEach { filterLabels["$key:${it.id}"] = it.label } }
         }
     }
 
@@ -348,9 +345,7 @@ class PlysApi(
     fun rememberFilterLabel(category: String, id: String, label: String) { filterLabels["$category:$id"] = label }
 
     suspend fun item(id: String, source: ServerRef? = null): ItemDetail = locked {
-        val body = sourceRequest(source, "items/$id")
-        val item = decode<ItemDetail>(body)
-        item.copy(supportsResumeSelection = "resumeSelection" in json.parseToJsonElement(body).jsonObject)
+        decode(sourceRequest(source, "items/$id"))
     }
 
     suspend fun start(

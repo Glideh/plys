@@ -78,9 +78,10 @@ enum SubtitleBackground: String, CaseIterable, Identifiable {
         }
     }
 
-    /// A stored value; the single outline of older versions is the thin one.
+    /// A stored value; nil when unknown.
     init?(stored: String?) {
-        if stored == "outline" { self = .outlineThin } else if let stored, let value = SubtitleBackground(rawValue: stored) { self = value } else { return nil }
+        guard let stored, let value = SubtitleBackground(rawValue: stored) else { return nil }
+        self = value
     }
 }
 

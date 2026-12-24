@@ -174,7 +174,7 @@ func TestFilterMetadataKeepsFullCast(t *testing.T) {
 	}
 }
 
-func TestFilterMetadataBackfillPreservesManualMatch(t *testing.T) {
+func TestReEnrichmentPreservesManualMatch(t *testing.T) {
 	env := newEnv(t, "good-key")
 	library := env.library(t, "movies", "Alien.1979.mkv")
 	var itemID uuid.UUID
@@ -197,13 +197,20 @@ func TestFilterMetadataBackfillPreservesManualMatch(t *testing.T) {
 	if _, err := env.pool.Exec(context.Background(), `UPDATE items SET enrichment_version = 4, tmdb_collection_id = NULL, match_status = 'manual', keyword_ids = '{}', director_members = '[]', logo_path = NULL WHERE id = $1`, itemID); err != nil {
 		t.Fatal(err)
 	}
-	env.svc.BackfillFilters(context.Background())
+	// The next library refresh, after each scan, enriches titles below the current enrichment version again.
+	lib, err := env.q.GetLibrary(context.Background(), library)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.svc.RefreshLibrary(context.Background(), lib, func(int, int) {}); err != nil {
+		t.Fatal(err)
+	}
 	item, err = env.q.GetItem(context.Background(), itemID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if item.EnrichmentVersion != 5 || item.MatchStatus != "manual" || item.TmdbID == nil || *item.TmdbID != 348 || len(item.KeywordIds) != 1 {
-		t.Fatalf("backfill: %+v", item)
+		t.Fatalf("re-enrichment: %+v", item)
 	}
 	// Movies enriched before TMDB collections were kept get theirs on the next pass.
 	if item.TmdbCollectionID == nil || *item.TmdbCollectionID != 8091 {

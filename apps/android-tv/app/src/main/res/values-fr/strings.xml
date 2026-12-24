@@ -20,7 +20,6 @@
         <item quantity="one">%1$d/%2$d titre</item>
         <item quantity="other">%1$d/%2$d titres</item>
     </plurals>
-    <string name="catalog_count">Titres : %1$d</string>
     <string name="search">Rechercher</string>
     <string name="search_everything">Rechercher des films, séries et vidéos</string>
     <string name="search_hint">Saisissez au moins %1$d caractères pour rechercher.</string>
@@ -49,7 +48,6 @@
     <string name="filters_count">Filtres (%1$d)</string>
     <string name="remove_filter">Retirer %1$s</string>
     <string name="reset">Réinitialiser</string>
-    <string name="reset_filter">Réinitialiser %1$s</string>
     <string name="cancel">Annuler</string>
     <string name="apply">Appliquer</string>
     <string name="filter_genres">Genres inclus</string>
@@ -57,25 +55,20 @@
     <string name="filter_actors">Acteurs</string>
     <string name="filter_directors">Réalisateurs</string>
     <string name="filter_creators">Créateurs des séries</string>
-    <string name="filter_keywords">Mots-clés TMDB</string>
     <string name="filter_languages">Langue originale</string>
     <string name="filter_countries">Pays de production</string>
     <string name="filter_origins">Pays d’origine</string>
     <string name="filter_year_min">Année à partir de</string>
     <string name="filter_year_max">Année jusqu’à</string>
-    <string name="filter_rating">Note TMDB minimale (0–10)</string>
     <string name="filter_votes">Nombre minimal de votes</string>
     <string name="filter_runtime_min">Durée minimale (minutes)</string>
     <string name="filter_runtime_max">Durée maximale (minutes)</string>
     <string name="filter_resolution">Résolution</string>
     <string name="filter_audio">Son</string>
     <string name="filter_group_year">Année de sortie</string>
-    <string name="filter_group_rating">Note TMDB</string>
     <string name="filter_group_runtime">Durée (minutes)</string>
     <string name="filter_from">À partir de</string>
     <string name="filter_to">Jusqu’à</string>
-    <string name="filter_min_rating">Note minimale (0–10)</string>
-    <string name="filter_min_votes">Votes minimum</string>
     <string name="filter_minimum">Minimum</string>
     <string name="filter_maximum">Maximum</string>
     <string name="resolution_2160p">4K (2160p)</string>
@@ -105,9 +98,6 @@
     <string name="back">Retour</string>
     <string name="retry">Réessayer</string>
     <string name="loading">Chargement…</string>
-    <string name="previous_page">Page précédente</string>
-    <string name="next_page">Page suivante</string>
-    <string name="page">Page %1$d sur %2$d</string>
     <string name="play">Lire</string>
     <string name="resume">Reprendre à %1$s</string>
     <string name="restart">Lire depuis le début</string>
@@ -158,8 +148,6 @@
     <string name="seasons">Saisons</string>
     <string name="episodes">Épisodes</string>
     <string name="server_name">Serveur</string>
-    <string name="up_next">Épisode suivant</string>
-    <string name="up_next_in">Démarre dans %1$d s</string>
     <string name="play_next_now">Lire maintenant</string>
     <string name="autoplay">Enchaîner</string>
     <string name="autoplay_on">Activé</string>

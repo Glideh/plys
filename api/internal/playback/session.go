@@ -83,10 +83,6 @@ type Session struct {
 	history *sessionHistory
 }
 
-func (s *Session) Transcoding() bool {
-	return !s.Plan.CopyVideo || !s.Plan.CopyAudio
-}
-
 type Manager struct {
 	ffmpeg, ffprobe string
 	Encoder         Encoder
@@ -267,12 +263,6 @@ func (m *Manager) StopAll() {
 	for _, id := range ids {
 		m.Stop(id)
 	}
-}
-
-func (m *Manager) Count() int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return len(m.sessions)
 }
 
 func (m *Manager) listSessions() []*Session {

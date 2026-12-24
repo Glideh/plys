@@ -26,7 +26,7 @@ export interface PlaybackSession {
   externalSubtitleId: string | null
   subtitleUrl: string | null
   burnedSubtitle: boolean
-  /** Expected stream bitrate in bits per second; absent when only measuring can tell, or from older servers. */
+  /** Expected stream bitrate in bits per second; absent when only measuring can tell. */
   bitrate?: number
   /** Height of the picture sent. */
   height?: number

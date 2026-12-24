@@ -121,6 +121,8 @@ To try a local build, run `PLYS_VERSION=dev docker compose -f docker/compose.pro
 
 A major version can break the compatibility between paired servers; paired server versions are shown on the servers page.
 
+1.0.0 cannot pair with 0.x servers: every paired server must be upgraded to 1.0.0. The clients of 1.0.0 also require a 1.0.0 server, since the fallbacks for fields that 0.x servers left out were removed.
+
 ## Database
 
 - [Database schema](database-schema.md)

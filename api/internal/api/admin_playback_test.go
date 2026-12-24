@@ -78,7 +78,7 @@ func TestAdminPlaybackSessions(t *testing.T) {
 	plan := session["plan"].(map[string]any)
 	if plan["copyVideo"] != false || plan["copyAudio"] != false || plan["tonemap"] != true ||
 		plan["burnSubtitle"] != true || plan["height"] != float64(720) || plan["videoBitrate"] != float64(3_616_000) || session["outputAudioCodec"] != "aac" ||
-		session["videoAccel"] != "none" {
+		session["videoAccel"] != nil {
 		t.Errorf("incorrect processing: %v", session)
 	}
 	pipeline, ok := session["videoPipeline"].(map[string]any)

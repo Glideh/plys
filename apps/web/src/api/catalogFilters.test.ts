@@ -7,7 +7,7 @@ describe('catalog filters', () => {
     const params = new URLSearchParams({ filters: serializeFilters(filters)! })
     expect(parseFilters(params.get('filters'))).toEqual({ ...filters, genres: [27, 878] })
   })
-  it('omits empty selections and drops the legacy matching mode', () => {
+  it('omits empty selections and drops unknown keys', () => {
     expect(serializeFilters({ genres: [], actors: [] })).toBeUndefined()
     expect(parseFilters('{"genres":[27],"genreMode":"all"}')).toEqual({ genres: [27] })
     expect(filterCount({ genres: [], votesMin: 0, countries: ['FR'], audio: 'dts' })).toBe(3)

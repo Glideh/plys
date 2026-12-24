@@ -51,13 +51,4 @@ class WatchNextPlanTest {
         )
         assertEquals(listOf(1L, 2L), watchNextPlan(emptyList(), published, unavailable = setOf("down")).delete)
     }
-
-    @Test fun `unavailable servers are identified, or matched by name on older servers`() {
-        val known = listOf(ServerRef("peer", "Peer"), ServerRef("down", "Down"))
-        val identified = HomeResponse(unavailableServers = 1, unavailableServerNames = listOf("Peer"), unavailableServerIds = listOf("down"))
-        assertEquals(setOf("down"), unavailableServers(identified, known))
-        val older = HomeResponse(unavailableServers = 1, unavailableServerNames = listOf("Down"))
-        assertEquals(setOf("down"), unavailableServers(older, known))
-        assertEquals(emptySet<String>(), unavailableServers(HomeResponse(), known))
-    }
 }
