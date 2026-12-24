@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -89,6 +91,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -249,8 +252,10 @@ private fun Login(model: CatalogViewModel, state: CatalogState) {
             Brand()
             Text(stringResource(R.string.sign_in_title), style = MaterialTheme.typography.bodyLarge, color = Plys.Muted)
             state.error?.let { Text(LocalContext.current.errorMessage(it), color = Plys.Error, style = MaterialTheme.typography.bodyMedium) }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SchemePicker(scheme, { scheme = it }, enabled = !loading)
+            // The picker takes the height of the field's outline, not that of the label floating above it.
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SchemePicker(scheme, { scheme = it }, enabled = !loading,
+                    modifier = Modifier.padding(top = with(LocalDensity.current) { OutlinedFieldLabelGap.toDp() }).fillMaxHeight())
                 LoginField(address, editServer, stringResource(R.string.server), Modifier.weight(1f).focusInitially(!loading),
                     enabled = !loading, keyboardType = KeyboardType.Uri)
             }
@@ -280,12 +285,18 @@ private fun Login(model: CatalogViewModel, state: CatalogState) {
     }
 }
 
+/**
+ * Space that [OutlinedTextField] keeps above its outline for half of its floating label: Material 3's
+ * `OutlinedTextFieldTopPadding`, half the 16sp line height of `bodySmall`, so it follows the font scale.
+ */
+private val OutlinedFieldLabelGap = 8.sp
+
 /** HTTPS or HTTP, so that the scheme is not typed in the server address; HTTPS unless the user picks HTTP. */
 @Composable
-private fun SchemePicker(scheme: Scheme, onChange: (Scheme) -> Unit, enabled: Boolean) {
+private fun SchemePicker(scheme: Scheme, onChange: (Scheme) -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
     val description = stringResource(R.string.server_scheme)
     Button(onClick = { onChange(if (scheme == Scheme.HTTPS) Scheme.HTTP else Scheme.HTTPS) }, enabled = enabled,
-        modifier = Modifier.testTag("login-scheme").semantics { contentDescription = description }) {
+        modifier = modifier.testTag("login-scheme").semantics { contentDescription = description }) {
         Text(scheme.prefix, color = LocalContentColor.current, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false)
     }
 }

@@ -80,6 +80,7 @@ struct LoginView: View {
                 HStack(spacing: 8) {
                     Button { server.scheme = server.scheme.toggled } label: {
                         Text(server.scheme.prefix).font(.system(.body, design: .monospaced)).lineLimit(1).fixedSize()
+                            .frame(maxHeight: .infinity)
                     }
                     .buttonStyle(.plys)
                     .disabled(model.busy)
@@ -89,6 +90,8 @@ struct LoginView: View {
                         .keyboardType(.URL)
                         .submitLabel(.next)
                 }
+                // The picker stretches to the height of the field.
+                .fixedSize(horizontal: false, vertical: true)
                 field(L("username"), text: $username, field: .username)
                     .textContentType(.username)
                     .submitLabel(.next)
