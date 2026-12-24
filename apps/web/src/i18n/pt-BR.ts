@@ -16,6 +16,7 @@ export default {
     edit: 'Editar',
     delete: 'Excluir',
     close: 'Fechar',
+    back: 'Voltar',
     retry: 'Tentar novamente',
     actions: 'Ações',
     previousItems: 'Itens anteriores',
@@ -96,7 +97,6 @@ export default {
   },
   player: {
     progressSaveFailed: 'Não foi possível salvar o progresso e as faixas: {error}',
-    back: 'Voltar',
     play: 'Reproduzir',
     pause: 'Pausar',
     back10: 'Voltar 10 segundos',
@@ -413,7 +413,6 @@ export default {
     noMatch: 'Nenhuma pasta corresponde.',
     shown: '{shown} de {total} pastas',
     more: 'Mostrar mais',
-    back: 'Voltar',
     usedBy: 'Usada por {libraries}',
     within: 'Em {libraries}',
     contains: 'Contém uma pasta de biblioteca',

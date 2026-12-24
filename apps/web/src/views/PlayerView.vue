@@ -503,7 +503,7 @@ function pickExternal(sub: ExternalSubtitle) {
         <p class="text-sm tracking-wide text-slate-400 uppercase">{{ t('player.next') }}</p>
         <p class="mt-1 text-xl font-semibold">{{ nextLabel }}</p>
         <div class="mt-6 flex justify-center gap-3">
-          <BaseButton @click="leave">{{ t('player.back') }}</BaseButton>
+          <BaseButton @click="leave">{{ t('common.back') }}</BaseButton>
           <BaseButton variant="primary" @click="playNext">▶ {{ t('player.playNext') }}</BaseButton>
         </div>
       </div>
@@ -513,7 +513,7 @@ function pickExternal(sub: ExternalSubtitle) {
       <div class="max-w-md text-center">
         <p class="text-lg">{{ failure }}</p>
         <div class="mt-5 flex justify-center gap-3">
-          <BaseButton @click="leave">{{ t('player.back') }}</BaseButton>
+          <BaseButton @click="leave">{{ t('common.back') }}</BaseButton>
           <BaseButton v-if="!loadError" variant="primary" @click="player.retry">{{ t('player.retry') }}</BaseButton>
         </div>
       </div>
@@ -524,7 +524,7 @@ function pickExternal(sub: ExternalSubtitle) {
       :class="controlsVisible ? 'opacity-100' : 'opacity-0'"
     >
       <header class="pointer-events-auto flex items-center gap-3 bg-gradient-to-b from-black/80 to-transparent p-4 pb-10">
-        <button type="button" class="rounded-full p-2 hover:bg-white/15" :aria-label="t('player.back')" @click="leave">
+        <button type="button" class="rounded-full p-2 hover:bg-white/15" :aria-label="t('common.back')" @click="leave">
           <svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
         </button>
         <h1 class="min-w-0 flex-1 truncate text-lg font-semibold">

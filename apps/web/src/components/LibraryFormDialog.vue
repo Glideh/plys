@@ -196,7 +196,7 @@ async function submit() {
     </form>
 
     <template v-if="picking" #footer>
-      <BaseButton @click="picking = false">{{ t('picker.back') }}</BaseButton>
+      <BaseButton @click="picking = false">{{ t('common.back') }}</BaseButton>
       <BaseButton variant="primary" :disabled="!pickedPath || paths.includes(pickedPath)" @click="addPickedPath">
         {{ t('picker.choose') }}
       </BaseButton>

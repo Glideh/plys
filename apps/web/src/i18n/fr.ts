@@ -14,6 +14,7 @@ export default {
     edit: 'Modifier',
     delete: 'Supprimer',
     close: 'Fermer',
+    back: 'Retour',
     retry: 'Réessayer',
     actions: 'Actions',
     previousItems: 'Éléments précédents',
@@ -94,7 +95,6 @@ export default {
   },
   player: {
     progressSaveFailed: 'Impossible de sauvegarder la progression et les pistes : {error}',
-    back: 'Retour',
     play: 'Lecture',
     pause: 'Pause',
     back10: 'Reculer de 10 secondes',
@@ -412,7 +412,6 @@ export default {
     noMatch: 'Aucun dossier ne correspond.',
     shown: '{shown} dossiers sur {total}',
     more: 'Afficher plus',
-    back: 'Retour',
     usedBy: 'Utilisé par {libraries}',
     within: 'Dans {libraries}',
     contains: "Contient un dossier de bibliothèque",

@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { Check, Ellipsis, Heart, Info, RotateCcw } from '@lucide/vue'
+import { Check, Ellipsis, Heart, Info, RotateCcw, X } from '@lucide/vue'
 import { downloadLink, startDownload } from '@/api/downloads'
 import { catalogApi, type CardSource, type ChildItem, type ExternalSubtitle, type ItemDetail, type PlaybackSelection, type Track, type Version } from '@/api/catalog'
 import { personCatalogRoute } from '@/api/catalogFilters'
@@ -440,14 +440,24 @@ async function onMatched(merged: boolean) {
           <div class="absolute inset-0 bg-gradient-to-r from-surface-950 via-surface-950/60 to-transparent" />
         </div>
 
-        <div class="mx-auto flex max-w-screen-xl flex-col gap-8 px-4 pt-10 pb-12 sm:px-8 md:flex-row md:items-start">
+        <div class="relative mx-auto flex max-w-screen-xl flex-col gap-8 px-4 pt-10 pb-12 sm:px-8 md:flex-row md:items-start">
+          <!-- Closing the page goes back to where it was opened from. -->
+          <button
+            type="button"
+            class="absolute top-4 right-4 grid size-10 place-items-center rounded-full text-slate-300 transition hover:bg-white/10 hover:text-white sm:right-8"
+            :aria-label="t('common.close')"
+            :title="t('common.close')"
+            @click="router.back()"
+          >
+            <X class="size-6" aria-hidden="true" />
+          </button>
           <img
             v-if="poster"
             :src="poster"
             :alt="displayTitle"
             class="w-40 shrink-0 rounded-xl shadow-2xl shadow-black/60 ring-1 ring-white/10 md:w-56"
           />
-          <div class="min-w-0 flex-1">
+          <div class="min-w-0 flex-1 md:pr-12">
             <nav v-if="item.ancestors.length" class="mb-2 flex flex-wrap gap-1 text-sm text-slate-400" aria-label="breadcrumb">
               <template v-for="(a, i) in item.ancestors" :key="a.id">
                 <RouterLink :to="{ name: 'item', params: { id: a.id }, query: serverQuery(server) }" class="hover:text-white">

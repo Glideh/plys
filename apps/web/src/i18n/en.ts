@@ -16,6 +16,7 @@ export default {
     edit: 'Edit',
     delete: 'Delete',
     close: 'Close',
+    back: 'Back',
     retry: 'Retry',
     actions: 'Actions',
     previousItems: 'Previous items',
@@ -96,7 +97,6 @@ export default {
   },
   player: {
     progressSaveFailed: 'Could not save playback progress and tracks: {error}',
-    back: 'Back',
     play: 'Play',
     pause: 'Pause',
     back10: 'Back 10 seconds',
@@ -413,7 +413,6 @@ export default {
     noMatch: 'No folder matches.',
     shown: '{shown} of {total} folders',
     more: 'Show more',
-    back: 'Back',
     usedBy: 'Used by {libraries}',
     within: 'In {libraries}',
     contains: 'Holds a library folder',
