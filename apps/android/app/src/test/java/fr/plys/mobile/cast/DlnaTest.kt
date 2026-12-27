@@ -131,4 +131,13 @@ class DlnaTest {
         assertNull(upnpSeconds("NOT_IMPLEMENTED"))
         assertNull(upnpSeconds(null))
     }
+
+    @Test
+    fun `Google Cast devices listed first, then by name, with the one picked kept`() {
+        val tv = Renderer("uuid:tv", "Atelier", "http://tv/control", "urn:schemas-upnp-org:service:AVTransport:1")
+        val cast = GoogleCastDevice("cast-route", "salon")
+        val gone = GoogleCastDevice("gone-route", "Bureau")
+        assertEquals(listOf(gone, cast, tv), receiverList(listOf(tv, cast), gone))
+        assertEquals(listOf(cast, tv), receiverList(listOf(tv, cast), cast))
+    }
 }

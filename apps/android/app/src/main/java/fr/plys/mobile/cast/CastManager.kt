@@ -12,7 +12,11 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -30,8 +34,22 @@ import java.util.concurrent.TimeUnit
 private const val SEARCH_MS = 3_500L
 private const val SEARCH_WAIT_SECONDS = 2
 
+/** A device videos can be sent to: a DLNA [Renderer] or a [GoogleCastDevice]. */
+sealed interface Receiver {
+    val id: String
+    val name: String
+}
+
 /**
- * The device playback goes to. [target] is null while videos play on the phone; once a renderer is picked, every
+ * The receivers to list: those found and the one picked, even when it no longer answers; Google Cast devices first,
+ * then by name.
+ */
+fun receiverList(found: List<Receiver>, target: Receiver?): List<Receiver> =
+    (listOfNotNull(target) + found).distinctBy { it.id }
+        .sortedWith(compareBy<Receiver> { it !is GoogleCastDevice }.thenBy { it.name.lowercase() })
+
+/**
+ * The device playback goes to. [target] is null while videos play on the phone; once a receiver is picked, every
  * playback started in the app is sent to it until the phone is picked again. The choice lasts while the app runs.
  */
 class CastManager(private val application: Application) {
@@ -39,40 +57,59 @@ class CastManager(private val application: Application) {
     private val http = OkHttpClient.Builder()
         .connectTimeout(3, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS).writeTimeout(5, TimeUnit.SECONDS)
         .build()
-    private val mutableTarget = MutableStateFlow<Renderer?>(null)
+    private val mutableTarget = MutableStateFlow<Receiver?>(null)
     val target = mutableTarget.asStateFlow()
-    private val mutableDevices = MutableStateFlow<List<Renderer>>(emptyList())
-    val devices = mutableDevices.asStateFlow()
-    private val mutableSearching = MutableStateFlow(false)
-    val searching = mutableSearching.asStateFlow()
+    private val renderers = MutableStateFlow<List<Renderer>>(emptyList())
+    private val google = GoogleCast(application, scope,
+        // The Google Cast session ended on the device or could not start: videos play on the phone again.
+        ended = { if (mutableTarget.value is GoogleCastDevice) mutableTarget.value = null },
+        resumed = { device -> if (mutableTarget.value == null) mutableTarget.value = device })
+    val devices: StateFlow<List<Receiver>> = combine(renderers, google.devices, mutableTarget) { dlna, cast, target ->
+        receiverList(dlna + cast, target)
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+    private val dlnaSearching = MutableStateFlow(false)
+    val searching: StateFlow<Boolean> = combine(dlnaSearching, google.searching) { dlna, cast -> dlna || cast }
+        .stateIn(scope, SharingStarted.Eagerly, false)
     private var searchJob: Job? = null
     private var searches = 0
 
-    fun select(renderer: Renderer?) {
-        mutableTarget.value = renderer
+    fun select(receiver: Receiver?) {
+        val previous = mutableTarget.value
+        if (previous?.id == receiver?.id) return
+        mutableTarget.value = receiver
+        when {
+            receiver is GoogleCastDevice -> google.connect(receiver)
+            previous is GoogleCastDevice -> google.disconnect()
+        }
     }
 
     /** Searches the local network again; the devices found are listed as they answer. */
     fun search() {
+        google.search()
         searchJob?.cancel()
-        mutableDevices.value = listOfNotNull(mutableTarget.value)
-        mutableSearching.value = true
+        renderers.value = emptyList()
+        dlnaSearching.value = true
         val search = ++searches
         searchJob = scope.launch {
             try {
                 discover { found ->
                     if (search != searches) return@discover
-                    val others = mutableDevices.value.filterNot { it.id == found.id }
-                    mutableDevices.value = (others + found).sortedBy { it.name.lowercase() }
+                    renderers.value = renderers.value.filterNot { it.id == found.id } + found
                 }
             } finally {
                 // A search cancelled by a newer one leaves the newer one's state alone.
-                if (search == searches) mutableSearching.value = false
+                if (search == searches) dlnaSearching.value = false
             }
         }
     }
 
-    fun transport(renderer: Renderer) = AvTransport(renderer, http)
+    /** Ends the continuous discovery of Google Cast devices once the list is closed. */
+    fun stopSearch() = google.stopSearch()
+
+    fun transport(receiver: Receiver): CastTransport = when (receiver) {
+        is Renderer -> AvTransport(receiver, http)
+        is GoogleCastDevice -> google.transport(receiver)
+    }
 
     private suspend fun discover(found: (Renderer) -> Unit) {
         val locations = withContext(Dispatchers.IO) { searchLocations() }
@@ -136,19 +173,33 @@ class CastManager(private val application: Application) {
 /** What a renderer reports about its playback. */
 data class TransportStatus(val state: String, val position: Double?, val duration: Double?)
 
+interface CastTransport {
+    val deviceName: String
+    /** Most audio channels the device decodes, 0 when the server may send any. */
+    val maxAudioChannels: Int get() = 0
+    suspend fun start(url: String, title: String)
+    suspend fun play()
+    suspend fun pause()
+    suspend fun stop()
+    suspend fun status(): TransportStatus
+}
+
 /** The AVTransport service of a renderer: what to play, play, pause, stop, and where it is. */
-class AvTransport(val renderer: Renderer, private val http: OkHttpClient) {
-    suspend fun load(url: String, title: String) {
+class AvTransport(private val renderer: Renderer, private val http: OkHttpClient) : CastTransport {
+    override val deviceName get() = renderer.name
+
+    override suspend fun start(url: String, title: String) {
         call("SetAVTransportURI", listOf("InstanceID" to "0", "CurrentURI" to url, "CurrentURIMetaData" to didlLite(title, url)))
+        play()
     }
 
-    suspend fun play() { call("Play", listOf("InstanceID" to "0", "Speed" to "1")) }
+    override suspend fun play() { call("Play", listOf("InstanceID" to "0", "Speed" to "1")) }
 
-    suspend fun pause() { call("Pause", listOf("InstanceID" to "0")) }
+    override suspend fun pause() { call("Pause", listOf("InstanceID" to "0")) }
 
-    suspend fun stop() { call("Stop", listOf("InstanceID" to "0")) }
+    override suspend fun stop() { call("Stop", listOf("InstanceID" to "0")) }
 
-    suspend fun status(): TransportStatus {
+    override suspend fun status(): TransportStatus {
         val transport = call("GetTransportInfo", listOf("InstanceID" to "0"))
         val position = call("GetPositionInfo", listOf("InstanceID" to "0"))
         return TransportStatus(

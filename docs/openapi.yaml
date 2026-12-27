@@ -2108,6 +2108,10 @@ components:
           format: int64
           default: 0
           description: "Bandwidth limit in bits per second, 0 for no limit. A file whose bitrate is above it is transcoded within the limit, at a lower height when needed (1080p from 6 Mb/s, 720p from 3 Mb/s, 480p from 1.2 Mb/s, else 360p); below 4 Mb/s, surround or lossless audio becomes stereo AAC. Clients leave it out when unset, since older servers refuse unknown fields."
+        maxAudioChannels:
+          type: integer
+          default: 0
+          description: "Most audio channels the player decodes, 0 for no limit. Audio with more channels is downmixed to this count (a Google Cast receiver fails on 5.1 AAC, so senders ask for 2). Clients leave it out when unset, since older servers refuse unknown fields."
         ignoresRotation:
           type: boolean
           default: false
@@ -2192,7 +2196,7 @@ components:
           description: Rules that prevent the selected video or audio from being copied
           items:
             type: string
-            enum: [image_subtitle, video_container_codec, video_client_codec, h264_high_bit_depth, hdr_unsupported, height_limit, bitrate_limit, rotation, audio_container_codec, audio_client_codec, preferred_surround]
+            enum: [image_subtitle, video_container_codec, video_client_codec, h264_high_bit_depth, hdr_unsupported, height_limit, bitrate_limit, rotation, audio_container_codec, audio_client_codec, preferred_surround, audio_channel_limit]
         videoPipeline:
           $ref: "#/components/schemas/VideoPipeline"
         outputAudioCodec: { type: string, description: Output codec when the audio is transcoded }

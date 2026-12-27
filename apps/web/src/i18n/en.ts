@@ -299,6 +299,7 @@ export default {
       audio_container_codec: 'audio codec cannot be copied to HLS',
       audio_client_codec: 'audio codec not reported by the client',
       preferred_surround: 'client’s preferred surround codec',
+      audio_channel_limit: 'client’s audio channel limit',
     },
     history: {
       title: 'History',

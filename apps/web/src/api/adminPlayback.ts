@@ -24,6 +24,7 @@ export type PlaybackReason =
   | 'audio_container_codec'
   | 'audio_client_codec'
   | 'preferred_surround'
+  | 'audio_channel_limit'
 
 type ProcessingDevice = 'cpu' | 'qsv' | 'vaapi' | 'vulkan'
 

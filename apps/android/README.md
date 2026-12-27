@@ -11,10 +11,14 @@ Plys Android TV app (`../android-tv/`) and offers the same features, laid out fo
   the filters dialog shows one criterion per line on a narrow screen;
 - the item page with the backdrop across the top of the screen; the poster thumbnail only shows on wide screens;
 - the Media3 player with touch controls (tap to show or hide, double tap to move 10 seconds, draggable timeline);
-- casting to the DLNA/UPnP renderers of the local network (Samsung TVs, NovaCast and other renderer apps): the cast
-  button of the top bar and of the item page lists them, and while one is picked, every video started plays on it
-  with the phone as its remote. The renderer receives an H.264/AAC HLS stream of at most 1080p, as the server
-  produces it for any player; text subtitles are not shown on the renderer, image subtitles are burned in.
+- casting to the DLNA/UPnP renderers (Samsung TVs, NovaCast and other renderer apps) and Google Cast devices
+  (Chromecast, Google TV, Android TV with Cast built in) of the local network: the cast button of the top bar and of
+  the item page lists them together, Google Cast devices first, each with its protocol, and while one is picked,
+  every video started plays on it with the phone as its remote. The receiver gets an H.264/AAC HLS stream of at most
+  1080p and plays it from the server, so it must reach the server's address; text subtitles are not shown on it,
+  image subtitles are burned in. Google Cast uses Google's Default Media Receiver (no Plys app on the TV, but Google
+  Play services on the phone); it cannot decode 5.1 AAC, so the app asks for stereo audio (`maxAudioChannels`), and
+  the server must allow the receiver's origin through CORS: casting to Google Cast needs a server with both changes.
 
 The app stays in portrait for now; the player rotates freely. The orientation is decided in one place
 (`app/src/main/java/fr/plys/mobile/ui/Orientation.kt`) and the layouts adapt to their width, so landscape can be

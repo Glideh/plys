@@ -299,6 +299,7 @@ export default {
       audio_container_codec: 'codec de áudio não copiável para HLS',
       audio_client_codec: 'codec de áudio não informado pelo cliente',
       preferred_surround: 'codec multicanal preferido do cliente',
+      audio_channel_limit: 'limite de canais de áudio do cliente',
     },
     history: {
       title: 'Histórico',

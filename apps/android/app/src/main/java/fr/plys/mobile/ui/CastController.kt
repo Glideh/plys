@@ -4,7 +4,7 @@ import android.app.Application
 import android.os.SystemClock
 import android.widget.Toast
 import fr.plys.mobile.R
-import fr.plys.mobile.cast.AvTransport
+import fr.plys.mobile.cast.CastTransport
 import fr.plys.mobile.data.ClientCaps
 import fr.plys.mobile.data.ClientException
 import fr.plys.mobile.data.Failure
@@ -60,12 +60,13 @@ data class CastState(
 )
 
 /** How a renderer's transport state reads for the cast screen. */
-enum class CastStatus { PLAYING, PAUSED, STOPPED, LOADING }
+enum class CastStatus { PLAYING, PAUSED, STOPPED, LOADING, ERROR }
 
 fun castStatus(transportState: String): CastStatus = when (transportState.uppercase(java.util.Locale.ROOT)) {
     "PLAYING" -> CastStatus.PLAYING
     "PAUSED_PLAYBACK", "PAUSED_RECORDING" -> CastStatus.PAUSED
     "STOPPED", "NO_MEDIA_PRESENT" -> CastStatus.STOPPED
+    "ERROR" -> CastStatus.ERROR
     else -> CastStatus.LOADING
 }
 
@@ -80,7 +81,7 @@ fun castTitle(item: ItemDetail, untitled: String): String = listOfNotNull(
 ).joinToString(" · ")
 
 /**
- * Plays a title on a DLNA renderer: the phone opens the server's playback session as its own player would, hands the
+ * Plays a title on a remote renderer: the phone opens the server's playback session as its own player would, hands the
  * renderer the session's HLS URL and follows what the renderer reports, to show it and to save the progress. A seek
  * opens a new session at the requested position, as the phone's player does, since the stream only holds what
  * follows the session's start.
@@ -88,7 +89,7 @@ fun castTitle(item: ItemDetail, untitled: String): String = listOfNotNull(
 class CastController(
     private val application: Application,
     private val api: PlysApi,
-    private val transport: AvTransport,
+    private val transport: CastTransport,
     item: ItemDetail,
     initialPosition: Double,
     private val source: ServerRef? = null,
@@ -98,7 +99,7 @@ class CastController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutableState = MutableStateFlow(CastState(item, initialPosition, selection.version(item)?.durationSeconds ?: 0.0, selection = selection))
     val state = mutableState.asStateFlow()
-    val deviceName: String get() = transport.renderer.name
+    val deviceName: String get() = transport.deviceName
     private val operations = Mutex()
     private var session: PlaybackSession? = null
     private var started = false
@@ -226,7 +227,7 @@ class CastController(
         val item = mutableState.value.item
         selection = selection.normalized(item)
         val version = selection.version(item) ?: throw ClientException(Failure.NOT_FOUND)
-        val opened = api.start(version.id, position, CAST_CAPS, source, selection.audioIndex, selection.subtitleIndex, selection.externalSubtitleId)
+        val opened = api.start(version.id, position, CAST_CAPS.copy(maxAudioChannels = transport.maxAudioChannels), source, selection.audioIndex, selection.subtitleIndex, selection.externalSubtitleId)
         session = opened
         played = false
         failures = 0
@@ -234,8 +235,7 @@ class CastController(
         mutableState.value = mutableState.value.copy(position = position, duration = opened.duration, selection = selection)
         if (closing) { stopSession(); return }
         val untitled = item.episodeNumber?.takeIf { item.kind == "episode" }?.let { application.getString(R.string.episode, it) }.orEmpty()
-        transport.load(api.mediaUrl(opened.playlistUrl, source), castTitle(item, untitled))
-        transport.play()
+        transport.start(api.mediaUrl(opened.playlistUrl, source), castTitle(item, untitled))
     }
 
     /** Follows the renderer; true while it plays. */
@@ -272,7 +272,11 @@ class CastController(
                 SystemClock.elapsedRealtime() - loadedAt > START_TIMEOUT_MS -> mutableState.value = state.copy(loading = false,
                     error = application.getString(R.string.cast_failed, deviceName))
             }
-            CastStatus.LOADING -> Unit
+            CastStatus.LOADING -> if (!played && SystemClock.elapsedRealtime() - loadedAt > START_TIMEOUT_MS) {
+                mutableState.value = state.copy(loading = false, error = application.getString(R.string.cast_failed, deviceName))
+            }
+            CastStatus.ERROR -> mutableState.value = state.copy(loading = false,
+                error = application.getString(R.string.cast_failed, deviceName))
         }
         return false
     }

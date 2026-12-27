@@ -33,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +51,9 @@ import coil.compose.AsyncImage
 import fr.plys.mobile.PlysApplication
 import fr.plys.mobile.R
 import fr.plys.mobile.cast.CastManager
+import fr.plys.mobile.cast.CastTransport
+import fr.plys.mobile.cast.GoogleCastDevice
+import fr.plys.mobile.cast.Receiver
 import fr.plys.mobile.cast.Renderer
 import fr.plys.mobile.data.ItemDetail
 import fr.plys.mobile.data.PlaybackSelection
@@ -71,21 +73,31 @@ fun CastButton(cast: CastManager, modifier: Modifier = Modifier) {
     if (open) CastDialog(cast) { open = false }
 }
 
-/** The phone, then the renderers of the local network as they answer the search started on opening. */
+/**
+ * The phone, then the DLNA renderers and Google Cast devices of the local network as they answer the search started
+ * on opening, each with its protocol, since a TV may offer both.
+ */
 @Composable
 fun CastDialog(cast: CastManager, dismiss: () -> Unit) {
     val target by cast.target.collectAsStateWithLifecycle()
     val devices by cast.devices.collectAsStateWithLifecycle()
     val searching by cast.searching.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { cast.search() }
-    fun pick(renderer: Renderer?) {
-        cast.select(renderer)
+    DisposableEffect(cast) {
+        cast.search()
+        onDispose { cast.stopSearch() }
+    }
+    fun pick(receiver: Receiver?) {
+        cast.select(receiver)
         dismiss()
     }
     ChoiceDialog(stringResource(R.string.cast_to), dismiss) {
         item("phone") { Choice(stringResource(R.string.cast_this_phone), target == null) { pick(null) } }
-        devices.forEach { renderer ->
-            item(renderer.id) { Choice(renderer.name, renderer.id == target?.id) { pick(renderer) } }
+        devices.forEach { receiver ->
+            val protocol = when (receiver) {
+                is Renderer -> R.string.cast_protocol_dlna
+                is GoogleCastDevice -> R.string.cast_protocol_google_cast
+            }
+            item(receiver.id) { Choice(receiver.name, receiver.id == target?.id, detail = stringResource(protocol)) { pick(receiver) } }
         }
         item("search") {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
@@ -110,13 +122,13 @@ fun CastDialog(cast: CastManager, dismiss: () -> Unit) {
  */
 @Composable
 fun CastScreen(
-    item: ItemDetail, initialPosition: Double, api: PlysApi, renderer: Renderer, onClosed: () -> Unit,
+    item: ItemDetail, initialPosition: Double, api: PlysApi, transport: CastTransport, onClosed: () -> Unit,
     source: ServerRef? = null, selection: PlaybackSelection = PlaybackSelection(),
 ) {
     val context = LocalContext.current
     val application = context.applicationContext as PlysApplication
-    val model = remember(source?.serverId, item.id, selection, renderer.id) {
-        CastController(application, api, application.cast.transport(renderer), item, initialPosition, source, selection)
+    val model = remember(source?.serverId, item.id, selection, transport) {
+        CastController(application, api, transport, item, initialPosition, source, selection)
     }
     DisposableEffect(model) {
         model.start()

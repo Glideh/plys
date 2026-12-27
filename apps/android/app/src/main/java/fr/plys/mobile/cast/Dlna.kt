@@ -11,7 +11,7 @@ import javax.xml.parsers.DocumentBuilderFactory
  * A UPnP/DLNA media renderer of the local network (a TV's built-in renderer such as a Samsung's, or an app like
  * NovaCast) that plays a URL it is given. [id] is the device's UDN, stable across searches.
  */
-data class Renderer(val id: String, val name: String, val avTransportUrl: String, val avTransportType: String)
+data class Renderer(override val id: String, override val name: String, val avTransportUrl: String, val avTransportType: String) : Receiver
 
 class DlnaException(message: String) : java.io.IOException(message)
 

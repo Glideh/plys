@@ -272,9 +272,13 @@ private fun SelectionLine(name: String, value: String, tall: Boolean, onClick: (
  * A [warning] shows a warning sign before the check, described by that text.
  */
 @Composable
-fun Choice(label: String, selected: Boolean, enabled: Boolean = true, warning: String? = null, onClick: () -> Unit) {
+fun Choice(label: String, selected: Boolean, enabled: Boolean = true, warning: String? = null, detail: String? = null, onClick: () -> Unit) {
     PlysButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().focusInitially(selected)) {
-        Text(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.7f))
+        }
         if (warning != null) {
             androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
             Icon(Icons.Outlined.WarningAmber, contentDescription = warning, tint = Plys.Warning, modifier = Modifier.size(22.dp))

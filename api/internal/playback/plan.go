@@ -39,6 +39,9 @@ type ClientCaps struct {
 	PreferredAudioCodec string   `json:"preferredAudioCodec,omitempty"`
 	// MaxBitrate caps the stream, in bits per second, for slow links; 0 means no limit.
 	MaxBitrate int64 `json:"maxBitrate,omitempty"`
+	// MaxAudioChannels caps the audio channels, for players that cannot decode multichannel audio (the Google Cast
+	// receiver fails on 5.1 AAC); 0 means no limit.
+	MaxAudioChannels int `json:"maxAudioChannels,omitempty"`
 	// IgnoresRotation is set by players that show a copied video unrotated (many Android TV decoders ignore
 	// the display rotation of the stream): rotated videos are then transcoded upright.
 	IgnoresRotation bool `json:"ignoresRotation,omitempty"`
@@ -98,6 +101,7 @@ const (
 	ReasonPreferredSurround   Reason = "preferred_surround"
 	ReasonBitrateLimit        Reason = "bitrate_limit"
 	ReasonRotation            Reason = "rotation"
+	ReasonAudioChannelLimit   Reason = "audio_channel_limit"
 )
 
 const (
@@ -149,16 +153,21 @@ func decide(src Source, caps ClientCaps) (Plan, []Reason) {
 		}
 	}
 	if a := src.Audio; a != nil {
-		preferSurround := a.Channels > 2 && slices.Contains([]string{"ac3", "eac3"}, caps.PreferredAudioCodec) && slices.Contains(caps.AudioCodecs, caps.PreferredAudioCodec)
+		tooManyChannels := caps.MaxAudioChannels > 0 && a.Channels > caps.MaxAudioChannels
+		preferSurround := a.Channels > 2 && (caps.MaxAudioChannels == 0 || caps.MaxAudioChannels > 2) && slices.Contains([]string{"ac3", "eac3"}, caps.PreferredAudioCodec) && slices.Contains(caps.AudioCodecs, caps.PreferredAudioCodec)
 		videoReasons := len(reasons)
 		add(!slices.Contains(copyableAudio, a.Codec), ReasonAudioContainerCodec)
 		add(!slices.Contains(caps.AudioCodecs, a.Codec), ReasonAudioClientCodec)
 		add(preferSurround && a.Codec != "ac3" && a.Codec != "eac3", ReasonPreferredSurround)
 		heavyAudio := overBudget && caps.MaxBitrate < lightAudioLimit && (a.Channels > 2 || slices.Contains([]string{"flac", "alac", "truehd", "dts", "pcm_s16le", "pcm_s24le"}, a.Codec))
 		add(heavyAudio, ReasonBitrateLimit)
+		add(tooManyChannels, ReasonAudioChannelLimit)
 		p.CopyAudio = len(reasons) == videoReasons
 		if !p.CopyAudio {
 			p.AudioChannels = min(max(a.Channels, 2), 6)
+			if caps.MaxAudioChannels > 0 {
+				p.AudioChannels = min(p.AudioChannels, caps.MaxAudioChannels)
+			}
 			if heavyAudio {
 				// Stereo AAC leaves the bandwidth to the picture.
 				p.AudioChannels = 2

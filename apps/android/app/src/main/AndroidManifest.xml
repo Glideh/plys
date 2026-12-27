@@ -2,7 +2,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Updates downloaded from the GitHub releases are handed to the system installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- Casting finds the DLNA renderers of the local network with a multicast search, which Wi-Fi may filter out. -->
+    <!-- Casting finds the DLNA renderers of the local network with a multicast search, which Wi-Fi may filter out;
+         Google Cast devices are found by Google Play services. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <application
         android:name=".PlysApplication"
@@ -28,5 +29,8 @@
             </intent-filter>
         </activity>
         <receiver android:name=".update.UpdateReceiver" android:exported="false" />
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="fr.plys.mobile.cast.CastOptionsProvider" />
     </application>
 </manifest>

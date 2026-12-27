@@ -263,6 +263,11 @@ class PlysApiTest {
         assertTrue(body.contains("\"start\":120.0"))
         assertTrue(body.contains("\"maxHeight\":1080"))
         assertTrue(body.contains("\"externalSubtitleId\":null"))
+        // Older servers refuse unknown fields: the channel limit is only sent when set.
+        assertFalse(body.contains("maxAudioChannels"))
+        json("""{"id":"cast","playlistUrl":"/api/v1/stream/cast/index.m3u8","start":0,"duration":600}""", 201)
+        api.start("version", 0.0, ClientCaps(listOf("h264"), listOf("aac"), maxAudioChannels = 2))
+        assertTrue(server.takeRequest().body.readUtf8().contains("\"maxAudioChannels\":2"))
         assertTrue(api.mediaUrl(playback.playlistUrl).endsWith("/api/v1/stream/session/index.m3u8"))
         assertEquals(Failure.RESPONSE, assertThrows(ClientException::class.java) {
             api.mediaUrl("https://other.example/stream")

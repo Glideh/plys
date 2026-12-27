@@ -1,6 +1,8 @@
 package fr.plys.mobile.data
 
 import kotlinx.serialization.Required
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
 
@@ -353,6 +355,10 @@ data class ClientCaps(
     val preferredAudioCodec: String = "",
     /** Bandwidth limit in bits per second, 0 when unset. */
     val maxBitrate: Long = 0,
+    /** Most audio channels the player decodes, 0 when unlimited; left out then, as older servers refuse it. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val maxAudioChannels: Int = 0,
 )
 
 @Serializable

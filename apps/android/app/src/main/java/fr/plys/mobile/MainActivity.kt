@@ -9,6 +9,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,13 +36,18 @@ class MainActivity : ComponentActivity() {
             PlysTheme {
                 val state by model.state.collectAsStateWithLifecycle()
                 val item = state.playback
-                // Picked from the cast button, a renderer plays every video started until the phone is picked again.
-                val castTarget by (application as PlysApplication).cast.target.collectAsStateWithLifecycle()
-                val playingHere = item != null && castTarget == null
+                // Picked from the cast button, a receiver (DLNA or Google Cast) plays every video started until the phone is picked again.
+                val cast = (application as PlysApplication).cast
+                val castTarget by cast.target.collectAsStateWithLifecycle()
+                // Bound when the video starts: a Google Cast session ending meanwhile shows as an error on the remote screen
+                // rather than switching the video to the phone.
+                val transport = remember(item, state.playbackSource) {
+                    if (item == null) null else castTarget?.let(cast::transport)
+                }
+                val playingHere = item != null && transport == null
                 LaunchedEffect(playingHere) { requestedOrientation = screenOrientation(playing = playingHere) }
-                val renderer = castTarget
-                if (item != null && renderer != null) {
-                    CastScreen(item, state.playbackPosition, model.api, renderer, model::closePlayer, state.playbackSource, state.playbackSelection)
+                if (item != null && transport != null) {
+                    CastScreen(item, state.playbackPosition, model.api, transport, model::closePlayer, state.playbackSource, state.playbackSelection)
                 } else if (item != null) {
                     PlaybackScreen(item, state.playbackPosition, model.api, model::closePlayer, state.playbackSource, state.playbackSelection)
                 } else {

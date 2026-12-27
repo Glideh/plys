@@ -133,10 +133,13 @@ func (s *Server) Routes() http.Handler {
 		r.Get("/downloads/{token}", s.serveDownload)
 		r.Group(func(r chi.Router) {
 			r.Use(s.peerCORS)
-			r.Get("/stream/{sid}/subtitles/{track}", s.streamSubtitle)
-			r.Get("/stream/{sid}/{file}", s.streamFile)
-			r.Options("/stream/{sid}/subtitles/{track}", noContent)
-			r.Options("/stream/{sid}/{file}", noContent)
+			r.Group(func(r chi.Router) {
+				r.Use(castReceiverCORS)
+				r.Get("/stream/{sid}/subtitles/{track}", s.streamSubtitle)
+				r.Get("/stream/{sid}/{file}", s.streamFile)
+				r.Options("/stream/{sid}/subtitles/{track}", noContent)
+				r.Options("/stream/{sid}/{file}", noContent)
+			})
 
 			r.Options("/items/{id}", noContent)
 			r.Options("/items/{id}/progress", noContent)
