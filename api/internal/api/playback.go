@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"os"
 	"slices"
@@ -35,8 +36,10 @@ type startPlaybackRequest struct {
 }
 
 type playbackSessionDTO struct {
-	ID            string  `json:"id"`
-	PlaylistURL   string  `json:"playlistUrl"`
+	ID          string `json:"id"`
+	PlaylistURL string `json:"playlistUrl"`
+	// StreamURL is the same stream without a playlist, only with MPEG-TS segments.
+	StreamURL     string  `json:"streamUrl,omitempty"`
 	Start         float64 `json:"start"`
 	Duration      float64 `json:"duration"`
 	CopyVideo     bool    `json:"copyVideo"`
@@ -58,6 +61,10 @@ type playbackSessionDTO struct {
 func (s *Server) startPlayback(w http.ResponseWriter, r *http.Request) {
 	var req startPlaybackRequest
 	if !httpx.DecodeRequired(w, r, &req) {
+		return
+	}
+	if !slices.Contains([]string{"", playback.SegmentFMP4, playback.SegmentMPEGTS}, req.Caps.SegmentFormat) {
+		httpx.Error(w, http.StatusBadRequest, "validation", "segmentFormat must be fmp4 or mpegts")
 		return
 	}
 	ctx := r.Context()
@@ -169,6 +176,9 @@ func (s *Server) startPlayback(w http.ResponseWriter, r *http.Request) {
 		CopyVideo: sess.Plan.CopyVideo, CopyAudio: sess.Plan.CopyAudio, Accel: string(s.Playback.Encoder.VideoAccel(sess.Plan, src)),
 		SubtitleIndex: req.SubtitleIndex, Burned: sess.Plan.BurnSubtitle, Bitrate: sess.Plan.StreamBitrate(src),
 	}
+	if sess.Plan.SegmentFormat == playback.SegmentMPEGTS {
+		dto.StreamURL = "/api/v1/stream/" + sess.ID + "/" + continuousStream
+	}
 	switch {
 	case src.Video == nil:
 	case sess.Plan.CopyVideo:
@@ -234,6 +244,7 @@ var streamContentTypes = map[string]string{
 	".m3u8": "application/vnd.apple.mpegurl",
 	".mp4":  "video/mp4",
 	".m4s":  "video/iso.segment",
+	".ts":   "video/mp2t",
 }
 
 // streamFile is public: the 128-bit session id is the capability, since players cannot add bearer tokens
@@ -245,6 +256,10 @@ func (s *Server) streamFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := chi.URLParam(r, "file")
+	if name == continuousStream && sess.Plan.SegmentFormat == playback.SegmentMPEGTS {
+		serveContinuousStream(w, r, sess)
+		return
+	}
 	path, err := sess.File(r.Context(), name)
 	switch {
 	case errors.Is(err, playback.ErrNotReady):
@@ -265,6 +280,29 @@ func (s *Server) streamFile(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, max-age=3600")
 	}
 	http.ServeFile(w, r, path)
+}
+
+const continuousStream = "stream.ts"
+
+// serveContinuousStream sends the whole stream in one answer, for DLNA renderers that play a video file but not HLS
+// (Samsung TVs). Its length is unknown and it cannot be sought: the DLNA headers say so.
+func serveContinuousStream(w http.ResponseWriter, r *http.Request, sess *playback.Session) {
+	h := w.Header()
+	h.Set("Content-Type", "video/mpeg")
+	h.Set("Cache-Control", "no-store")
+	h.Set("Accept-Ranges", "none")
+	// Not set through Set, which would change the case of the names given by the DLNA guidelines.
+	h["transferMode.dlna.org"] = []string{"Streaming"}
+	h["contentFeatures.dlna.org"] = []string{"DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000"}
+	w.WriteHeader(http.StatusOK)
+	if r.Method == http.MethodHead {
+		return
+	}
+	_ = http.NewResponseController(w).Flush()
+	if err := sess.WriteStream(r.Context(), w); err != nil {
+		// Usual when the renderer stops or starts over.
+		slog.DebugContext(r.Context(), "continuous stream interrupted", "error", err)
+	}
 }
 
 func (s *Server) streamSubtitle(w http.ResponseWriter, r *http.Request) {

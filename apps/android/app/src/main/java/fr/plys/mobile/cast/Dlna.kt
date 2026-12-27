@@ -9,9 +9,15 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * A UPnP/DLNA media renderer of the local network (a TV's built-in renderer such as a Samsung's, or an app like
- * NovaCast) that plays a URL it is given. [id] is the device's UDN, stable across searches.
+ * NovaCast) that plays a URL it is given. [id] is the device's UDN, stable across searches. [connectionManager] tells
+ * the formats it plays, null when it has none.
  */
-data class Renderer(override val id: String, override val name: String, val avTransportUrl: String, val avTransportType: String) : Receiver
+data class Renderer(
+    override val id: String, override val name: String, val avTransportUrl: String, val avTransportType: String,
+    val connectionManager: UpnpService? = null,
+) : Receiver
+
+data class UpnpService(val type: String, val controlUrl: String)
 
 class DlnaException(message: String) : java.io.IOException(message)
 
@@ -19,6 +25,7 @@ const val SSDP_ADDRESS = "239.255.255.250"
 const val SSDP_PORT = 1900
 const val MEDIA_RENDERER = "urn:schemas-upnp-org:device:MediaRenderer:1"
 private const val AV_TRANSPORT = "urn:schemas-upnp-org:service:AVTransport:"
+private const val CONNECTION_MANAGER = "urn:schemas-upnp-org:service:ConnectionManager:"
 
 /** The SSDP search a renderer answers with the URL of its description. */
 fun ssdpSearch(target: String = MEDIA_RENDERER, maxWaitSeconds: Int = 2): String =
@@ -44,16 +51,28 @@ fun parseRenderer(xml: String, location: String): Renderer? {
     for (index in 0 until devices.length) {
         val device = devices.item(index) as Element
         if (device.child("deviceType")?.textContent?.contains(":MediaRenderer:") != true) continue
-        val service = device.child("serviceList")?.children("service")?.firstOrNull {
-            it.child("serviceType")?.textContent?.trim()?.startsWith(AV_TRANSPORT) == true
-        } ?: continue
-        val control = service.child("controlURL")?.textContent?.trim()?.let(base::resolve) ?: continue
-        if (control.scheme != "http" && control.scheme != "https") continue
+        val services = device.child("serviceList")?.children("service").orEmpty().mapNotNull { service ->
+            val type = service.child("serviceType")?.textContent?.trim() ?: return@mapNotNull null
+            // Only http and https URLs resolve.
+            service.child("controlURL")?.textContent?.trim()?.let(base::resolve)?.let { type to it }
+        }
+        val (type, control) = services.firstOrNull { it.first.startsWith(AV_TRANSPORT) } ?: continue
+        val formats = services.firstOrNull { it.first.startsWith(CONNECTION_MANAGER) }?.let { UpnpService(it.first, it.second.toString()) }
         val id = device.child("UDN")?.textContent?.trim().orEmpty().ifEmpty { control.toString() }
         val name = device.child("friendlyName")?.textContent?.trim().orEmpty().ifEmpty { control.host }
-        return Renderer(id, name, control.toString(), service.child("serviceType")!!.textContent.trim())
+        return Renderer(id, name, control.toString(), type, formats)
     }
     return null
+}
+
+/**
+ * Whether the formats a renderer announces (the Sink of GetProtocolInfo, such as "http-get:*:video/mp4:*,…") leave out
+ * any video, as those of an audio amplifier do. An empty list tells nothing, and a renderer announcing videos may play
+ * others than those listed: Samsung TVs read HLS without announcing it.
+ */
+fun audioOnly(sink: String?): Boolean {
+    val types = sink.orEmpty().split(',').mapNotNull { it.split(':').getOrNull(2)?.trim()?.lowercase(Locale.ROOT)?.takeIf(String::isNotEmpty) }
+    return types.isNotEmpty() && types.none { it.startsWith("video/") || it.startsWith("*") || (it.startsWith("application/") && it.endsWith("mpegurl")) }
 }
 
 private fun String.xmlEscaped(): String = buildString {
@@ -78,8 +97,13 @@ fun soapEnvelope(serviceType: String, action: String, arguments: List<Pair<Strin
 
 const val HLS_MIME = "application/vnd.apple.mpegurl"
 
+const val MPEG_TS_MIME = "video/mpeg"
+
+/** The type of the stream at [url]: the server's continuous MPEG-TS stream, or an HLS playlist. */
+fun streamMime(url: String): String = if (url.substringBefore('?').endsWith(".ts")) MPEG_TS_MIME else HLS_MIME
+
 /** The DIDL-Lite metadata renderers show while playing: the title, and the kind of stream to expect. */
-fun didlLite(title: String, url: String, mime: String = HLS_MIME): String =
+fun didlLite(title: String, url: String, mime: String = streamMime(url)): String =
     "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" " +
         "xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">" +
         "<item id=\"plys\" parentID=\"0\" restricted=\"1\"><dc:title>${title.xmlEscaped()}</dc:title>" +

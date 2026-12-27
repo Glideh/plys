@@ -14,9 +14,11 @@ Plys Android TV app (`../android-tv/`) and offers the same features, laid out fo
 - casting to the DLNA/UPnP renderers (Samsung TVs, NovaCast and other renderer apps) and Google Cast devices
   (Chromecast, Google TV, Android TV with Cast built in) of the local network: the cast button of the top bar and of
   the item page lists them together, Google Cast devices first, each with its protocol, and while one is picked,
-  every video started plays on it with the phone as its remote. The receiver gets an H.264/AAC HLS stream of at most
-  1080p and plays it from the server, so it must reach the server's address; text subtitles are not shown on it,
-  image subtitles are burned in. Google Cast uses Google's Default Media Receiver (no Plys app on the TV, but Google
+  every video started plays on it with the phone as its remote. The receiver gets an H.264/AAC stream of at most 1080p
+  and plays it from the server, so it must reach the server's address: HLS for Google Cast, one continuous MPEG-TS
+  stream with stereo audio for DLNA renderers, since TVs such as Samsung's do not play HLS. Renderers announcing audio
+  formats only, such as amplifiers, are not listed. Text subtitles are not shown on the receiver, image subtitles are
+  burned in. Google Cast uses Google's Default Media Receiver (no Plys app on the TV, but Google
   Play services on the phone); it cannot decode 5.1 AAC, so the app asks for stereo audio (`maxAudioChannels`), and
   the server must allow the receiver's origin through CORS: casting to Google Cast needs a server with both changes.
 

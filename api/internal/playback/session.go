@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -40,7 +41,7 @@ var (
 	ErrNotFound = errors.New("playback session not found")
 	ErrNotReady = errors.New("stream not ready yet")
 
-	streamFileRe = regexp.MustCompile(`^(index\.m3u8|init\.mp4|seg_(\d{5})\.m4s)$`)
+	streamFileRe = regexp.MustCompile(`^(index\.m3u8|init\.mp4|seg_(\d{5})\.(?:m4s|ts))$`)
 )
 
 type Session struct {
@@ -340,7 +341,7 @@ func (s *Session) producedSegments() int {
 	entries, _ := os.ReadDir(s.dir)
 	n := 0
 	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".m4s") {
+		if strings.HasSuffix(e.Name(), ".m4s") || strings.HasSuffix(e.Name(), ".ts") {
 			n++
 		}
 	}
@@ -386,6 +387,38 @@ func (s *Session) File(ctx context.Context, name string) (string, error) {
 		case <-time.After(150 * time.Millisecond):
 		}
 	}
+}
+
+// WriteStream writes the MPEG-TS segments one after the other as a single stream, waiting for those ffmpeg has not
+// produced yet, until the end of the video, the end of the session or an error of the reader.
+func (s *Session) WriteStream(ctx context.Context, w io.Writer) error {
+	for n := 0; ; {
+		path, err := s.File(ctx, fmt.Sprintf("seg_%05d.ts", n))
+		if errors.Is(err, ErrNotReady) {
+			// A slow transcode: the reader waits on its open connection.
+			continue
+		}
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := copyFile(w, path); err != nil {
+			return err
+		}
+		n++
+	}
+}
+
+func copyFile(w io.Writer, path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = io.Copy(w, f)
+	return err
 }
 
 // LiveSubtitle returns the WebVTT written so far for the session's text subtitle track, if any.

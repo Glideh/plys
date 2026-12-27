@@ -58,6 +58,7 @@ func TestDecide(t *testing.T) {
 		{"5.1 AAC downmixed for a stereo-only client", Source{Video: h264, Audio: &scanner.Stream{Codec: "aac", Channels: 6}}, ClientCaps{VideoCodecs: []string{"h264"}, AudioCodecs: []string{"aac"}, MaxAudioChannels: 2}, Plan{CopyVideo: true, AudioChannels: 2}},
 		{"channel limit wins over the surround preference", Source{Audio: &scanner.Stream{Codec: "dts", Channels: 6}}, ClientCaps{AudioCodecs: []string{"aac", "ac3"}, PreferredAudioCodec: "ac3", MaxAudioChannels: 2}, Plan{AudioChannels: 2}},
 		{"stereo copied under a channel limit", Source{Video: h264, Audio: aac}, ClientCaps{VideoCodecs: []string{"h264"}, AudioCodecs: []string{"aac"}, MaxAudioChannels: 2}, Plan{CopyVideo: true, CopyAudio: true}},
+		{"FLAC converted for MPEG-TS segments", Source{Video: h264, Audio: &scanner.Stream{Codec: "flac", Channels: 2}}, ClientCaps{VideoCodecs: []string{"h264"}, AudioCodecs: []string{"flac"}, SegmentFormat: SegmentMPEGTS}, Plan{CopyVideo: true, AudioChannels: 2, SegmentFormat: SegmentMPEGTS}},
 		{"rotated video copied for a client that rotates it", Source{Video: portrait, Audio: aac}, browser, Plan{CopyVideo: true, CopyAudio: true}},
 		{"rotated video transcoded upright for a TV", Source{Video: portrait, Audio: aac}, tv, Plan{CopyAudio: true, Rotation: 90, Width: 1080, Height: 1920}},
 		{"upright video still copied for a TV", Source{Video: h264, Audio: aac}, tv, Plan{CopyVideo: true, CopyAudio: true}},
@@ -241,6 +242,66 @@ func play(t *testing.T, m *Manager, src Source, start float64) *Session {
 		}
 	}
 	return sess
+}
+
+// DLNA renderers such as Samsung TVs play these segments as one continuous stream.
+func TestMPEGTSSegments(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	for name, codec := range map[string]string{"copied": "libx264", "transcoded": "mpeg4"} {
+		t.Run(name, func(t *testing.T) {
+			src := probe(t, sample(t, ffmpeg, name+".mkv", "-c:v", codec, "-pix_fmt", "yuv420p", "-c:a", "aac"))
+			m, err := NewManager(ffmpeg, "ffprobe", Encoder{Accel: AccelNone}, t.TempDir(), 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer m.StopAll()
+			caps := ClientCaps{VideoCodecs: []string{"h264"}, AudioCodecs: []string{"aac"}, SegmentFormat: SegmentMPEGTS}
+			sess, err := m.Start(context.Background(), StartRequest{UserID: uuid.New(), FileID: uuid.New(), Source: src, Caps: caps})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if sess.Plan.CopyVideo != (name == "copied") {
+				t.Fatalf("unexpected plan: %+v", sess.Plan)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			segment, err := sess.File(ctx, "seg_00000.ts")
+			if err != nil {
+				t.Fatalf("segment: %v (stderr: %s)", err, sess.stderr.String())
+			}
+			playlist, err := sess.File(ctx, "index.m3u8")
+			if err != nil {
+				t.Fatal(err)
+			}
+			text, err := os.ReadFile(playlist)
+			if err != nil || strings.Contains(string(text), "EXT-X-MAP") || !strings.Contains(string(text), "seg_00000.ts") {
+				t.Fatalf("playlist: %v\n%s", err, text)
+			}
+			res := probe(t, segment)
+			if res.Video == nil || res.Video.Codec != "h264" || res.Audio == nil || res.Audio.Codec != "aac" {
+				t.Fatalf("the segment must play on its own: %+v", res)
+			}
+			stream := filepath.Join(t.TempDir(), "stream.ts")
+			out, err := os.Create(stream)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = sess.WriteStream(ctx, out)
+			out.Close()
+			if err != nil {
+				t.Fatalf("continuous stream: %v", err)
+			}
+			if whole := probe(t, stream); whole.Video == nil || whole.Audio == nil || math.Abs(whole.Duration-src.Duration) > 1 {
+				t.Errorf("the continuous stream must hold the whole video of %.1f s: %+v", src.Duration, whole)
+			}
+			if sess.producedSegments() == 0 {
+				t.Error("MPEG-TS segments must count for the throttling")
+			}
+		})
+	}
 }
 
 func TestSessionsWithFFmpeg(t *testing.T) {

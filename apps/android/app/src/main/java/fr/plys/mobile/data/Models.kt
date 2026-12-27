@@ -359,6 +359,10 @@ data class ClientCaps(
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val maxAudioChannels: Int = 0,
+    /** Container of the HLS segments, "mpegts" or empty for fragmented MP4; left out then, as older servers refuse it. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val segmentFormat: String = "",
 )
 
 @Serializable
@@ -375,6 +379,8 @@ data class PlaybackSession(
     val bitrate: Long? = null,
     /** Height of the picture sent. */
     val height: Int? = null,
+    /** The stream as one MPEG-TS file, when these segments were asked for; absent on older servers. */
+    val streamUrl: String? = null,
 )
 
 @Serializable

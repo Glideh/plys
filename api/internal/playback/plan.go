@@ -42,16 +42,31 @@ type ClientCaps struct {
 	// MaxAudioChannels caps the audio channels, for players that cannot decode multichannel audio (the Google Cast
 	// receiver fails on 5.1 AAC); 0 means no limit.
 	MaxAudioChannels int `json:"maxAudioChannels,omitempty"`
+	// SegmentFormat is SegmentMPEGTS for players that do not know fragmented MP4 segments or HLS (DLNA renderers such
+	// as Samsung TVs, which get the segments as one stream); empty or SegmentFMP4 otherwise.
+	SegmentFormat string `json:"segmentFormat,omitempty"`
 	// IgnoresRotation is set by players that show a copied video unrotated (many Android TV decoders ignore
 	// the display rotation of the stream): rotated videos are then transcoded upright.
 	IgnoresRotation bool `json:"ignoresRotation,omitempty"`
 }
+
+// Container of the HLS segments.
+const (
+	SegmentFMP4   = "fmp4"
+	SegmentMPEGTS = "mpegts"
+)
 
 // Video codecs that fit in fMP4 HLS segments and can therefore be copied.
 var copyableVideo = []string{"h264", "hevc", "av1"}
 
 // Audio codecs that fit in fMP4; the client must also support them.
 var copyableAudio = []string{"aac", "mp3", "opus", "flac", "ac3", "eac3", "alac"}
+
+// Codecs copied in MPEG-TS segments, which players other than ours only expect to hold these.
+var (
+	copyableVideoTS = []string{"h264", "hevc"}
+	copyableAudioTS = []string{"aac", "mp3", "ac3", "eac3"}
+)
 
 // GPUs decode these codecs; others (MPEG-4 Part 2, VC-1...) are decoded on the CPU and uploaded.
 var hwDecodable = []string{"h264", "hevc", "av1", "vp9", "mpeg2video"}
@@ -85,6 +100,8 @@ type Plan struct {
 	// Rotation is the source display rotation that the transcode applies to the picture, which is then
 	// upright: Width and Height are those of the rotated picture.
 	Rotation int `json:"rotation,omitempty"`
+	// SegmentFormat is only set for MPEG-TS segments, instead of fragmented MP4.
+	SegmentFormat string `json:"segmentFormat,omitempty"`
 }
 
 type Reason string
@@ -128,6 +145,11 @@ func Decide(src Source, caps ClientCaps) Plan {
 func decide(src Source, caps ClientCaps) (Plan, []Reason) {
 	var p Plan
 	var reasons []Reason
+	videoCodecs, audioCodecs := copyableVideo, copyableAudio
+	if caps.SegmentFormat == SegmentMPEGTS {
+		p.SegmentFormat = SegmentMPEGTS
+		videoCodecs, audioCodecs = copyableVideoTS, copyableAudioTS
+	}
 	add := func(blocked bool, reason Reason) {
 		if blocked {
 			reasons = append(reasons, reason)
@@ -137,7 +159,7 @@ func decide(src Source, caps ClientCaps) (Plan, []Reason) {
 	overBudget := caps.MaxBitrate > 0 && src.Bitrate > caps.MaxBitrate
 	if v := src.Video; v != nil {
 		add(src.Subtitle != nil, ReasonImageSubtitle)
-		add(!slices.Contains(copyableVideo, v.Codec), ReasonVideoContainerCodec)
+		add(!slices.Contains(videoCodecs, v.Codec), ReasonVideoContainerCodec)
 		add(!slices.Contains(caps.VideoCodecs, v.Codec), ReasonVideoClientCodec)
 		add(v.Codec == "h264" && is10Bit(v), ReasonH264HighBitDepth)
 		add(IsHDR(v) && !caps.HDR, ReasonHDRUnsupported)
@@ -156,7 +178,7 @@ func decide(src Source, caps ClientCaps) (Plan, []Reason) {
 		tooManyChannels := caps.MaxAudioChannels > 0 && a.Channels > caps.MaxAudioChannels
 		preferSurround := a.Channels > 2 && (caps.MaxAudioChannels == 0 || caps.MaxAudioChannels > 2) && slices.Contains([]string{"ac3", "eac3"}, caps.PreferredAudioCodec) && slices.Contains(caps.AudioCodecs, caps.PreferredAudioCodec)
 		videoReasons := len(reasons)
-		add(!slices.Contains(copyableAudio, a.Codec), ReasonAudioContainerCodec)
+		add(!slices.Contains(audioCodecs, a.Codec), ReasonAudioContainerCodec)
 		add(!slices.Contains(caps.AudioCodecs, a.Codec), ReasonAudioClientCodec)
 		add(preferSurround && a.Codec != "ac3" && a.Codec != "eac3", ReasonPreferredSurround)
 		heavyAudio := overBudget && caps.MaxBitrate < lightAudioLimit && (a.Channels > 2 || slices.Contains([]string{"flac", "alac", "truehd", "dts", "pcm_s16le", "pcm_s24le"}, a.Codec))
@@ -173,7 +195,7 @@ func decide(src Source, caps ClientCaps) (Plan, []Reason) {
 				p.AudioChannels = 2
 			} else if preferSurround {
 				p.AudioCodec = caps.PreferredAudioCodec
-			} else if !slices.Contains(caps.AudioCodecs, "aac") && slices.Contains(caps.AudioCodecs, "flac") {
+			} else if !slices.Contains(caps.AudioCodecs, "aac") && slices.Contains(caps.AudioCodecs, "flac") && p.SegmentFormat != SegmentMPEGTS {
 				p.AudioCodec = "flac"
 			}
 		}
@@ -434,7 +456,7 @@ func Args(p Plan, src Source, start float64, enc Encoder, outDir string) []strin
 		switch {
 		case p.CopyVideo:
 			args = append(args, "-map", input, "-c:v", "copy")
-			if src.Video.Codec == "hevc" {
+			if src.Video.Codec == "hevc" && p.SegmentFormat != SegmentMPEGTS {
 				// Safari only plays HEVC in fMP4 when tagged hvc1.
 				args = append(args, "-tag:v", "hvc1")
 			}
@@ -495,17 +517,23 @@ func Args(p Plan, src Source, start float64, enc Encoder, outDir string) []strin
 		"-hls_time", strconv.Itoa(SegmentSeconds),
 		"-hls_list_size", "0",
 		"-hls_playlist_type", "event",
-		"-hls_segment_type", "fmp4",
-		"-hls_fmp4_init_filename", "init.mp4",
 		"-hls_flags", "independent_segments+temp_file",
-		// Without edit lists, each track's timestamps carry its real start. Otherwise ffmpeg rebases every
-		// track to zero and relies on the edit list to restore the gap between them (the B-frame delay of the
-		// video, plus any audio delay of the source). MSE and ExoPlayer ignore that edit list in fMP4, so the
-		// sound played ahead of the picture.
-		"-hls_segment_options", "use_editlist=0",
-		"-hls_segment_filename", filepath.Join(outDir, "seg_%05d.m4s"),
-		filepath.Join(outDir, "index.m3u8"),
 	)
+	if p.SegmentFormat == SegmentMPEGTS {
+		args = append(args, "-hls_segment_type", "mpegts", "-hls_segment_filename", filepath.Join(outDir, "seg_%05d.ts"))
+	} else {
+		args = append(args,
+			"-hls_segment_type", "fmp4",
+			"-hls_fmp4_init_filename", "init.mp4",
+			// Without edit lists, each track's timestamps carry its real start. Otherwise ffmpeg rebases every
+			// track to zero and relies on the edit list to restore the gap between them (the B-frame delay of the
+			// video, plus any audio delay of the source). MSE and ExoPlayer ignore that edit list in fMP4, so the
+			// sound played ahead of the picture.
+			"-hls_segment_options", "use_editlist=0",
+			"-hls_segment_filename", filepath.Join(outDir, "seg_%05d.m4s"),
+		)
+	}
+	args = append(args, filepath.Join(outDir, "index.m3u8"))
 	// Timestamps restart at zero after -ss, so these cues already match the stream clock. The stream starts
 	// on the keyframe, before the nudged -ss, so the cues are shifted by the nudge.
 	if src.TextSubtitle != nil {

@@ -12,7 +12,7 @@ Plys is a self-hosted media library for your own movies, series and other videos
 - **Transcoding** on the CPU, or on an Intel or AMD GPU when there is one.
 - **Users**, can be invited.
 - **Federation**: pair with other Plys servers to play each other's shared libraries seamlessly.
-- **Android TV, Fire TV and Android phone apps**, with all the non admin features; the phone app also casts to DLNA renderers.
+- **Android TV, Fire TV and Android phone apps**, with all the non admin features; the phone app also casts to Google Cast devices and DLNA renderers.
 - **Languages**: English, French and Brazilian Portuguese.
 
 ## What is better than other media libraries

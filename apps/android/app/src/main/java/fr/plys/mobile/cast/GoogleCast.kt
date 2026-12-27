@@ -24,12 +24,15 @@ import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.google.android.gms.common.api.PendingResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.UUID
@@ -45,6 +48,19 @@ private const val COMMAND_TIMEOUT_MS = 15_000L
 
 /** A Google Cast device (Chromecast, Google TV, Android TV with Cast built in); [id] is its media route's. */
 data class GoogleCastDevice(override val id: String, override val name: String) : Receiver
+
+/** Where the connection to the device picked stands. */
+sealed interface CastConnection<out S> {
+    data object Connecting : CastConnection<Nothing>
+    data class Connected<S>(val session: S) : CastConnection<S>
+    /** Ended, refused or never asked for: waiting would not help. */
+    data object Disconnected : CastConnection<Nothing>
+}
+
+/** The session once connected, or null as soon as the connection failed, at the latest after [timeoutMs]. */
+suspend fun <S> StateFlow<CastConnection<S>>.awaitSession(timeoutMs: Long): S? = withTimeoutOrNull(timeoutMs) {
+    (first { it !is CastConnection.Connecting } as? CastConnection.Connected)?.session
+}
 
 /** Launches Google's Default Media Receiver, which plays the HLS URL it is given. */
 class CastOptionsProvider : OptionsProvider {
@@ -69,7 +85,7 @@ class GoogleCast(
     private val router = MediaRouter.getInstance(application)
     private var context: CastContext? = null
     private var selector: MediaRouteSelector? = null
-    private val session = MutableStateFlow<CastSession?>(null)
+    private val session = MutableStateFlow<CastConnection<CastSession>>(CastConnection.Disconnected)
     private val mutableDevices = MutableStateFlow<List<GoogleCastDevice>>(emptyList())
     val devices = mutableDevices.asStateFlow()
     private val mutableSearching = MutableStateFlow(false)
@@ -94,14 +110,16 @@ class GoogleCast(
         override fun onSessionEnded(session: CastSession, error: Int) {
             val was = active
             active = null
-            this@GoogleCast.session.value = null
             // Switching devices ends the previous session: only the end of the one picked matters.
-            if (wanted != null && wanted == was) failed("ended, error $error")
+            if (wanted == null || wanted == was) failed("ended, error $error")
         }
         override fun onSessionResuming(session: CastSession, sessionId: String) {}
         override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) = connected(session)
         override fun onSessionResumeFailed(session: CastSession, error: Int) = failed("resume failed, error $error")
-        override fun onSessionSuspended(session: CastSession, reason: Int) {}
+        override fun onSessionSuspended(session: CastSession, reason: Int) {
+            // The framework resumes it by itself, or reports that it could not.
+            if (wanted != null && wanted == active) this@GoogleCast.session.value = CastConnection.Connecting
+        }
     }
 
     init {
@@ -143,6 +161,7 @@ class GoogleCast(
 
     fun connect(device: GoogleCastDevice) {
         wanted = device.id
+        session.value = CastConnection.Connecting
         val route = router.routes.firstOrNull { it.id == device.id }
         if (route == null) failed("${device.name} is gone") else router.selectRoute(route)
     }
@@ -150,15 +169,17 @@ class GoogleCast(
     /** Stops the receiver and ends the session, for another receiver or the phone. */
     fun disconnect() {
         wanted = null
+        session.value = CastConnection.Disconnected
         context?.sessionManager?.endCurrentSession(true)
     }
 
-    fun transport(device: GoogleCastDevice): CastTransport = GoogleCastTransport(device.name, session)
+    /** [reconnect] picks the device again when a video is started after its session ended. */
+    fun transport(device: GoogleCastDevice, reconnect: () -> Unit): CastTransport = GoogleCastTransport(device.name, session, reconnect)
 
     private fun connected(session: CastSession) {
         val route = router.selectedRoute
         active = route.id
-        this.session.value = session
+        this.session.value = CastConnection.Connected(session)
         if (wanted == null) {
             wanted = route.id
             resumed(GoogleCastDevice(route.id, session.castDevice?.friendlyName ?: route.name))
@@ -167,7 +188,7 @@ class GoogleCast(
 
     private fun failed(why: String) {
         Log.i(TAG, "Google Cast session $why")
-        session.value = null
+        session.value = CastConnection.Disconnected
         if (wanted == null) return
         wanted = null
         ended()
@@ -184,7 +205,8 @@ class GoogleCast(
 /** Plays through the Default Media Receiver of the connected Cast session; commands wait for it to connect. */
 private class GoogleCastTransport(
     override val deviceName: String,
-    private val session: MutableStateFlow<CastSession?>,
+    private val session: StateFlow<CastConnection<CastSession>>,
+    private val reconnect: () -> Unit,
 ) : CastTransport {
     // The Default Media Receiver fails on 5.1 AAC (detailed error 100), so the server downmixes to stereo.
     override val maxAudioChannels = 2
@@ -198,8 +220,8 @@ private class GoogleCastTransport(
     }
 
     override suspend fun start(url: String, title: String) {
-        val connected = withTimeoutOrNull(CONNECT_TIMEOUT_MS) { session.first { it?.isConnected == true } }
-            ?.remoteMediaClient ?: throw IOException("$deviceName did not connect")
+        if (session.value is CastConnection.Disconnected) reconnect()
+        val connected = session.awaitSession(CONNECT_TIMEOUT_MS)?.remoteMediaClient ?: throw IOException("$deviceName did not connect")
         if (client !== connected) {
             client?.unregisterCallback(errors)
             connected.registerCallback(errors)
@@ -216,7 +238,10 @@ private class GoogleCastTransport(
             .setMetadata(MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply { putString(MediaMetadata.KEY_TITLE, title) })
             .build()
         contentId = id
-        connected.load(MediaLoadRequestData.Builder().setMediaInfo(media).setAutoplay(true).build()).checked()
+        // Once sent, the outcome is awaited even when leaving: only a video known to be loaded can be stopped.
+        withContext(NonCancellable) {
+            connected.load(MediaLoadRequestData.Builder().setMediaInfo(media).setAutoplay(true).build()).checked()
+        }
     }
 
     override suspend fun play() = ownedClient().play().checked()
@@ -241,7 +266,7 @@ private class GoogleCastTransport(
         return TransportStatus(state, client.approximateStreamPosition / 1000.0, null)
     }
 
-    private fun connectedClient(): RemoteMediaClient? = session.value?.takeIf { it.isConnected }?.remoteMediaClient
+    private fun connectedClient(): RemoteMediaClient? = (session.value as? CastConnection.Connected)?.session?.takeIf { it.isConnected }?.remoteMediaClient
 
     private fun ownsMedia(client: RemoteMediaClient): Boolean = contentId != null && client.mediaInfo?.contentId == contentId
 

@@ -1739,10 +1739,11 @@ paths:
   /stream/{sid}/{file}:
     get:
       operationId: getStreamFile
-      summary: HLS playlist (`index.m3u8`), initialisation segment (`init.mp4`) or media segment (`seg_00012.m4s`)
+      summary: HLS playlist (`index.m3u8`), initialisation segment (`init.mp4`) or media segment (`seg_00012.m4s`, or `seg_00012.ts` and the continuous `stream.ts` with MPEG-TS segments)
       description: >
         Public: the unguessable session id is the credential, because players cannot add a bearer token to every
-        segment request. Waits up to 20 seconds for the transcoder to produce the file.
+        segment request. Waits up to 20 seconds for the transcoder to produce the file. `HEAD` is answered too, with
+        the same headers, since DLNA renderers send it before reading the playlist.
       security: []
       parameters:
         - { name: sid, in: path, required: true, schema: { type: string } }
@@ -1754,6 +1755,8 @@ paths:
             application/vnd.apple.mpegurl: {}
             video/mp4: {}
             video/iso.segment: {}
+            video/mp2t: {}
+            video/mpeg: {}
         "404": { $ref: "#/components/responses/Error" }
         "503":
           description: Not produced yet (`not_ready`), retry after the delay in `Retry-After`
@@ -2112,6 +2115,11 @@ components:
           type: integer
           default: 0
           description: "Most audio channels the player decodes, 0 for no limit. Audio with more channels is downmixed to this count (a Google Cast receiver fails on 5.1 AAC, so senders ask for 2). Clients leave it out when unset, since older servers refuse unknown fields."
+        segmentFormat:
+          type: string
+          enum: [fmp4, mpegts]
+          default: fmp4
+          description: "Container of the HLS segments. `mpegts` suits players that do not know fragmented MP4 (DLNA renderers such as Samsung TVs): there is no initialisation segment, and AV1, Opus, FLAC and ALAC are transcoded. Clients leave it out when unset, since older servers refuse unknown fields."
         ignoresRotation:
           type: boolean
           default: false
@@ -2122,6 +2130,7 @@ components:
       properties:
         id: { type: string }
         playlistUrl: { type: string, example: /api/v1/stream/0f3c/index.m3u8 }
+        streamUrl: { type: string, example: /api/v1/stream/0f3c/stream.ts, description: "The same stream as one MPEG-TS file of unknown length, without ranges, for players that do not read HLS (some DLNA renderers); only when `caps.segmentFormat` is `mpegts`" }
         start: { type: number, description: "Position of the stream start in the file, in seconds" }
         duration: { type: number, description: "Duration of the whole file, in seconds" }
         copyVideo: { type: boolean }

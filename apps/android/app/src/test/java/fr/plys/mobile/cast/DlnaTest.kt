@@ -1,6 +1,7 @@
 package fr.plys.mobile.cast
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -73,6 +74,32 @@ class DlnaTest {
     }
 
     @Test
+    fun theServiceTellingTheFormatsIsFound() {
+        val xml = """<root xmlns="urn:schemas-upnp-org:device-1-0"><device>
+            <deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><friendlyName>Ampli</friendlyName><UDN>uuid:amp</UDN>
+            <serviceList><service><serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType>
+            <controlURL>/ConnectionManager/ctrl</controlURL></service><service>
+            <serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>
+            <controlURL>/AVTransport/ctrl</controlURL></service></serviceList></device></root>"""
+        val renderer = parseRenderer(xml, "http://10.0.0.3:8080/description.xml")
+        assertEquals("http://10.0.0.3:8080/AVTransport/ctrl", renderer?.avTransportUrl)
+        assertEquals(UpnpService("urn:schemas-upnp-org:service:ConnectionManager:1", "http://10.0.0.3:8080/ConnectionManager/ctrl"),
+            renderer?.connectionManager)
+    }
+
+    @Test
+    fun onlyRenderersAnnouncingFormatsWithoutVideoAreAudioOnly() {
+        assertTrue(audioOnly("http-get:*:audio/mpeg:DLNA.ORG_PN=MP3,http-get:*:audio/mp4:DLNA.ORG_PN=AAC_ISO"))
+        assertTrue(audioOnly("http-get:*:audio/x-mpegurl:*,http-get:*:image/jpeg:*"))
+        assertFalse(audioOnly("http-get:*:audio/mpeg:DLNA.ORG_PN=MP3, http-get:*:Video/mp4:*"))
+        assertFalse(audioOnly("http-get:*:audio/mpeg:*,http-get:*:application/vnd.apple.mpegurl:*"))
+        assertFalse(audioOnly("http-get:*:*:*"))
+        // Telling nothing is no reason to hide a renderer.
+        assertFalse(audioOnly(""))
+        assertFalse(audioOnly(null))
+    }
+
+    @Test
     fun devicesThatCannotBeToldWhatToPlayAreLeftOut() {
         val server = """<root xmlns="urn:schemas-upnp-org:device-1-0"><device>
             <deviceType>urn:schemas-upnp-org:device:MediaServer:1</deviceType><friendlyName>NAS</friendlyName>
@@ -93,6 +120,7 @@ class DlnaTest {
 
     @Test
     fun metadataNamesTheTitleAndTheStream() {
+        assertTrue("http-get:*:video/mpeg:*" in didlLite("Film", "http://h/s/stream.ts"))
         val didl = didlLite("Tom & Jerry <1>", "http://h/s/master.m3u8")
         assertTrue("<dc:title>Tom &amp; Jerry &lt;1&gt;</dc:title>" in didl)
         assertTrue("protocolInfo=\"http-get:*:application/vnd.apple.mpegurl:*\">http://h/s/master.m3u8</res>" in didl)

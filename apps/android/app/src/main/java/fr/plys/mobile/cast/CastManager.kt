@@ -108,7 +108,10 @@ class CastManager(private val application: Application) {
 
     fun transport(receiver: Receiver): CastTransport = when (receiver) {
         is Renderer -> AvTransport(receiver, http)
-        is GoogleCastDevice -> google.transport(receiver)
+        is GoogleCastDevice -> google.transport(receiver) {
+            mutableTarget.value = receiver
+            google.connect(receiver)
+        }
     }
 
     private suspend fun discover(found: (Renderer) -> Unit) {
@@ -123,9 +126,20 @@ class CastManager(private val application: Application) {
                     } catch (error: IOException) {
                         Log.i("PlysCast", "No description at $location (${error.javaClass.simpleName})")
                         null
-                    }?.let { renderer -> withContext(Dispatchers.Main) { found(renderer) } }
+                    }?.takeIf { playsVideo(it) }?.let { renderer -> withContext(Dispatchers.Main) { found(renderer) } }
                 }
             }.awaitAll()
+        }
+    }
+
+    /** False only for a renderer that announces its formats without any video; one that does not tell is kept. */
+    private suspend fun playsVideo(renderer: Renderer): Boolean {
+        val service = renderer.connectionManager ?: return true
+        return try {
+            !audioOnly(http.soapCall(service.controlUrl, service.type, "GetProtocolInfo", emptyList())["Sink"])
+        } catch (error: IOException) {
+            Log.i("PlysCast", "No formats from ${renderer.name} (${error.javaClass.simpleName})")
+            true
         }
     }
 
@@ -177,6 +191,8 @@ interface CastTransport {
     val deviceName: String
     /** Most audio channels the device decodes, 0 when the server may send any. */
     val maxAudioChannels: Int get() = 0
+    /** Container the device reads, empty for the server's default, HLS with fragmented MP4 segments. */
+    val segmentFormat: String get() = ""
     suspend fun start(url: String, title: String)
     suspend fun play()
     suspend fun pause()
@@ -187,6 +203,10 @@ interface CastTransport {
 /** The AVTransport service of a renderer: what to play, play, pause, stop, and where it is. */
 class AvTransport(private val renderer: Renderer, private val http: OkHttpClient) : CastTransport {
     override val deviceName get() = renderer.name
+    // Renderers such as Samsung TVs do not play HLS: they get these segments as one continuous stream.
+    override val segmentFormat get() = "mpegts"
+    // Nothing tells whether a renderer decodes 5.1 AAC, and many TVs do not: stereo plays everywhere.
+    override val maxAudioChannels get() = 2
 
     override suspend fun start(url: String, title: String) {
         call("SetAVTransportURI", listOf("InstanceID" to "0", "CurrentURI" to url, "CurrentURIMetaData" to didlLite(title, url)))
@@ -208,13 +228,19 @@ class AvTransport(private val renderer: Renderer, private val http: OkHttpClient
         )
     }
 
-    private suspend fun call(action: String, arguments: List<Pair<String, String>>): Map<String, String> = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url(renderer.avTransportUrl)
-            .header("User-Agent", USER_AGENT)
-            .header("SOAPAction", "\"${renderer.avTransportType}#$action\"")
-            .post(soapEnvelope(renderer.avTransportType, action, arguments).toRequestBody("text/xml; charset=\"utf-8\"".toMediaType()))
-            .build()
-        // A fault comes with a 500 status and its description in the body.
-        http.newCall(request).execute().use { response -> soapResult(response.body?.string().orEmpty()) }
-    }
+    private suspend fun call(action: String, arguments: List<Pair<String, String>>): Map<String, String> =
+        http.soapCall(renderer.avTransportUrl, renderer.avTransportType, action, arguments)
+}
+
+/** Calls an action of a UPnP service; a fault or an unreadable answer throws. */
+private suspend fun OkHttpClient.soapCall(
+    url: String, serviceType: String, action: String, arguments: List<Pair<String, String>>,
+): Map<String, String> = withContext(Dispatchers.IO) {
+    val request = Request.Builder().url(url)
+        .header("User-Agent", USER_AGENT)
+        .header("SOAPAction", "\"$serviceType#$action\"")
+        .post(soapEnvelope(serviceType, action, arguments).toRequestBody("text/xml; charset=\"utf-8\"".toMediaType()))
+        .build()
+    // A fault comes with a 500 status and its description in the body.
+    newCall(request).execute().use { response -> soapResult(response.body?.string().orEmpty()) }
 }

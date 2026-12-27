@@ -3,6 +3,7 @@ package fr.plys.mobile.ui
 import android.app.Application
 import android.os.SystemClock
 import android.widget.Toast
+import androidx.annotation.StringRes
 import fr.plys.mobile.R
 import fr.plys.mobile.cast.CastTransport
 import fr.plys.mobile.data.ClientCaps
@@ -13,11 +14,15 @@ import fr.plys.mobile.data.PlaybackSelection
 import fr.plys.mobile.data.PlaybackSession
 import fr.plys.mobile.data.PlysApi
 import fr.plys.mobile.data.ServerRef
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -80,6 +85,21 @@ fun castTitle(item: ItemDetail, untitled: String): String = listOfNotNull(
     item.title.ifBlank { untitled }.takeIf { it.isNotBlank() },
 ).joinToString(" · ")
 
+/** What the controller needs from Android: its texts, its notices and a clock that goes on while the phone sleeps. */
+interface CastPlatform {
+    fun text(@StringRes id: Int, vararg arguments: Any): String
+    fun errorText(error: ClientException): String
+    fun notify(message: String)
+    fun elapsedMs(): Long
+}
+
+class AndroidCastPlatform(private val application: Application) : CastPlatform {
+    override fun text(id: Int, vararg arguments: Any): String = application.getString(id, *arguments)
+    override fun errorText(error: ClientException): String = application.errorMessage(error)
+    override fun notify(message: String) = Toast.makeText(application, message, Toast.LENGTH_LONG).show()
+    override fun elapsedMs(): Long = SystemClock.elapsedRealtime()
+}
+
 /**
  * Plays a title on a remote renderer: the phone opens the server's playback session as its own player would, hands the
  * renderer the session's HLS URL and follows what the renderer reports, to show it and to save the progress. A seek
@@ -87,16 +107,17 @@ fun castTitle(item: ItemDetail, untitled: String): String = listOfNotNull(
  * follows the session's start.
  */
 class CastController(
-    private val application: Application,
+    private val platform: CastPlatform,
     private val api: PlysApi,
     private val transport: CastTransport,
     item: ItemDetail,
     initialPosition: Double,
     private val source: ServerRef? = null,
     initialSelection: PlaybackSelection = PlaybackSelection(),
+    dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) {
     private var selection = initialSelection.normalized(item)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val mutableState = MutableStateFlow(CastState(item, initialPosition, selection.version(item)?.durationSeconds ?: 0.0, selection = selection))
     val state = mutableState.asStateFlow()
     val deviceName: String get() = transport.deviceName
@@ -104,6 +125,10 @@ class CastController(
     private var session: PlaybackSession? = null
     private var started = false
     private var closing = false
+    /** The next episode is being loaded: the position and the end shown are still those of the previous one. */
+    private var advancing = false
+    /** The renderer being told what to play, which may wait for a connection. */
+    private var starting: Deferred<Unit>? = null
     /** The renderer played the current session at least once: stopping afterwards ends it. */
     private var played = false
     private var loadedAt = 0L
@@ -134,14 +159,14 @@ class CastController(
         val current = mutableState.value
         if (current.loading || current.ended || current.error != null || closing) return
         if (current.paused) {
-            if (SystemClock.elapsedRealtime() - pausedAt > PAUSE_RESUME_LIMIT_MS) {
+            if (platform.elapsedMs() - pausedAt > PAUSE_RESUME_LIMIT_MS) {
                 open(current.position)
                 return
             }
             mutableState.value = current.copy(paused = false)
             scope.launch { operations.withLock { attempt { transport.play() } } }
         } else {
-            pausedAt = SystemClock.elapsedRealtime()
+            pausedAt = platform.elapsedMs()
             mutableState.value = current.copy(paused = true)
             scope.launch { operations.withLock { attempt { transport.pause(); report() } } }
         }
@@ -149,7 +174,7 @@ class CastController(
 
     /** Moves by [delta] seconds; presses in a row are applied together once they stop. */
     fun seek(delta: Double) {
-        if (closing || mutableState.value.ended) return
+        if (closing || advancing || mutableState.value.ended) return
         pendingSeek += delta
         seekJob?.cancel()
         seekJob = scope.launch {
@@ -162,7 +187,7 @@ class CastController(
     }
 
     fun seekTo(position: Double) {
-        if (closing || mutableState.value.ended) return
+        if (closing || advancing || mutableState.value.ended) return
         open(seekPosition(position, 0.0, mutableState.value.duration))
     }
 
@@ -171,18 +196,26 @@ class CastController(
     fun next() {
         val current = mutableState.value
         val next = current.item.next ?: return
-        if (closing) return
+        if (closing || advancing) return
+        advancing = true
+        // A seek still waiting was meant for the current video.
+        seekJob?.cancel()
+        pendingSeek = 0.0
         mutableState.value = current.copy(loading = true, error = null)
         scope.launch {
-            operations.withLock {
-                attempt {
-                    attempt(notify = true) { report(ended = current.ended) }
-                    val nextItem = api.item(next.id, source)
-                    selection = api.trackPreferences.selection(nextItem)
-                    mutableState.value = CastState(nextItem, next.positionSeconds, nextItem.playableVersion?.durationSeconds ?: 0.0, selection = selection)
-                    lastReported = -1.0
-                    load(next.positionSeconds)
+            try {
+                operations.withLock {
+                    attempt {
+                        attempt(notify = true) { report(ended = current.ended) }
+                        val nextItem = api.item(next.id, source)
+                        selection = api.trackPreferences.selection(nextItem)
+                        mutableState.value = CastState(nextItem, next.positionSeconds, nextItem.playableVersion?.durationSeconds ?: 0.0, selection = selection)
+                        lastReported = -1.0
+                        load(next.positionSeconds)
+                    }
                 }
+            } finally {
+                advancing = false
             }
         }
     }
@@ -192,6 +225,8 @@ class CastController(
         if (closing) return
         closing = true
         seekJob?.cancel()
+        // Leaving does not wait for a device that is not connected yet.
+        starting?.cancel()
         scope.launch {
             try {
                 operations.withLock {
@@ -227,15 +262,31 @@ class CastController(
         val item = mutableState.value.item
         selection = selection.normalized(item)
         val version = selection.version(item) ?: throw ClientException(Failure.NOT_FOUND)
-        val opened = api.start(version.id, position, CAST_CAPS.copy(maxAudioChannels = transport.maxAudioChannels), source, selection.audioIndex, selection.subtitleIndex, selection.externalSubtitleId)
+        val caps = CAST_CAPS.copy(maxAudioChannels = transport.maxAudioChannels, segmentFormat = transport.segmentFormat)
+        suspend fun openSession(caps: ClientCaps) =
+            api.start(version.id, position, caps, source, selection.audioIndex, selection.subtitleIndex, selection.externalSubtitleId)
+        val opened = try {
+            openSession(caps)
+        } catch (error: ClientException) {
+            // Servers that know neither the segment format nor the channel limit refuse them: some renderers still play
+            // the default stream.
+            if (error.status != 400 || caps.segmentFormat.isEmpty()) throw error
+            openSession(CAST_CAPS)
+        }
         session = opened
         played = false
         failures = 0
-        loadedAt = SystemClock.elapsedRealtime()
+        loadedAt = platform.elapsedMs()
         mutableState.value = mutableState.value.copy(position = position, duration = opened.duration, selection = selection)
         if (closing) { stopSession(); return }
-        val untitled = item.episodeNumber?.takeIf { item.kind == "episode" }?.let { application.getString(R.string.episode, it) }.orEmpty()
-        transport.start(api.mediaUrl(opened.playlistUrl, source), castTitle(item, untitled))
+        val untitled = item.episodeNumber?.takeIf { item.kind == "episode" }?.let { platform.text(R.string.episode, it) }.orEmpty()
+        // Only sent when the transport asked for MPEG-TS: DLNA renderers play a continuous stream more widely than HLS.
+        val url = api.mediaUrl(opened.streamUrl ?: opened.playlistUrl, source)
+        try {
+            coroutineScope { async { transport.start(url, castTitle(item, untitled)) }.also { starting = it }.await() }
+        } finally {
+            starting = null
+        }
     }
 
     /** Follows the renderer; true while it plays. */
@@ -246,7 +297,7 @@ class CastController(
             transport.status()
         } catch (_: IOException) {
             if (++failures >= LOST_POLLS) {
-                mutableState.value = mutableState.value.copy(loading = false, error = application.getString(R.string.cast_device_lost, deviceName))
+                mutableState.value = mutableState.value.copy(loading = false, error = platform.text(R.string.cast_device_lost, deviceName))
             }
             return false
         }
@@ -262,21 +313,21 @@ class CastController(
                 return true
             }
             CastStatus.PAUSED -> {
-                if (!state.paused) pausedAt = SystemClock.elapsedRealtime()
+                if (!state.paused) pausedAt = platform.elapsedMs()
                 mutableState.value = state.copy(loading = false, paused = true, position = position)
             }
             CastStatus.STOPPED -> when {
                 played && castReachedEnd(state.position, state.duration) -> finish()
                 played -> mutableState.value = state.copy(loading = false, paused = true,
-                    error = application.getString(R.string.cast_stopped_on_device, deviceName))
-                SystemClock.elapsedRealtime() - loadedAt > START_TIMEOUT_MS -> mutableState.value = state.copy(loading = false,
-                    error = application.getString(R.string.cast_failed, deviceName))
+                    error = platform.text(R.string.cast_stopped_on_device, deviceName))
+                platform.elapsedMs() - loadedAt > START_TIMEOUT_MS -> mutableState.value = state.copy(loading = false,
+                    error = platform.text(R.string.cast_failed, deviceName))
             }
-            CastStatus.LOADING -> if (!played && SystemClock.elapsedRealtime() - loadedAt > START_TIMEOUT_MS) {
-                mutableState.value = state.copy(loading = false, error = application.getString(R.string.cast_failed, deviceName))
+            CastStatus.LOADING -> if (!played && platform.elapsedMs() - loadedAt > START_TIMEOUT_MS) {
+                mutableState.value = state.copy(loading = false, error = platform.text(R.string.cast_failed, deviceName))
             }
             CastStatus.ERROR -> mutableState.value = state.copy(loading = false,
-                error = application.getString(R.string.cast_failed, deviceName))
+                error = platform.text(R.string.cast_failed, deviceName))
         }
         return false
     }
@@ -312,11 +363,11 @@ class CastController(
         try {
             action()
         } catch (error: ClientException) {
-            val message = application.errorMessage(error)
+            val message = platform.errorText(error)
             mutableState.value = mutableState.value.copy(loading = false, error = message)
-            if (notify) Toast.makeText(application, message, Toast.LENGTH_LONG).show()
+            if (notify) platform.notify(message)
         } catch (_: IOException) {
-            mutableState.value = mutableState.value.copy(loading = false, error = application.getString(R.string.cast_failed, deviceName))
+            mutableState.value = mutableState.value.copy(loading = false, error = platform.text(R.string.cast_failed, deviceName))
         }
     }
 }

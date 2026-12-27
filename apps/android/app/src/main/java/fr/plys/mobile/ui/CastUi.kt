@@ -128,7 +128,7 @@ fun CastScreen(
     val context = LocalContext.current
     val application = context.applicationContext as PlysApplication
     val model = remember(source?.serverId, item.id, selection, transport) {
-        CastController(application, api, transport, item, initialPosition, source, selection)
+        CastController(AndroidCastPlatform(application), api, transport, item, initialPosition, source, selection)
     }
     DisposableEffect(model) {
         model.start()

@@ -137,6 +137,9 @@ func (s *Server) Routes() http.Handler {
 				r.Use(castReceiverCORS)
 				r.Get("/stream/{sid}/subtitles/{track}", s.streamSubtitle)
 				r.Get("/stream/{sid}/{file}", s.streamFile)
+				// DLNA renderers (Samsung TVs) ask for the headers first and give up when refused.
+				r.Head("/stream/{sid}/subtitles/{track}", s.streamSubtitle)
+				r.Head("/stream/{sid}/{file}", s.streamFile)
 				r.Options("/stream/{sid}/subtitles/{track}", noContent)
 				r.Options("/stream/{sid}/{file}", noContent)
 			})
