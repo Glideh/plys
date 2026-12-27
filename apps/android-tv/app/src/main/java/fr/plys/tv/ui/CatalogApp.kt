@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -297,7 +298,9 @@ private fun SchemePicker(scheme: Scheme, onChange: (Scheme) -> Unit, enabled: Bo
     val description = stringResource(R.string.server_scheme)
     Button(onClick = { onChange(if (scheme == Scheme.HTTPS) Scheme.HTTP else Scheme.HTTPS) }, enabled = enabled,
         modifier = modifier.testTag("login-scheme").semantics { contentDescription = description }) {
-        Text(scheme.prefix, color = LocalContentColor.current, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false)
+        // The button is stretched to the field's height, but lays its content out at the top: centre it here.
+        Text(scheme.prefix, Modifier.fillMaxHeight().wrapContentHeight(Alignment.CenterVertically),
+            color = LocalContentColor.current, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false)
     }
 }
 
