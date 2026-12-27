@@ -171,7 +171,14 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
         }
     }
 
+    /**
+     * The server last typed on the sign-in form: the form leaves the screen while a phone sign-in is shown, and comes
+     * back with this address rather than that of the last server signed in to.
+     */
+    val loginServer: String get() = savedState.get<String>("loginServer") ?: api.savedServer
+
     fun login(server: String, username: String, password: String) = perform(retryable = false) {
+        savedState["loginServer"] = server
         cancelPhoneLogin()
         resetForSignIn()
         api.login(server, username, password)
@@ -180,6 +187,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
 
     /** Shows a code and a QR code, then waits for a signed-in phone to approve the sign-in. */
     fun loginWithPhone(server: String) = perform(retryable = false) {
+        savedState["loginServer"] = server
         cancelPhoneLogin()
         resetForSignIn()
         val login = api.startDeviceLogin(server)

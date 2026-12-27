@@ -234,7 +234,7 @@ fun EmptyState(message: String, modifier: Modifier = Modifier) {
 @Composable
 private fun Login(model: CatalogViewModel, state: CatalogState) {
     val loading = state.loading
-    val saved = remember { ServerAddress.from(model.api.savedServer) }
+    val saved = remember { ServerAddress.from(model.loginServer) }
     var scheme by rememberSaveable { mutableStateOf(saved.scheme) }
     var address by rememberSaveable { mutableStateOf(saved.address) }
     val server = ServerAddress(scheme, address).url

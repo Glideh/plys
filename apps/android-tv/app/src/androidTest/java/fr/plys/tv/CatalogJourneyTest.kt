@@ -358,6 +358,38 @@ class CatalogJourneyTest {
         screenshot("splash")
     }
 
+    @Test fun backFromPhoneSignInKeepsTheTypedServer() {
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val body = when (request.requestUrl!!.encodedPath) {
+                        "/api/v1/setup/status" -> """{"needsSetup":false}"""
+                        "/api/v1/auth/device" -> """{"deviceCode":"device-fixture","userCode":"BCDFGHJK","interval":5}"""
+                        else -> return MockResponse().setResponseCode(409)
+                    }
+                    return MockResponse().setHeader("Content-Type", "application/json").setBody(body)
+                }
+            }
+            server.start()
+            val typed = "${server.hostName}:${server.port}"
+            val model = ViewModelProvider(rule.activity)[CatalogViewModel::class.java]
+            rule.waitUntil(10000) { !model.state.value.loading }
+            rule.runOnUiThread {
+                rule.activity.setContent {
+                    val state by model.state.collectAsState()
+                    PlysTheme { CatalogApp(model, state) }
+                }
+            }
+            rule.runOnIdle { model.loginWithPhone("http://$typed") }
+            rule.waitUntil(10000) { model.state.value.phoneLogin != null }
+            rule.runOnIdle { model.cancelPhoneLogin() }
+            val serverInput = hasTestTag("login-input-${text(R.string.server)}")
+            rule.waitUntil(10000) { rule.onAllNodes(serverInput, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            // The form comes back with the address typed, not with that of the last server signed in to.
+            rule.onNode(serverInput, useUnmergedTree = true).assert(hasText(typed))
+        }
+    }
+
     @Test fun loginScreenShowsTheBrand() {
         val model = ViewModelProvider(rule.activity)[CatalogViewModel::class.java]
         rule.runOnUiThread {
