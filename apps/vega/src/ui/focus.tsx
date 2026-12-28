@@ -89,9 +89,10 @@ export const Focusable = ({autoFocus, targetRef, style, children, onFocus, onBlu
     }
   }, [autoFocus, screen, target]);
   useEffect(() => {
-    const element = target;
+    // React clears the reference before this runs.
+    const element = target.current;
     return () => {
-      if (screen && screen.last && screen.last === element.current) {
+      if (screen && element && screen.last === element) {
         screen.last = null;
       }
     };

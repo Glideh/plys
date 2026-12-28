@@ -47,6 +47,16 @@ interface Messages {
   resume: string;
   restart: string;
   back: string;
+  tracks: string;
+  audio: string;
+  subtitles: string;
+  noSubtitles: string;
+  subtitlesFailed: string;
+  originalVersion: string;
+  forced: string;
+  hearingImpaired: string;
+  unknownLanguage: string;
+  channels: string;
   season: string;
   episode: string;
   seasons: string;
@@ -108,6 +118,16 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     resume: 'Resume at {time}',
     restart: 'Play from the beginning',
     back: 'Back',
+    tracks: 'Audio and subtitles',
+    audio: 'Audio',
+    subtitles: 'Subtitles',
+    noSubtitles: 'Off',
+    subtitlesFailed: 'The selected subtitles are unavailable. Select another track.',
+    originalVersion: 'original',
+    forced: 'forced',
+    hearingImpaired: 'HI',
+    unknownLanguage: 'Unknown language',
+    channels: '{count} ch',
     season: 'Season {number}',
     episode: 'Episode {number}',
     seasons: 'Seasons',
@@ -181,6 +201,16 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     resume: 'Reprendre à {time}',
     restart: 'Lire depuis le début',
     back: 'Retour',
+    tracks: 'Audio et sous-titres',
+    audio: 'Audio',
+    subtitles: 'Sous-titres',
+    noSubtitles: 'Sans sous-titres',
+    subtitlesFailed: 'Les sous-titres sélectionnés ne sont pas disponibles. Choisissez une autre piste.',
+    originalVersion: 'VO',
+    forced: 'forcés',
+    hearingImpaired: 'SME',
+    unknownLanguage: 'Langue inconnue',
+    channels: '{count} canaux',
     season: 'Saison {number}',
     episode: 'Épisode {number}',
     seasons: 'Saisons',
@@ -254,6 +284,16 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     resume: 'Retomar em {time}',
     restart: 'Reproduzir do início',
     back: 'Voltar',
+    tracks: 'Áudio e legendas',
+    audio: 'Áudio',
+    subtitles: 'Legendas',
+    noSubtitles: 'Desativadas',
+    subtitlesFailed: 'As legendas selecionadas não estão disponíveis. Escolha outra faixa.',
+    originalVersion: 'original',
+    forced: 'forçada',
+    hearingImpaired: 'SDH',
+    unknownLanguage: 'Idioma desconhecido',
+    channels: '{count} canais',
     season: 'Temporada {number}',
     episode: 'Episódio {number}',
     seasons: 'Temporadas',
@@ -300,6 +340,9 @@ function systemLocale(): string | undefined {
 }
 
 export const t = messagesFor(systemLocale());
+
+/** The language of the texts, which the tracks follow by default. */
+export const uiLanguage = t === messages.fr ? 'fr' : t === messages.en ? 'en' : 'pt';
 
 export const fill = (text: string, values: Record<string, string | number>) =>
   text.replace(/\{(\w+)\}/g, (match, name) => String(values[name] ?? match));

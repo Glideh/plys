@@ -1,6 +1,6 @@
 import {version} from '../../package.json';
 import {ClientError} from './errors';
-import type {DeviceLogin, ServerRef, Session, User} from './models';
+import type {DeviceLogin, ServerRef, Session, TrackRules, User} from './models';
 import {serverOrigin} from './serverAddress';
 import type {SessionStore} from './sessionStore';
 
@@ -134,6 +134,21 @@ export class PlysApi {
         await this.revoke(session.server, session.refreshToken).catch(() => {});
       }
     }
+  }
+
+  /** Applies the rules at once, for the next title to open, even when the server cannot be told. */
+  async learnTracks(rules: TrackRules): Promise<void> {
+    if (!this.session) {
+      return;
+    }
+    const {user} = this.session;
+    const trackPreferences = {
+      audio: {...user.trackPreferences?.audio, ...rules.audio},
+      subtitles: {...user.trackPreferences?.subtitles, ...rules.subtitles},
+    };
+    this.session = {...this.session, user: {...user, trackPreferences}};
+    // Servers up to 1.0.0 lose the rules of a user when one of the two sets is missing.
+    await this.request('me', 'PATCH', {trackPreferences: {audio: {}, subtitles: {}, ...rules}});
   }
 
   /** An authenticated request, sent again once after a refresh when the access token has expired. */

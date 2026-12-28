@@ -10,7 +10,8 @@ import type {
   PlaybackSelection,
   PlaybackSession,
   ServerRef,
-  Version,
+  TrackPreferences,
+  TrackRules,
 } from './models';
 import type {PlysApi} from './PlysApi';
 
@@ -57,18 +58,17 @@ export class Catalog {
 
   async startPlayback(
     {source}: ItemRef,
-    version: Version,
-    selection: PlaybackSelection | null,
+    {versionId, audioIndex, subtitleIndex, externalSubtitleId}: PlaybackSelection,
     start: number,
   ): Promise<PlaybackSession> {
-    const subtitle = version.subtitles?.find((track) => track.index === selection?.subtitleIndex);
     const open = (caps: object) =>
       this.api.requestFrom(source, 'playback/sessions', 'POST', {
-        versionId: version.id,
+        versionId,
         start,
-        audioIndex: selection?.audioIndex ?? null,
-        // Image subtitles are drawn by the server. The app cannot show the others yet.
-        subtitleIndex: subtitle?.imageBased ? subtitle.index : null,
+        audioIndex,
+        subtitleIndex,
+        // Older servers refuse the fields they do not know.
+        ...(externalSubtitleId && {externalSubtitleId}),
         caps,
       });
     let session;
@@ -91,18 +91,25 @@ export class Catalog {
     await this.api.requestFrom(source, `playback/sessions/${encodeURIComponent(sessionId)}`, 'DELETE');
   }
 
-  /** `selection` is sent back as it was read: leaving it out would clear the tracks chosen on another device. */
   async saveProgress(
     {id, source}: ItemRef,
     positionSeconds: number,
     durationSeconds: number,
-    selection: PlaybackSelection | null,
+    selection: PlaybackSelection,
   ): Promise<void> {
     await this.api.requestFrom(source, `items/${encodeURIComponent(id)}/progress`, 'PUT', {
       positionSeconds,
       durationSeconds,
-      ...(selection && {selection}),
+      selection,
     });
+  }
+
+  get trackPreferences(): TrackPreferences {
+    return this.api.user?.trackPreferences ?? {audio: {}, subtitles: {}};
+  }
+
+  learnTracks(rules: TrackRules): Promise<void> {
+    return this.api.learnTracks(rules);
   }
 
   /** The address of an image or of a stream of the API. They need no token. */

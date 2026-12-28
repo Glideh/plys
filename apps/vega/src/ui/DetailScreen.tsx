@@ -3,7 +3,7 @@ import {Image, ScrollView, StyleSheet, Text, View} from 'react-native';
 import type {ClientError} from '../data/errors';
 import type {ChildItem, ItemDetail, ItemRef} from '../data/models';
 import {errorMessage, fill, t} from '../i18n';
-import {playable as playableVersion} from '../playback/PlaybackController';
+import {playable as playableVersion} from '../playback/tracks';
 import {Button} from './Button';
 import {clock, durationLabel, episodeCode, itemTitle} from './format';
 import {useFailure, useLoad, useNavigation, useReloadOnReturn} from './navigation';

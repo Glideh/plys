@@ -10,6 +10,8 @@ import {VegaEngine} from '../playback/VegaEngine';
 import {Button} from './Button';
 import {Focusable} from './focus';
 import {clock, episodeCode, itemTitle} from './format';
+import {Subtitles} from './Subtitles';
+import {hasTracks, TrackPanel} from './TrackPanel';
 import {useNavigation} from './navigation';
 import {color} from './theme';
 
@@ -36,7 +38,7 @@ interface Props {
   position: number;
 }
 
-/** The video, driven with the keys of the remote: there is nothing to focus but the buttons of an error. */
+/** The video, driven with the keys of the remote. Only the choice of the tracks and an error have something to focus. */
 export const PlayerScreen = ({item, detail, position}: Props) => {
   const {catalog, back, onSessionLost} = useNavigation();
   const [, refresh] = useState({});
@@ -93,6 +95,18 @@ export const PlayerScreen = ({item, detail, position}: Props) => {
     }
   }, [state.error, onSessionLost]);
 
+  const [choosing, setChoosing] = useState(false);
+  const canChoose = !!controller.version && hasTracks(controller.version);
+  useEffect(() => {
+    if (state.error) {
+      setChoosing(false);
+    }
+  }, [state.error]);
+  const closePanel = useCallback(() => {
+    setChoosing(false);
+    setTouched({});
+  }, []);
+
   const [pendingSeek, setPendingSeek] = useState(0);
   const [touched, setTouched] = useState({});
   const [shown, setShown] = useState(true);
@@ -117,7 +131,12 @@ export const PlayerScreen = ({item, detail, position}: Props) => {
     if (eventKeyAction === 1 || state.error) {
       return;
     }
-    if (eventType in SEEKS) {
+    if (choosing && ['left', 'right', 'up', 'down', 'select'].includes(eventType)) {
+      return;
+    }
+    if (canChoose && (eventType === 'down' || eventType === 'menu')) {
+      setChoosing(!choosing);
+    } else if (eventType in SEEKS) {
       setPendingSeek((pending) => pending + SEEKS[eventType]);
     } else if (eventType === 'select' || eventType === 'playpause' || eventType === 'play') {
       // Vega sends `play` for the play, the pause and the play/pause keys alike.
@@ -151,12 +170,13 @@ export const PlayerScreen = ({item, detail, position}: Props) => {
         style={styles.video}
       />
       {/* The system only sends the keys to an app that has the focus. */}
-      {!state.error && (
+      {!state.error && !choosing && (
         <Focusable accessibilityLabel={itemTitle(detail)} autoFocus style={styles.keys}>
           {null}
         </Focusable>
       )}
-      {visible && (
+      {!choosing && <Subtitles cues={state.cues} raised={visible} />}
+      {visible && !choosing && (
         <View pointerEvents="box-none" style={styles.overlay}>
           <View style={styles.top}>
             {!!context && <Text style={styles.context}>{context}</Text>}
@@ -174,28 +194,41 @@ export const PlayerScreen = ({item, detail, position}: Props) => {
                 </View>
               </>
             ) : (
-              <View style={styles.progress}>
-                <View style={styles.status}>
-                  {state.loading ? (
-                    <ActivityIndicator color={color.accent400} style={styles.spinner} />
-                  ) : (
-                    <PlayMark paused={state.paused} />
-                  )}
+              <>
+                <View style={styles.progress}>
+                  <View style={styles.status}>
+                    {state.loading ? (
+                      <ActivityIndicator color={color.accent400} style={styles.spinner} />
+                    ) : (
+                      <PlayMark paused={state.paused} />
+                    )}
+                  </View>
+                  <Text style={styles.time} testID="position">
+                    {clock(target)}
+                  </Text>
+                  <View style={styles.track}>
+                    <View
+                      style={[
+                        styles.bar,
+                        {width: `${state.duration ? Math.min(1, target / state.duration) * 100 : 0}%`},
+                      ]}
+                    />
+                  </View>
+                  <Text style={styles.time}>{clock(state.duration)}</Text>
                 </View>
-                <Text style={styles.time} testID="position">
-                  {clock(target)}
-                </Text>
-                <View style={styles.track}>
-                  <View
-                    style={[styles.bar, {width: `${state.duration ? Math.min(1, target / state.duration) * 100 : 0}%`}]}
-                  />
-                </View>
-                <Text style={styles.time}>{clock(state.duration)}</Text>
-              </View>
+                {canChoose && (
+                  <View style={styles.hint}>
+                    <View style={styles.downMark} />
+                    <Text style={styles.hintLabel}>{t.tracks}</Text>
+                    {state.subtitlesFailed && <Text style={styles.hintError}>{t.subtitlesFailed}</Text>}
+                  </View>
+                )}
+              </>
             )}
           </View>
         </View>
       )}
+      {choosing && <TrackPanel controller={controller} item={detail} onClose={closePanel} />}
     </View>
   );
 };
@@ -237,6 +270,17 @@ const styles = StyleSheet.create({
     borderBottomColor: 'transparent',
     borderLeftColor: '#FFF',
   },
+  hint: {flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8, marginLeft: 6},
+  downMark: {
+    borderLeftWidth: 7,
+    borderRightWidth: 7,
+    borderTopWidth: 9,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderTopColor: color.muted,
+  },
+  hintLabel: {color: color.muted, fontSize: 14, fontWeight: '600'},
+  hintError: {color: color.error, fontSize: 14},
   error: {marginBottom: 14, color: color.error, fontSize: 16},
   actions: {flexDirection: 'row', gap: 12},
 });

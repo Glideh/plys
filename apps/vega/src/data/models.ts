@@ -3,7 +3,20 @@ export interface User {
   username: string;
   displayName: string;
   locale: string;
+  trackPreferences?: TrackPreferences;
 }
+
+/**
+ * Rules learnt from the choices of the user, on every device: the audio wanted for each original language ("original" or
+ * a language), and the subtitles wanted for each language of the audio played ("off" or a language).
+ */
+export interface TrackPreferences {
+  audio: Record<string, string>;
+  subtitles: Record<string, string>;
+}
+
+/** Rules to add to the others. */
+export type TrackRules = Partial<TrackPreferences>;
 
 /** `Session` of docs/openapi.yaml, with the refresh token in the body. */
 export interface Session {
@@ -97,7 +110,23 @@ export interface Version {
   id: string;
   error?: string | null;
   durationSeconds?: number | null;
-  subtitles?: {index: number; imageBased?: boolean}[];
+  audio?: Track[];
+  subtitles?: Track[];
+  /** Subtitles downloaded online from another app. */
+  externalSubtitles?: {id: string; language: string; release?: string; hearingImpaired?: boolean}[];
+}
+
+/** An audio or subtitle track of a file. */
+export interface Track {
+  index: number;
+  language?: string;
+  codec?: string;
+  title?: string;
+  channels?: number;
+  default?: boolean;
+  forced?: boolean;
+  /** Pictures, that the server draws on the video. */
+  imageBased?: boolean;
 }
 
 /** The tracks chosen for a title, shared between the devices of the user. */
@@ -115,10 +144,15 @@ export interface PlaybackSession {
   start: number;
   duration: number;
   audioIndex: number | null;
+  /** The text subtitles, as WebVTT. */
+  subtitleUrl?: string | null;
+  /** The server draws the subtitles on the video. */
+  burnedSubtitle?: boolean;
 }
 
 export interface ItemDetail extends ChildItem {
   originalTitle?: string | null;
+  originalLanguage?: string | null;
   tagline?: string | null;
   overview?: string | null;
   year?: number | null;

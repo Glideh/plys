@@ -47,6 +47,7 @@ function player({speed = 1, capacity = Infinity} = {}) {
 }
 
 const files = (text: () => string): StreamHttp => ({
+  subtitles: async () => null,
   text: async () => text(),
   bytes: async (url) => new ArrayBuffer(url.endsWith('init.mp4') ? 0 : 1),
 });

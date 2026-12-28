@@ -85,6 +85,11 @@ export class VegaEngine implements Engine {
     return this.target ?? this.player?.currentTime ?? 0;
   }
 
+  ahead(): number {
+    const time = this.time();
+    return (rangeAt(this.ranges(), time)?.[1] ?? time) - time;
+  }
+
   seek(time: number): boolean {
     if (!this.player || !this.started || !rangeAt(this.ranges(), time)) {
       return false;

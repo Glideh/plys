@@ -24,6 +24,8 @@ export interface Engine {
   play(): void;
   pause(): void;
   time(): number;
+  /** Seconds loaded after the position. */
+  ahead(): number;
   /** Moves inside the loaded part of the stream; false when `time` is outside. */
   seek(time: number): boolean;
 }

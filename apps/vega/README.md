@@ -4,9 +4,9 @@ Client for the Amazon Fire TV devices that run Vega OS, which cannot install And
 [Fire TV app](../fire/README.md). Built with React Native and Amazon's Vega SDK.
 
 **Status:** sign-in, browsing and basic playback. The app signs in to a server with a password or a phone, shows the home
-rows, the catalogs and the page of a title, down to the episodes, plays it and saves the position. It has no choice of
-tracks, text subtitles, automatic next episode, search or filters. It runs on Amazon's simulator but has not been tested on
-a device.
+rows, the catalogs and the page of a title, down to the episodes, plays it with a choice of audio and subtitles, and saves
+the position. It has no automatic next episode, search or filters. It runs on Amazon's simulator but has not been tested
+on a device.
 
 ## Build
 
@@ -94,15 +94,23 @@ network. Without that policy, the native player ignores `http://` URLs without r
 ## Playback
 
 Left and right move by 10 seconds, rewind and fast forward by a minute; presses add up into one seek. OK and the play key
-pause: Vega sends the same `play` event for the play, the pause and the play/pause keys.
+pause: Vega sends the same `play` event for the play, the pause and the play/pause keys. Down or Menu opens the choice of the
+tracks.
 
 - `PlaybackController` opens the sessions of the server, saves the position (every 10 seconds, on pause and on leaving) and
-  opens the stream again when it breaks, at most 3 times a minute.
+  opens the stream again when it breaks, at most 3 times a minute. It also does so when the player stops for 10 seconds
+  with the next pictures loaded, which was seen once in the simulator, after a pause; the cause is unknown.
 - `feed` loads the playlist and its segments: 30 seconds ahead of the picture, and 30 to 40 behind it.
 - `VegaEngine` is the only file that talks to Amazon's player.
 
-The app announces H.264, stereo AAC, no HDR and 1080p; the server converts everything else. Audio and image subtitles
-chosen on another device are kept when a title is resumed there; text subtitles are not shown.
+- `tracks` chooses the tracks a title opens with, like the other apps: those saved with the position, otherwise the rules
+  learnt from the user, which the server shares between devices. Picking a track teaches a rule.
+- `subtitles` loads the text subtitles as WebVTT, again every 10 seconds while the server writes them, and `Subtitles` draws
+  them over the video. The server draws image subtitles (PGS, VobSub) on the video itself.
+
+The app announces H.264, stereo AAC, no HDR and 1080p; the server converts everything else. Subtitles have the default look
+of the Android TV app, except for its font. Their style cannot be changed, and searching them online is left to the other
+apps; those already downloaded are offered.
 
 Do not add `com.amazon.media.playersession.service` to `manifest.toml`: with it, Amazon's library also obeys the media keys
 by itself, so that each press acts twice (a pause is cancelled, a seek leaves the loaded part of the stream). Without it,

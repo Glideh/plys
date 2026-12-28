@@ -1,14 +1,22 @@
 import type {Catalog} from '../data/Catalog';
 import {ClientError, toClientError} from '../data/errors';
-import type {ItemDetail, ItemRef, PlaybackSelection, PlaybackSession, Version} from '../data/models';
+import type {ItemDetail, ItemRef, PlaybackSelection, PlaybackSession, TrackRules, Version} from '../data/models';
+import {uiLanguage} from '../i18n';
 import type {Engine, EngineEvents} from './engine';
+import {streamHttp, type StreamHttp} from './http';
 import {seekPosition, sourcePosition} from './position';
+import {cuesAt, loadSubtitles, type Cue} from './subtitles';
+import {audioRule, initialSelection, pickAudio, playable, sameSubtitles, subtitleRule} from './tracks';
 
 const TICK_MS = 1000;
+const SUBTITLE_TICK_MS = 100;
 const REPORT_EVERY_TICKS = 10;
 /** A stream that keeps failing shows its error after this many attempts in the window. */
 const MAX_RECOVERIES = 3;
 const RECOVERY_WINDOW_MS = 60_000;
+/** The player of Vega sometimes stops for good with the next pictures loaded: it is then replaced. */
+const STALL_TICKS = 10;
+const STALL_AHEAD = 2;
 const CLOSE_TIMEOUT_MS = 3000;
 
 export interface PlaybackState {
@@ -19,24 +27,24 @@ export interface PlaybackState {
   paused: boolean;
   ended: boolean;
   error: ClientError | null;
+  /** The tracks chosen; null when no version of the title can be played. */
+  selection: PlaybackSelection | null;
+  /** The subtitles to show now. */
+  cues: Cue[];
+  subtitlesFailed: boolean;
 }
 
-/** The version to play, with the tracks chosen on this or another device when the playback is resumed. */
-export function playable(item: ItemDetail): {version: Version; selection: PlaybackSelection | null} | null {
-  const versions = item.versions?.filter((version) => !version.error) ?? [];
-  const saved = item.resumeSelection;
-  const resumed = versions.find((version) => version.id === saved?.versionId);
-  if (saved && resumed) {
-    return {version: resumed, selection: saved};
-  }
-  return versions.length ? {version: versions[0], selection: null} : null;
-}
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Plays a title: opens the sessions of the server, follows the position and saves it. */
 export class PlaybackController {
   state: PlaybackState;
+  readonly version: Version | null;
   private engine: Engine | null = null;
   private session: PlaybackSession | null = null;
+  /** The tracks of the session: the subtitles may have been turned off since. */
+  private served: PlaybackSelection | null = null;
+  private cues: Cue[] = [];
   private createEngine: ((events: EngineEvents) => Engine) | null = null;
   private operations: Promise<void> = Promise.resolve();
   /** The last stream asked for: a seek replaces the one being opened. */
@@ -46,7 +54,9 @@ export class PlaybackController {
   private reported = -1;
   private ready = false;
   private ticks = 0;
-  private readonly timer: ReturnType<typeof setInterval>;
+  private stalledTicks = 0;
+  private lastTime = 0;
+  private readonly timers: ReturnType<typeof setInterval>[];
 
   constructor(
     private readonly catalog: Catalog,
@@ -54,10 +64,21 @@ export class PlaybackController {
     private readonly item: ItemDetail,
     position: number,
     private readonly onChange: (state: PlaybackState) => void,
+    private readonly http: StreamHttp = streamHttp,
   ) {
-    const duration = playable(item)?.version.durationSeconds ?? 0;
-    this.state = {position, duration, loading: true, paused: false, ended: false, error: null};
-    this.timer = setInterval(() => this.tick(), TICK_MS);
+    this.version = playable(item);
+    this.state = {
+      position,
+      duration: this.version?.durationSeconds ?? 0,
+      loading: true,
+      paused: false,
+      ended: false,
+      error: null,
+      selection: this.version && initialSelection(item, this.version, catalog.trackPreferences, uiLanguage),
+      cues: [],
+      subtitlesFailed: false,
+    };
+    this.timers = [setInterval(() => this.tick(), TICK_MS), setInterval(() => this.showSubtitles(), SUBTITLE_TICK_MS)];
   }
 
   /** There is a surface to draw on, and the app is on screen. */
@@ -117,6 +138,26 @@ export class PlaybackController {
     }
   }
 
+  /** Plays another audio track, with the subtitles that the user wants with its language. */
+  selectAudio(index: number): void {
+    const {selection} = this.state;
+    if (this.version && selection && selection.audioIndex !== index) {
+      const rules = this.catalog.trackPreferences;
+      this.learn(audioRule(this.item, this.version, index));
+      this.select(pickAudio(selection, index, this.version, rules, uiLanguage));
+    }
+  }
+
+  /** Shows a subtitle track of the file or a downloaded one; both null turns the subtitles off. */
+  selectSubtitles(tracks: Pick<PlaybackSelection, 'subtitleIndex' | 'externalSubtitleId'>): void {
+    const {selection} = this.state;
+    const next = selection && {...selection, ...tracks};
+    if (this.version && next && !sameSubtitles(selection, next)) {
+      this.learn(subtitleRule(this.version, next));
+      this.select(next);
+    }
+  }
+
   retry(): void {
     this.failures = [];
     this.open(this.state.position);
@@ -125,7 +166,7 @@ export class PlaybackController {
   /** Saves the position and frees everything. A server that does not answer does not keep the user waiting. */
   close(): Promise<void> {
     this.closing ??= (async () => {
-      clearInterval(this.timer);
+      this.timers.forEach(clearInterval);
       const released = this.suspend();
       let timer: ReturnType<typeof setTimeout>;
       const timeout = new Promise<void>((resolve) => {
@@ -136,29 +177,59 @@ export class PlaybackController {
     return this.closing;
   }
 
+  private select(selection: PlaybackSelection): void {
+    this.follow();
+    const {served, session} = this;
+    this.reported = -1;
+    this.update({selection, subtitlesFailed: false});
+    const off = selection.subtitleIndex === null && selection.externalSubtitleId === null;
+    if (
+      session &&
+      served?.audioIndex === selection.audioIndex &&
+      !session.burnedSubtitle &&
+      (off || sameSubtitles(served, selection))
+    ) {
+      this.showSubtitles();
+      this.run(() => this.report());
+    } else {
+      this.open(this.state.position);
+    }
+  }
+
+  private learn(rules: TrackRules | null): void {
+    if (rules) {
+      this.catalog
+        .learnTracks(rules)
+        .catch((error) => console.warn('Track choice not learnt:', toClientError(error).failure));
+    }
+  }
+
   private open(position: number): void {
     const request = ++this.request;
     const current = () => request === this.request && !!this.createEngine;
     this.engine?.pause();
     this.ready = false;
-    this.update({position, loading: true, ended: false, error: null});
+    this.cues = [];
+    this.update({position, loading: true, ended: false, error: null, cues: [], subtitlesFailed: false});
     this.run(async () => {
       if (!current()) {
         return;
       }
       await this.release(false);
       try {
-        const target = playable(this.item);
-        if (!target) {
+        const {selection} = this.state;
+        if (!selection) {
           throw new ClientError('notFound');
         }
-        const session = await this.catalog.startPlayback(this.ref, target.version, target.selection, position);
+        const session = await this.catalog.startPlayback(this.ref, selection, position);
         this.session = session;
+        this.served = selection;
         if (!current()) {
           await this.release(false);
           return;
         }
         this.update({duration: session.duration || this.state.duration});
+        this.followSubtitles(session, current);
         const engine = this.createEngine!(this.events(current));
         this.engine = engine;
         await engine.load({
@@ -173,6 +244,31 @@ export class PlaybackController {
         }
       }
     });
+  }
+
+  private followSubtitles({subtitleUrl}: PlaybackSession, current: () => boolean): void {
+    if (!subtitleUrl) {
+      return;
+    }
+    const onCues = (cues: Cue[]) => {
+      this.cues = cues;
+    };
+    loadSubtitles(this.catalog.mediaUrl(subtitleUrl, this.ref.source), onCues, this.http, current, sleep).catch(() => {
+      if (current()) {
+        this.update({subtitlesFailed: true});
+      }
+    });
+  }
+
+  /** The times of the subtitles are those of the player: both start with the stream. */
+  private showSubtitles(): void {
+    const {selection, cues} = this.state;
+    const wanted = !!this.engine && !!this.served && !!selection && sameSubtitles(this.served, selection);
+    const now = wanted ? cuesAt(this.cues, this.engine!.time()) : [];
+    // The file is read again while it grows: compare what is shown, not the objects.
+    if (now.length !== cues.length || now.some((cue, index) => cue.start !== cues[index].start)) {
+      this.update({cues: now});
+    }
   }
 
   private events(current: () => boolean): EngineEvents {
@@ -220,8 +316,23 @@ export class PlaybackController {
 
   private tick(): void {
     this.follow();
+    this.watchStall();
     if (++this.ticks % REPORT_EVERY_TICKS === 0 && this.ready && !this.state.paused && !this.state.ended) {
       this.run(() => this.report());
+    }
+  }
+
+  private watchStall(): void {
+    const {engine} = this;
+    const time = engine?.time() ?? 0;
+    const {paused, ended, error} = this.state;
+    const stalled = !!engine && !paused && !ended && !error && time === this.lastTime && engine.ahead() > STALL_AHEAD;
+    this.stalledTicks = stalled ? this.stalledTicks + 1 : 0;
+    this.lastTime = time;
+    if (this.stalledTicks >= STALL_TICKS) {
+      this.stalledTicks = 0;
+      console.warn('The player has stopped: opening the stream again');
+      this.recover(true);
     }
   }
 
@@ -236,12 +347,12 @@ export class PlaybackController {
   }
 
   private async report(): Promise<void> {
-    const {position, duration} = this.state;
-    if (duration <= 0 || position < 1 || Math.abs(position - this.reported) < 1) {
+    const {position, duration, selection} = this.state;
+    if (!selection || duration <= 0 || position < 1 || Math.abs(position - this.reported) < 1) {
       return;
     }
     try {
-      await this.catalog.saveProgress(this.ref, position, duration, playable(this.item)?.selection ?? null);
+      await this.catalog.saveProgress(this.ref, position, duration, selection);
       this.reported = position;
     } catch (error) {
       // Tried again at the next report.
@@ -253,6 +364,7 @@ export class PlaybackController {
     const {engine, session} = this;
     this.engine = null;
     this.session = null;
+    this.served = null;
     this.ready = false;
     if (engine) {
       await engine.unload().catch(() => console.warn('The player could not be released'));

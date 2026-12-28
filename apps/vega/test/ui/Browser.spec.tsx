@@ -237,4 +237,37 @@ describe('player', () => {
     expect(screen.queryByText(t.errors.busy)).toBeNull();
     expect(engines).toHaveLength(1);
   });
+
+  it('chooses the tracks over the video', async () => {
+    const {calls} = await open({
+      ...playerRoutes(0),
+      'GET items/m0': () => ({
+        json: {
+          ...movie,
+          versions: [{...movie.versions[0], audio: [{index: 1}, {index: 2}], subtitles: [{index: 3, language: 'fre'}]}],
+        },
+      }),
+    });
+    await press('recent-m0');
+    await press('play');
+    await act(async () => engines[0].events.onReady());
+    expect(screen.getByText(t.tracks)).toBeTruthy();
+    await act(async () => pressKey('down'));
+    await press('audio-2');
+    // The arrows move in the list, not in the video.
+    await act(async () => pressKey('right'));
+    await press('subtitles-3');
+    const bodies = calls.filter((call) => call.url.endsWith('playback/sessions')).map((call) => call.body);
+    expect(bodies.map((body) => [body.audioIndex, body.subtitleIndex])).toEqual([
+      [1, null],
+      [2, null],
+      [2, 3],
+    ]);
+    expect(screen.getByTestId('subtitles-3').props.accessibilityState).toEqual({checked: true});
+    await act(async () => {
+      expect(back()).toBe(true);
+    });
+    expect(screen.queryByTestId('tracks')).toBeNull();
+    expect(screen.getByTestId('player')).toBeTruthy();
+  });
 });
