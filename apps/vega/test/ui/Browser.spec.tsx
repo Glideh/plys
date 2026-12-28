@@ -1,0 +1,162 @@
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import React from 'react';
+import {BackHandler} from 'react-native';
+import {PlysApi} from '../../src/data/PlysApi';
+import {MemorySessionStore} from '../../src/data/sessionStore';
+import {t} from '../../src/i18n';
+import {Browser} from '../../src/ui/Browser';
+import {durationLabel, episodeCode, itemTitle, partialLabel} from '../../src/ui/format';
+import {fakeServer, SERVER, type Handler} from '../fakeServer';
+
+const movies = Array.from({length: 60}, (_, index) => ({id: `m${index}`, kind: 'movie', title: `Movie ${index}`}));
+
+const page =
+  (all: unknown[]): Handler =>
+  ({url}) => {
+    const offset = Number(/offset=(\d+)/.exec(url)![1]);
+    const limit = Number(/limit=(\d+)/.exec(url)![1]);
+    return {json: {items: all.slice(offset, offset + limit), total: all.length}};
+  };
+
+const routes: Record<string, Handler> = {
+  'GET kinds/movies/items': page(movies),
+  'GET kinds/series/items': page([{id: 's1', kind: 'series', title: 'Show'}]),
+  'GET kinds/other/items': page([]),
+};
+
+let back: () => boolean | null | undefined;
+
+async function open(extra: Record<string, Handler> = {}) {
+  const server = fakeServer({...routes, ...extra});
+  const api = new PlysApi(new MemorySessionStore(), server.http);
+  await api.login(SERVER, 'ana', 'secret');
+  const onSessionLost = jest.fn();
+  render(<Browser api={api} onSessionLost={onSessionLost} onSignOut={jest.fn()} />);
+  await act(async () => {});
+  return {...server, onSessionLost};
+}
+
+const press = (id: string) => act(async () => fireEvent.press(screen.getByTestId(id)));
+
+beforeEach(() => {
+  back = () => false;
+  jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_, handler) => {
+    back = handler as typeof back;
+    return {
+      remove: () => {
+        back = () => false;
+      },
+    };
+  });
+});
+afterEach(() => jest.restoreAllMocks());
+
+it('goes from a series to an episode, and back step by step', async () => {
+  await open({
+    'GET items/s1': () => ({
+      json: {
+        id: 's1',
+        kind: 'series',
+        title: 'Show',
+        children: [{id: 'n1', kind: 'season', title: '', seasonNumber: 1}],
+      },
+    }),
+    'GET items/n1': () => ({
+      json: {
+        id: 'n1',
+        kind: 'season',
+        title: '',
+        seasonNumber: 1,
+        ancestors: [{id: 's1', kind: 'series', title: 'Show'}],
+        children: [{id: 'e1', kind: 'episode', title: 'Pilot', episodeNumber: 1}],
+      },
+    }),
+    'GET items/e1': () => ({
+      json: {id: 'e1', kind: 'episode', title: 'Pilot', versions: [{id: 'v'}], overview: 'It begins.'},
+    }),
+  });
+  expect(back()).toBe(false);
+  await press('recent-s1');
+  await press('child-n1');
+  await press('child-e1');
+  expect(screen.getByText('It begins.')).toBeTruthy();
+  for (const id of ['child-e1', 'child-n1', 'recent-s1']) {
+    await act(async () => {
+      expect(back()).toBe(true);
+    });
+    expect(screen.getByTestId(id)).toBeTruthy();
+  }
+  expect(back()).toBe(false);
+});
+
+it('loads the next page of a catalog once, and starts over when the order changes', async () => {
+  const {calls} = await open();
+  const offsets = () =>
+    calls
+      .filter((call) => call.url.includes('kinds/movies') && call.url.includes('limit=40'))
+      .map((call) => call.url.split('?')[1]);
+  await press('menu-movies');
+  const list = screen.getByTestId('grid');
+  await act(async () => {
+    list.props.onEndReached?.();
+    list.props.onEndReached?.();
+  });
+  expect(offsets().map((query) => /offset=(\d+)/.exec(query)![1])).toEqual(['0', '40']);
+  await press('sort-added');
+  expect(offsets().slice(2)[0]).toContain('sort=added&offset=0');
+});
+
+it('marks a title as watched, then shows its new state', async () => {
+  let watched = false;
+  await open({
+    'GET items/m0': () => ({json: {id: 'm0', kind: 'movie', title: 'Movie 0', versions: [{id: 'v'}], watched}}),
+    'POST items/m0/watched': () => {
+      watched = true;
+      return {status: 204, text: ''};
+    },
+  });
+  await press('menu-movies');
+  await press('card-m0');
+  expect(screen.getByText(t.markWatched)).toBeTruthy();
+  await press('watched');
+  expect(screen.getByText(t.markUnwatched)).toBeTruthy();
+  await act(async () => {
+    back();
+  });
+  expect(screen.getAllByTestId('watched')).toHaveLength(1);
+});
+
+it('can retry after a failure', async () => {
+  let down = true;
+  await open({
+    'GET me/home': () => {
+      if (down) {
+        throw new TypeError('Network request failed');
+      }
+      return {json: {continueWatching: [], nextUp: []}};
+    },
+  });
+  expect(screen.getByText(t.errors.network)).toBeTruthy();
+  down = false;
+  await press('retry');
+  expect(screen.getByTestId('recent-m0')).toBeTruthy();
+});
+
+it('leaves when the session has ended', async () => {
+  const {onSessionLost} = await open({
+    'GET items/m0': () => ({status: 401, text: ''}),
+    'POST auth/refresh': () => ({status: 401, text: ''}),
+  });
+  await press('recent-m0');
+  expect(onSessionLost).toHaveBeenCalledWith(expect.objectContaining({failure: 'session'}));
+});
+
+it('formats labels', () => {
+  expect(durationLabel(65 * 60)).toBe('1 h 05');
+  expect(durationLabel(20)).toBe('1 min');
+  expect(episodeCode(1, 2)).toBe('S1 · E2');
+  expect(episodeCode(1, null)).toBeNull();
+  expect(itemTitle({kind: 'season', title: ' ', seasonNumber: 0})).toBe('Season 0');
+  expect(partialLabel({unavailableServers: 1, unavailableServerNames: ['dev2']})).toContain('dev2');
+  expect(partialLabel({unavailableServers: 0})).toBeNull();
+});

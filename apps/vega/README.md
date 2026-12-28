@@ -3,8 +3,9 @@
 Client for the Amazon Fire TV devices that run Vega OS, which cannot install Android apps. Fire OS devices use the
 [Fire TV app](../fire/README.md). Built with React Native and Amazon's Vega SDK.
 
-**Status:** sign-in only. The app signs in to a server with a password or a phone, then shows the account and a sign-out
-button. It runs on Amazon's simulator but has not been tested on a device.
+**Status:** sign-in and browsing. The app signs in to a server with a password or a phone, shows the home rows, the
+catalogs and the page of a title, down to the episodes. It does not play videos yet, and has no search or filters. It runs
+on Amazon's simulator but has not been tested on a device.
 
 ## Build
 
@@ -56,6 +57,13 @@ docker compose exec -T vega-emulator vega exec vda shell "inputd-cli send_text '
 The simulator does not resolve the names of Compose services: use the IP address of the API.
 
 It does not reproduce the hardware decoders, the performance or the remote of a Fire TV.
+
+## Navigation
+
+`Browser` keeps a stack of screens. Covered screens stay mounted but hidden, so Back finds the same scroll position.
+`Focusable` records the element focused last on its screen, and `ScreenHost` gives it the focus back: every element
+reached with the remote must use it. From the content, Left always enters the menu on the current section, never on
+"Sign out".
 
 ## Session
 

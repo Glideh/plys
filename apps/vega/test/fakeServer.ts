@@ -23,6 +23,8 @@ export function fakeServer(routes: Record<string, Handler>) {
     'GET setup/status': () => ({json: {needsSetup: false}}),
     'POST auth/login': () => ({json: session(1)}),
     'POST auth/logout': () => ({status: 204, text: ''}),
+    'GET server': () => ({json: {id: 'local'}}),
+    'GET me/home': () => ({json: {continueWatching: [], nextUp: []}}),
     ...routes,
   };
   const http = (async (input: string, init: any = {}) => {
@@ -33,7 +35,8 @@ export function fakeServer(routes: Record<string, Handler>) {
       body: init.body && JSON.parse(init.body),
     };
     calls.push(call);
-    const handler = all[`${call.method} ${input.replace(/^.*\/api\/v1\//, '')}`];
+    const path = input.replace(/^.*\/api\/v1\//, '');
+    const handler = all[`${call.method} ${path}`] ?? all[`${call.method} ${path.split('?')[0]}`];
     if (!handler) {
       throw new TypeError('Network request failed');
     }

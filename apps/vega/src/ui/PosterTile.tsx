@@ -1,0 +1,141 @@
+import React, {memo, useState} from 'react';
+import {Image, StyleSheet, Text, View} from 'react-native';
+import {Focusable} from './focus';
+import {color} from './theme';
+
+export const POSTER_WIDTH = 132;
+export const LANDSCAPE_WIDTH = 232;
+
+interface Props {
+  title: string;
+  image: string | null;
+  onPress: () => void;
+  autoFocus?: boolean;
+  /** Fraction already played. */
+  progress?: number;
+  label?: string | null;
+  landscape?: boolean;
+  onFocus?: () => void;
+  subtitle?: string | null;
+  testID?: string;
+  unwatched?: number | null;
+  watched?: boolean;
+}
+
+/** A poster (2:3) or a thumbnail (16:9) with its title. Focus rings it without growing it, like on Android TV. */
+export const PosterTile = memo(
+  ({
+    title,
+    image,
+    onPress,
+    autoFocus,
+    progress,
+    label,
+    landscape,
+    onFocus,
+    subtitle,
+    testID,
+    unwatched,
+    watched,
+  }: Props) => {
+    const [broken, setBroken] = useState<string | null>(null);
+    const width = landscape ? LANDSCAPE_WIDTH : POSTER_WIDTH;
+    const height = landscape ? (width * 9) / 16 : (width * 3) / 2;
+    return (
+      <Focusable
+        accessibilityLabel={[title, subtitle].filter(Boolean).join(', ')}
+        accessibilityRole="button"
+        autoFocus={autoFocus}
+        onFocus={onFocus}
+        onPress={onPress}
+        style={{width}}
+        testID={testID}>
+        {(focused) => (
+          <>
+            <View style={[styles.frame, {height}, focused && styles.frameFocused]}>
+              {image && broken !== image ? (
+                <Image onError={() => setBroken(image)} resizeMode="cover" source={{uri: image}} style={styles.image} />
+              ) : (
+                <Text style={styles.initial}>{title.trim().slice(0, 1).toUpperCase() || '?'}</Text>
+              )}
+              {!!label && <Text style={[styles.badge, styles.label]}>{label}</Text>}
+              {unwatched ? (
+                <Text style={[styles.badge, styles.unwatched]}>{unwatched}</Text>
+              ) : (
+                watched && (
+                  <View style={styles.watched} testID="watched">
+                    <View style={styles.check} />
+                  </View>
+                )
+              )}
+              {!!progress && (
+                <View style={styles.track}>
+                  <View style={[styles.bar, {width: `${Math.min(1, progress) * 100}%`}]} />
+                </View>
+              )}
+            </View>
+            <Text numberOfLines={1} style={[styles.title, focused && styles.titleFocused]}>
+              {title}
+            </Text>
+            {!!subtitle && (
+              <Text numberOfLines={1} style={styles.subtitle}>
+                {subtitle}
+              </Text>
+            )}
+          </>
+        )}
+      </Focusable>
+    );
+  },
+);
+
+const styles = StyleSheet.create({
+  frame: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    borderRadius: 12,
+    borderWidth: 3,
+    borderColor: 'transparent',
+    backgroundColor: color.surface800,
+  },
+  frameFocused: {borderColor: color.accent300},
+  image: {...StyleSheet.absoluteFillObject, borderRadius: 9},
+  initial: {color: 'rgba(255, 255, 255, 0.2)', fontSize: 36, fontWeight: '700'},
+  badge: {
+    position: 'absolute',
+    overflow: 'hidden',
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  label: {bottom: 8, left: 8, color: '#FFF', backgroundColor: 'rgba(0, 0, 0, 0.65)'},
+  unwatched: {top: 8, right: 8, color: color.surface950, backgroundColor: color.accent500},
+  watched: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    alignItems: 'center',
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+  },
+  // Drawn, because the check of the system font is too thin to be seen from a sofa.
+  check: {
+    width: 7,
+    height: 12,
+    marginTop: 4,
+    borderColor: color.accent300,
+    borderRightWidth: 3,
+    borderBottomWidth: 3,
+    transform: [{rotate: '45deg'}],
+  },
+  track: {position: 'absolute', right: 0, bottom: 0, left: 0, height: 5, backgroundColor: 'rgba(0, 0, 0, 0.6)'},
+  bar: {height: 5, backgroundColor: color.accent400},
+  title: {marginTop: 8, color: color.text, fontSize: 14, fontWeight: '600'},
+  titleFocused: {color: color.textStrong},
+  subtitle: {color: color.subtle, fontSize: 12},
+});

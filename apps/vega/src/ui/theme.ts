@@ -15,3 +15,6 @@ export const color = {
   hairline: 'rgba(255, 255, 255, 0.06)',
   glass: 'rgba(255, 255, 255, 0.07)',
 };
+
+/** Space between the edges of a screen and its content. */
+export const GUTTER = 24;

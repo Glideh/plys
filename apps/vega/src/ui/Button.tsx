@@ -1,5 +1,6 @@
-import React, {useState} from 'react';
-import {Pressable, StyleSheet, Text, type StyleProp, type ViewStyle} from 'react-native';
+import React from 'react';
+import {StyleSheet, Text, type StyleProp, type ViewStyle} from 'react-native';
+import {Focusable} from './focus';
 import {color} from './theme';
 
 interface Props {
@@ -14,36 +15,33 @@ interface Props {
 }
 
 /** Focus fills the button and draws a ring; it never changes its size, which would shift its neighbours. */
-export const Button = ({label, onPress, accessibilityLabel, autoFocus, disabled, primary, style, testID}: Props) => {
-  const [focused, setFocused] = useState(false);
-  return (
-    <Pressable
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityRole="button"
-      accessibilityState={{disabled: !!disabled}}
-      // A disabled button keeps the focus, which would otherwise jump elsewhere while a request runs.
-      onPress={() => {
-        if (!disabled) {
-          onPress();
-        }
-      }}
-      hasTVPreferredFocus={autoFocus}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      style={[
-        styles.button,
-        primary && styles.primary,
-        focused && (primary ? styles.primaryFocused : styles.focused),
-        disabled && styles.disabled,
-        style,
-      ]}
-      testID={testID}>
+export const Button = ({label, onPress, accessibilityLabel, autoFocus, disabled, primary, style, testID}: Props) => (
+  <Focusable
+    accessibilityLabel={accessibilityLabel ?? label}
+    accessibilityRole="button"
+    accessibilityState={{disabled: !!disabled}}
+    autoFocus={autoFocus}
+    // A disabled button keeps the focus, which would otherwise jump elsewhere while a request runs.
+    onPress={() => {
+      if (!disabled) {
+        onPress();
+      }
+    }}
+    style={(focused) => [
+      styles.button,
+      primary && styles.primary,
+      focused && (primary ? styles.primaryFocused : styles.focused),
+      disabled && styles.disabled,
+      style,
+    ]}
+    testID={testID}>
+    {(focused) => (
       <Text numberOfLines={1} style={[styles.label, (primary || focused) && styles.labelDark]}>
         {label}
       </Text>
-    </Pressable>
-  );
-};
+    )}
+  </Focusable>
+);
 
 const styles = StyleSheet.create({
   button: {

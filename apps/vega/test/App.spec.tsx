@@ -34,7 +34,7 @@ it('signs in with a password, then out', async () => {
   await press('sign-in');
   expect(calls[1].url).toBe('http://192.168.1.10:8080/api/v1/auth/login');
   expect(calls[1].body.username).toBe('ana');
-  expect(screen.getByText(/Ana/)).toBeTruthy();
+  expect(screen.getByTestId('menu-home')).toBeTruthy();
   await press('sign-out');
   expect(count('auth/logout')).toBe(1);
   expect(screen.getByTestId('server')).toBeTruthy();
@@ -68,7 +68,7 @@ describe('with a phone', () => {
     await act(() => jest.advanceTimersByTimeAsync(10_000));
     expect(screen.getByText('ABCD-EFGH')).toBeTruthy();
     await act(() => jest.advanceTimersByTimeAsync(5_000));
-    expect(screen.getByText(/Ana/)).toBeTruthy();
+    expect(screen.getByTestId('menu-home')).toBeTruthy();
   });
 
   it('stops asking after Back, and explains an ended request', async () => {
@@ -92,7 +92,7 @@ describe('with a saved session', () => {
 
   it('opens without signing in', async () => {
     const {store} = await start({'POST auth/refresh': () => ({json: session(2)})}, await saved());
-    expect(screen.getByText(/Ana/)).toBeTruthy();
+    expect(screen.getByTestId('menu-home')).toBeTruthy();
     expect((await store.read())?.refreshToken).toBe('refresh-2');
   });
 
@@ -107,7 +107,7 @@ describe('with a saved session', () => {
     expect(screen.getByText(t.errors.network)).toBeTruthy();
     expect(await store.read()).not.toBeNull();
     await press('retry');
-    expect(screen.getByText(/Ana/)).toBeTruthy();
+    expect(screen.getByTestId('menu-home')).toBeTruthy();
   });
 
   it('asks to sign in again, at the same server, when the session has ended', async () => {

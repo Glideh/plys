@@ -21,3 +21,94 @@ export interface DeviceLogin {
   manualUrl: string;
   intervalMs: number;
 }
+
+export type CatalogKind = 'movies' | 'series' | 'other';
+export type CatalogSort = 'title' | 'added' | 'year' | 'rating';
+
+/** A copy of a title. `serverUrl` is only set for a paired server, which is then asked directly. */
+export interface ServerRef {
+  serverId: string;
+  serverName?: string;
+  serverUrl?: string | null;
+  itemId?: string;
+}
+
+/** What it takes to open a title: its id on the server that holds it. */
+export interface ItemRef {
+  id: string;
+  source?: ServerRef;
+}
+
+export interface ItemCard {
+  id: string;
+  kind: string;
+  title: string;
+  year?: number | null;
+  posterUrl?: string | null;
+  watched?: boolean;
+  unwatchedCount?: number | null;
+  sources?: ServerRef[];
+}
+
+interface Aggregated {
+  /** Paired servers missing from the answer. */
+  unavailableServers?: number;
+  unavailableServerNames?: string[];
+}
+
+export interface ItemPage extends Aggregated {
+  items: ItemCard[];
+  total: number;
+}
+
+export interface HomeItem {
+  id: string;
+  kind: string;
+  title: string;
+  source: ServerRef;
+  showTitle?: string;
+  seasonNumber?: number | null;
+  episodeNumber?: number | null;
+  posterUrl?: string | null;
+  positionSeconds?: number;
+  durationSeconds?: number;
+}
+
+export interface Home extends Aggregated {
+  continueWatching: HomeItem[];
+  nextUp: HomeItem[];
+}
+
+export interface ChildItem {
+  id: string;
+  kind: string;
+  title: string;
+  posterUrl?: string | null;
+  thumbUrl?: string | null;
+  seasonNumber?: number | null;
+  episodeNumber?: number | null;
+  watched?: boolean;
+  runtimeMinutes?: number | null;
+  positionSeconds?: number;
+  unwatchedCount?: number | null;
+}
+
+export interface ItemDetail extends ChildItem {
+  originalTitle?: string | null;
+  tagline?: string | null;
+  overview?: string | null;
+  year?: number | null;
+  rating?: number | null;
+  imdbRating?: number | null;
+  genres?: string[];
+  backdropUrl?: string | null;
+  cast?: {name: string}[];
+  directors?: string[];
+  ancestors?: {id: string; kind: string; title: string; seasonNumber?: number | null}[];
+  versions?: {id: string; error?: string | null}[];
+  /** In the order of the server: do not sort. */
+  children?: ChildItem[];
+  next?: {id: string} | null;
+  inWatchlist?: boolean;
+  tmdbId?: number | null;
+}

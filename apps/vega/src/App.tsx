@@ -4,7 +4,8 @@ import {toClientError, type ClientError, type Failure} from './data/errors';
 import type {DeviceLogin, User} from './data/models';
 import {PlysApi} from './data/PlysApi';
 import {addressUrl, editAddress, type ServerAddress} from './data/serverAddress';
-import {errorMessage, fill, t} from './i18n';
+import {errorMessage, t} from './i18n';
+import {Browser} from './ui/Browser';
 import {Button} from './ui/Button';
 import {Card} from './ui/Card';
 import {LoginScreen} from './ui/LoginScreen';
@@ -67,6 +68,14 @@ export const App = ({api}: {api: PlysApi}) => {
     setPhoneLogin(null);
     setError(failure);
   }, []);
+  const sessionLost = useCallback(
+    (failure: ClientError) => {
+      setError(failure);
+      setUser(api.user);
+      setServer((current) => editAddress(current, api.server));
+    },
+    [api],
+  );
   const cancelPhone = useCallback(() => setPhoneLogin(null), []);
   usePhoneLogin(api, phoneLogin, signedIn, phoneFailed);
 
@@ -96,18 +105,14 @@ export const App = ({api}: {api: PlysApi}) => {
     );
   }
   if (user) {
-    // Placeholder of the home screen.
     return (
-      <Card width={560}>
-        <Text style={styles.name}>{fill(t.signedIn, {name: user.displayName})}</Text>
-        <Button
-          autoFocus
-          disabled={busy}
-          label={t.signOut}
-          onPress={() => perform(() => api.logout())}
-          testID="sign-out"
-        />
-      </Card>
+      <Browser
+        api={api}
+        // The key drops the screens of the previous account.
+        key={user.id}
+        onSessionLost={sessionLost}
+        onSignOut={() => perform(() => api.logout())}
+      />
     );
   }
   if (phoneLogin) {

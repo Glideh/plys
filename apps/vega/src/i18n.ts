@@ -18,7 +18,40 @@ interface Messages {
   phoneWaiting: string;
   phoneBack: string;
   phoneQr: string;
-  signedIn: string;
+  home: string;
+  movies: string;
+  series: string;
+  other: string;
+  continueWatching: string;
+  nextUp: string;
+  recentMovies: string;
+  recentSeries: string;
+  recentOther: string;
+  timeLeft: string;
+  partial: string;
+  partialNamed: string;
+  empty: string;
+  sort: string;
+  sortTitle: string;
+  sortAdded: string;
+  sortYear: string;
+  sortRating: string;
+  watched: string;
+  markWatched: string;
+  markUnwatched: string;
+  addToWatchlist: string;
+  removeFromWatchlist: string;
+  nextEpisode: string;
+  unavailable: string;
+  season: string;
+  episode: string;
+  seasons: string;
+  episodes: string;
+  cast: string;
+  directors: string;
+  creators: string;
+  titleCountOne: string;
+  titleCountOther: string;
   errors: Record<Failure, string>;
 }
 
@@ -42,7 +75,40 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     phoneWaiting: 'Waiting for approval…',
     phoneBack: 'Use a password instead',
     phoneQr: 'QR code to sign in from a phone',
-    signedIn: 'Signed in as {name}',
+    home: 'Home',
+    movies: 'Movies',
+    series: 'Series',
+    other: 'Other videos',
+    continueWatching: 'Continue watching',
+    nextUp: 'Next episodes',
+    recentMovies: 'Recently added movies',
+    recentSeries: 'Recently added series',
+    recentOther: 'Recently added videos',
+    timeLeft: '{time} left',
+    partial: '{count} servers unavailable or incompatible.',
+    partialNamed: 'Servers unavailable or incompatible: {names}.',
+    empty: 'No content available.',
+    sort: 'Sort',
+    sortTitle: 'Title',
+    sortAdded: 'Date added',
+    sortYear: 'Year',
+    sortRating: 'TMDB rating',
+    watched: 'Watched',
+    markWatched: 'Mark as watched',
+    markUnwatched: 'Mark as unwatched',
+    addToWatchlist: 'Add to watchlist',
+    removeFromWatchlist: 'Remove from watchlist',
+    nextEpisode: 'Next episode',
+    unavailable: 'No playable version is available.',
+    season: 'Season {number}',
+    episode: 'Episode {number}',
+    seasons: 'Seasons',
+    episodes: 'Episodes',
+    cast: 'Cast',
+    directors: 'Directed by',
+    creators: 'Created by',
+    titleCountOne: '{count} title',
+    titleCountOther: '{count} titles',
     errors: {
       url: 'Enter the HTTP or HTTPS server root address, without credentials, query or fragment.',
       network: 'Cannot reach the server. Check its address and your connection.',
@@ -77,7 +143,40 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     phoneWaiting: 'En attente d’autorisation…',
     phoneBack: 'Utiliser un mot de passe',
     phoneQr: 'QR code de connexion depuis un téléphone',
-    signedIn: 'Connecté en tant que {name}',
+    home: 'Accueil',
+    movies: 'Films',
+    series: 'Séries',
+    other: 'Autres vidéos',
+    continueWatching: 'Reprendre la lecture',
+    nextUp: 'Épisodes suivants',
+    recentMovies: 'Films ajoutés récemment',
+    recentSeries: 'Séries ajoutées récemment',
+    recentOther: 'Vidéos ajoutées récemment',
+    timeLeft: '{time} restantes',
+    partial: '{count} serveurs indisponibles ou incompatibles.',
+    partialNamed: 'Serveurs indisponibles ou incompatibles : {names}.',
+    empty: 'Aucun contenu disponible.',
+    sort: 'Trier',
+    sortTitle: 'Titre',
+    sortAdded: 'Date d’ajout',
+    sortYear: 'Année',
+    sortRating: 'Note TMDB',
+    watched: 'Vu',
+    markWatched: 'Marquer comme vu',
+    markUnwatched: 'Marquer comme non vu',
+    addToWatchlist: 'Ajouter à ma liste',
+    removeFromWatchlist: 'Retirer de ma liste',
+    nextEpisode: 'Épisode suivant',
+    unavailable: 'Aucune version lisible disponible.',
+    season: 'Saison {number}',
+    episode: 'Épisode {number}',
+    seasons: 'Saisons',
+    episodes: 'Épisodes',
+    cast: 'Acteurs',
+    directors: 'Réalisation',
+    creators: 'Création',
+    titleCountOne: '{count} titre',
+    titleCountOther: '{count} titres',
     errors: {
       url: 'Saisissez l’adresse racine du serveur HTTP ou HTTPS, sans identifiants, paramètres ni fragment.',
       network: 'Serveur inaccessible. Vérifiez son adresse et votre connexion.',
@@ -112,7 +211,40 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     phoneWaiting: 'Aguardando autorização…',
     phoneBack: 'Usar uma senha',
     phoneQr: 'QR code para entrar pelo celular',
-    signedIn: 'Conectado como {name}',
+    home: 'Início',
+    movies: 'Filmes',
+    series: 'Séries',
+    other: 'Outros vídeos',
+    continueWatching: 'Continuar assistindo',
+    nextUp: 'Próximos episódios',
+    recentMovies: 'Filmes adicionados recentemente',
+    recentSeries: 'Séries adicionadas recentemente',
+    recentOther: 'Vídeos adicionados recentemente',
+    timeLeft: 'Faltam {time}',
+    partial: '{count} servidores indisponíveis ou incompatíveis.',
+    partialNamed: 'Servidores indisponíveis ou incompatíveis: {names}.',
+    empty: 'Nenhum conteúdo disponível.',
+    sort: 'Ordenar',
+    sortTitle: 'Título',
+    sortAdded: 'Data de adição',
+    sortYear: 'Ano',
+    sortRating: 'Nota no TMDB',
+    watched: 'Assistido',
+    markWatched: 'Marcar como assistido',
+    markUnwatched: 'Marcar como não assistido',
+    addToWatchlist: 'Adicionar à minha lista',
+    removeFromWatchlist: 'Remover da minha lista',
+    nextEpisode: 'Próximo episódio',
+    unavailable: 'Nenhuma versão reproduzível está disponível.',
+    season: 'Temporada {number}',
+    episode: 'Episódio {number}',
+    seasons: 'Temporadas',
+    episodes: 'Episódios',
+    cast: 'Elenco',
+    directors: 'Direção de',
+    creators: 'Criado por',
+    titleCountOne: '{count} título',
+    titleCountOther: '{count} títulos',
     errors: {
       url: 'Informe o endereço raiz HTTP ou HTTPS do servidor, sem credenciais, parâmetros ou fragmento.',
       network: 'Não foi possível acessar o servidor. Verifique o endereço e sua conexão.',
@@ -152,6 +284,12 @@ export const t = messagesFor(systemLocale());
 
 export const fill = (text: string, values: Record<string, string | number>) =>
   text.replace(/\{(\w+)\}/g, (match, name) => String(values[name] ?? match));
+
+/** "1 title", "12 titles". French and Portuguese also use the singular for zero. */
+export function titleCount(count: number, texts = t): string {
+  const one = count === 1 || (count === 0 && texts !== messages.en);
+  return fill(one ? texts.titleCountOne : texts.titleCountOther, {count});
+}
 
 export const errorMessage = (error: ClientError, texts = t) =>
   fill(texts.errors[error.failure], {status: error.status});

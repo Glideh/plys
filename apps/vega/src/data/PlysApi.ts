@@ -1,6 +1,6 @@
 import {version} from '../../package.json';
 import {ClientError} from './errors';
-import type {DeviceLogin, Session, User} from './models';
+import type {DeviceLogin, ServerRef, Session, User} from './models';
 import {serverOrigin} from './serverAddress';
 import type {SessionStore} from './sessionStore';
 
@@ -28,6 +28,8 @@ type Json = Record<string, unknown>;
 export class PlysApi {
   private session: OpenSession | null = null;
   private lastServer = '';
+  /** Tokens for the paired servers, by server id. */
+  private peerTokens = new Map<string, {token: string; expiresAt: number}>();
   private rotation: Promise<void> | null = null;
 
   constructor(
@@ -162,6 +164,35 @@ export class PlysApi {
     return parse(reply, 'session');
   }
 
+  /** Like `request`, but asks the paired server that holds the item, when there is one. */
+  async requestFrom(source: ServerRef | undefined, path: string, method = 'GET', body?: Json): Promise<Json> {
+    if (!source?.serverUrl) {
+      return this.request(path, method, body);
+    }
+    const peer = serverOrigin(source.serverUrl);
+    let reply = await this.send(peer, path, method, body, await this.peerToken(source.serverId));
+    if (reply.status === 401) {
+      this.peerTokens.delete(source.serverId);
+      reply = await this.send(peer, path, method, body, await this.peerToken(source.serverId));
+    }
+    // A refusal by a paired server does not end the session on the user's own server.
+    return parse(reply, 'server');
+  }
+
+  private async peerToken(serverId: string): Promise<string> {
+    const known = this.peerTokens.get(serverId);
+    if (known && known.expiresAt - Date.now() > 30_000) {
+      return known.token;
+    }
+    const {token, expiresAt} = await this.request('me/federation-token', 'POST', {audience: serverId});
+    if (typeof token !== 'string' || typeof expiresAt !== 'string') {
+      throw new ClientError('response');
+    }
+    // An unreadable date gives NaN: the token is then used once.
+    this.peerTokens.set(serverId, {token, expiresAt: Date.parse(expiresAt)});
+    return token;
+  }
+
   /**
    * Refreshes the session once for every request that needs it: the server revokes the whole session when a refresh
    * token is submitted twice.
@@ -198,6 +229,9 @@ export class PlysApi {
   }
 
   private async open(server: string, session: Session): Promise<void> {
+    if (this.session?.user.id !== session.user.id || this.session.server !== server) {
+      this.peerTokens.clear();
+    }
     this.session = {...session, server};
     this.lastServer = server;
     try {
@@ -292,7 +326,7 @@ export class PlysApi {
   }
 }
 
-function parse({status, body}: Reply, unauthorized: 'credentials' | 'session' | 'notPlys'): Json {
+function parse({status, body}: Reply, unauthorized: 'credentials' | 'session' | 'notPlys' | 'server'): Json {
   if (status < 200 || status > 299) {
     switch (status) {
       case 401:
