@@ -48,6 +48,7 @@ interface Messages {
   restart: string;
   back: string;
   tracks: string;
+  autoplay: string;
   audio: string;
   subtitles: string;
   noSubtitles: string;
@@ -119,6 +120,7 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     restart: 'Play from the beginning',
     back: 'Back',
     tracks: 'Audio and subtitles',
+    autoplay: 'Autoplay',
     audio: 'Audio',
     subtitles: 'Subtitles',
     noSubtitles: 'Off',
@@ -202,6 +204,7 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     restart: 'Lire depuis le début',
     back: 'Retour',
     tracks: 'Audio et sous-titres',
+    autoplay: 'Enchaîner',
     audio: 'Audio',
     subtitles: 'Sous-titres',
     noSubtitles: 'Sans sous-titres',
@@ -285,6 +288,7 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     restart: 'Reproduzir do início',
     back: 'Voltar',
     tracks: 'Áudio e legendas',
+    autoplay: 'Reprodução automática',
     audio: 'Áudio',
     subtitles: 'Legendas',
     noSubtitles: 'Desativadas',

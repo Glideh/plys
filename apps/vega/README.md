@@ -4,9 +4,9 @@ Client for the Amazon Fire TV devices that run Vega OS, which cannot install And
 [Fire TV app](../fire/README.md). Built with React Native and Amazon's Vega SDK.
 
 **Status:** sign-in, browsing and basic playback. The app signs in to a server with a password or a phone, shows the home
-rows, the catalogs and the page of a title, down to the episodes, plays it with a choice of audio and subtitles, and saves
-the position. It has no automatic next episode, search or filters. It runs on Amazon's simulator but has not been tested
-on a device.
+rows, the catalogs and the page of a title, down to the episodes, plays it with a choice of audio and subtitles, saves the
+position and goes on with the next episode. It has no search or filters. It runs on Amazon's simulator but has not been
+tested on a device.
 
 ## Build
 
@@ -95,7 +95,11 @@ network. Without that policy, the native player ignores `http://` URLs without r
 
 Left and right move by 10 seconds, rewind and fast forward by a minute; presses add up into one seek. OK and the play key
 pause: Vega sends the same `play` event for the play, the pause and the play/pause keys. Down or Menu opens the choice of the
-tracks.
+tracks and the next episode.
+
+At the end of an episode, the next one starts at once when the user turned "Autoplay" on, in this app or another one;
+otherwise its page comes back. `PlayerScreen` is replaced by a new one, and Back then opens the page of the episode being
+played. The next episode is not loaded ahead, unlike in the Android TV app: a few seconds pass between the two.
 
 - `PlaybackController` opens the sessions of the server, saves the position (every 10 seconds, on pause and on leaving) and
   opens the stream again when it breaks, at most 3 times a minute. It also does so when the player stops for 10 seconds

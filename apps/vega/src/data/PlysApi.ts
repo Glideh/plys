@@ -151,6 +151,13 @@ export class PlysApi {
     await this.request('me', 'PATCH', {trackPreferences: {audio: {}, subtitles: {}, ...rules}});
   }
 
+  async setAutoplayNext(autoplayNext: boolean): Promise<void> {
+    await this.request('me', 'PATCH', {autoplayNext});
+    if (this.session) {
+      this.session = {...this.session, user: {...this.session.user, autoplayNext}};
+    }
+  }
+
   /** An authenticated request, sent again once after a refresh when the access token has expired. */
   async request(path: string, method = 'GET', body?: Json): Promise<Json> {
     const before = this.session;

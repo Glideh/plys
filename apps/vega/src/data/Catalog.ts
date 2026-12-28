@@ -112,6 +112,14 @@ export class Catalog {
     return this.api.learnTracks(rules);
   }
 
+  get autoplayNext(): boolean {
+    return this.api.user?.autoplayNext ?? false;
+  }
+
+  setAutoplayNext(enabled: boolean): Promise<void> {
+    return this.api.setAutoplayNext(enabled);
+  }
+
   /** The address of an image or of a stream of the API. They need no token. */
   mediaUrl(path: string, source?: ServerRef): string {
     return /^https?:\/\//i.test(path) ? path : (source?.serverUrl ?? this.api.server).replace(/\/+$/, '') + path;

@@ -44,6 +44,10 @@ export const Browser = ({api, onSignOut, onSessionLost}: Props) => {
     setStack((entries) => [...entries, {key, screen}]);
   }, []);
   const back = useCallback(() => setStack((entries) => (entries.length > 1 ? entries.slice(0, -1) : entries)), []);
+  const replace = useCallback((count: number, screen: Screen) => {
+    const key = nextKey.current++;
+    setStack((entries) => [...entries.slice(0, Math.max(1, entries.length - count)), {key, screen}]);
+  }, []);
   const openSection = (screen: Screen) => {
     const key = nextKey.current++;
     setStack(([home]) => (screen.name === 'home' ? [home] : [home, {key, screen}]));
@@ -51,8 +55,8 @@ export const Browser = ({api, onSignOut, onSessionLost}: Props) => {
   const [watched, setWatched] = useState<Record<string, boolean>>({});
   const onWatched = useCallback((id: string, value: boolean) => setWatched((known) => ({...known, [id]: value})), []);
   const navigation = useMemo(
-    () => ({catalog, open, back, watched, onWatched, onSessionLost}),
-    [catalog, open, back, watched, onWatched, onSessionLost],
+    () => ({catalog, open, back, replace, watched, onWatched, onSessionLost}),
+    [catalog, open, back, replace, watched, onWatched, onSessionLost],
   );
 
   const deep = stack.length > 1;
@@ -109,7 +113,12 @@ export const Browser = ({api, onSignOut, onSessionLost}: Props) => {
               {screen.name === 'catalog' && <CatalogScreen kind={screen.kind} />}
               {screen.name === 'detail' && <DetailScreen item={screen.item} />}
               {screen.name === 'player' && (
-                <PlayerScreen detail={screen.detail} item={screen.item} position={screen.position} />
+                <PlayerScreen
+                  advanced={screen.advanced}
+                  detail={screen.detail}
+                  item={screen.item}
+                  position={screen.position}
+                />
               )}
             </ScreenHost>
           ))}

@@ -6,12 +6,13 @@ import type {ItemDetail, ItemRef} from '../data/models';
 import {errorMessage, t} from '../i18n';
 import {PlaybackController} from '../playback/PlaybackController';
 import {seekPosition} from '../playback/position';
+import {playable} from '../playback/tracks';
 import {VegaEngine} from '../playback/VegaEngine';
 import {Button} from './Button';
 import {Focusable} from './focus';
 import {clock, episodeCode, itemTitle} from './format';
 import {Subtitles} from './Subtitles';
-import {hasTracks, TrackPanel} from './TrackPanel';
+import {hasOptions, TrackPanel} from './TrackPanel';
 import {useNavigation} from './navigation';
 import {color} from './theme';
 
@@ -36,19 +37,21 @@ interface Props {
   item: ItemRef;
   detail: ItemDetail;
   position: number;
+  advanced?: boolean;
 }
 
 /** The video, driven with the keys of the remote. Only the choice of the tracks and an error have something to focus. */
-export const PlayerScreen = ({item, detail, position}: Props) => {
-  const {catalog, back, onSessionLost} = useNavigation();
+export const PlayerScreen = ({item, detail, position, advanced}: Props) => {
+  const {catalog, back, replace, onSessionLost} = useNavigation();
   const [, refresh] = useState({});
   const controllerRef = useRef<PlaybackController | null>(null);
   controllerRef.current ??= new PlaybackController(catalog, item, detail, position, () => refresh({}));
   const controller = controllerRef.current;
   const {state} = controller;
 
+  const [choosing, setChoosing] = useState(false);
   const surface = useRef<string | null>(null);
-  const active = useRef(true);
+  const active = useRef(AppState.currentState !== 'background');
   const attach = useCallback(() => {
     const handle = surface.current;
     if (handle && active.current) {
@@ -68,9 +71,40 @@ export const PlayerScreen = ({item, detail, position}: Props) => {
   }, [controller, attach]);
 
   // The page behind reloads when it is shown again: the position must be saved before.
+  const left = useRef(false);
   const leave = useCallback(() => {
-    controller.close().then(back);
-  }, [controller, back]);
+    controller.close().then(() => {
+      if (left.current) {
+        return;
+      }
+      left.current = true;
+      if (advanced) {
+        replace(2, {name: 'detail', item});
+      } else {
+        back();
+      }
+    });
+  }, [controller, back, replace, advanced, item]);
+  const next = detail.next;
+  const playNext = useCallback(async () => {
+    if (!next) {
+      return;
+    }
+    const ref = {id: next.id, source: item.source};
+    const loading = catalog.item(ref).catch(() => null);
+    await controller.close();
+    const following = await loading;
+    if (left.current) {
+      return;
+    }
+    left.current = true;
+    if (following && playable(following)) {
+      replace(1, {name: 'player', item: ref, detail: following, position: next.positionSeconds, advanced: true});
+    } else {
+      // Its page tells what is wrong, and can try again.
+      replace(2, {name: 'detail', item: ref});
+    }
+  }, [catalog, controller, item, next, replace]);
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       leave();
@@ -80,23 +114,29 @@ export const PlayerScreen = ({item, detail, position}: Props) => {
   }, [leave]);
   useEffect(
     () => () => {
+      left.current = true;
       controller.close();
     },
     [controller],
   );
   useEffect(() => {
-    if (state.ended) {
+    if (!state.ended) {
+      return;
+    }
+    setChoosing(false);
+    if (next && catalog.autoplayNext) {
+      playNext();
+    } else {
       leave();
     }
-  }, [state.ended, leave]);
+  }, [state.ended, leave, next, catalog, playNext]);
   useEffect(() => {
     if (state.error?.failure === 'session') {
       onSessionLost(state.error);
     }
   }, [state.error, onSessionLost]);
 
-  const [choosing, setChoosing] = useState(false);
-  const canChoose = !!controller.version && hasTracks(controller.version);
+  const canChoose = hasOptions(controller.version, next);
   useEffect(() => {
     if (state.error) {
       setChoosing(false);
@@ -219,7 +259,7 @@ export const PlayerScreen = ({item, detail, position}: Props) => {
                 {canChoose && (
                   <View style={styles.hint}>
                     <View style={styles.downMark} />
-                    <Text style={styles.hintLabel}>{t.tracks}</Text>
+                    <Text style={styles.hintLabel}>{next ? `${t.tracks} · ${t.nextEpisode}` : t.tracks}</Text>
                     {state.subtitlesFailed && <Text style={styles.hintError}>{t.subtitlesFailed}</Text>}
                   </View>
                 )}
@@ -228,7 +268,7 @@ export const PlayerScreen = ({item, detail, position}: Props) => {
           </View>
         </View>
       )}
-      {choosing && <TrackPanel controller={controller} item={detail} onClose={closePanel} />}
+      {choosing && <TrackPanel controller={controller} item={detail} onClose={closePanel} onNext={playNext} />}
     </View>
   );
 };

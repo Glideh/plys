@@ -8,12 +8,15 @@ export type Screen =
   | {name: 'home'}
   | {name: 'catalog'; kind: CatalogKind}
   | {name: 'detail'; item: ItemRef}
-  | {name: 'player'; item: ItemRef; detail: ItemDetail; position: number};
+  /** `advanced`: the page behind is the one of an earlier episode. */
+  | {name: 'player'; item: ItemRef; detail: ItemDetail; position: number; advanced?: boolean};
 
 export interface Navigation {
   catalog: Catalog;
   open: (screen: Screen) => void;
   back: () => void;
+  /** Opens a screen in place of the `count` last ones. */
+  replace: (count: number, screen: Screen) => void;
   /** Titles marked since the lists were loaded, by item id. */
   watched: Record<string, boolean>;
   onWatched: (id: string, watched: boolean) => void;

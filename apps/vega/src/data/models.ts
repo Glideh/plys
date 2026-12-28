@@ -4,6 +4,8 @@ export interface User {
   displayName: string;
   locale: string;
   trackPreferences?: TrackPreferences;
+  /** Start the next episode when one ends. */
+  autoplayNext?: boolean;
 }
 
 /**
@@ -150,6 +152,15 @@ export interface PlaybackSession {
   burnedSubtitle?: boolean;
 }
 
+export interface NextItem {
+  id: string;
+  kind: string;
+  title: string;
+  seasonNumber?: number | null;
+  episodeNumber?: number | null;
+  positionSeconds: number;
+}
+
 export interface ItemDetail extends ChildItem {
   originalTitle?: string | null;
   originalLanguage?: string | null;
@@ -167,7 +178,8 @@ export interface ItemDetail extends ChildItem {
   resumeSelection?: PlaybackSelection | null;
   /** In the order of the server: do not sort. */
   children?: ChildItem[];
-  next?: {id: string} | null;
+  /** The episode that follows, and where to start it. */
+  next?: NextItem | null;
   inWatchlist?: boolean;
   tmdbId?: number | null;
 }

@@ -270,4 +270,85 @@ describe('player', () => {
     expect(screen.queryByTestId('tracks')).toBeNull();
     expect(screen.getByTestId('player')).toBeTruthy();
   });
+
+  describe('next episode', () => {
+    const episode = (n: number, next?: object) => () => ({
+      json: {
+        id: `e${n}`,
+        kind: 'episode',
+        title: `Episode ${n}`,
+        versions: [{id: `v${n}`, durationSeconds: 4000}],
+        next,
+      },
+    });
+    const second = {id: 'e2', kind: 'episode', title: 'Two', seasonNumber: 1, episodeNumber: 2, positionSeconds: 30};
+    const routesOf = (extra: Record<string, Handler> = {}): Record<string, Handler> => ({
+      ...playerRoutes(0),
+      'GET me/home': () => ({
+        json: {
+          continueWatching: [],
+          nextUp: [{id: 'e1', kind: 'episode', title: 'Opening', source: {serverId: 'local'}}],
+        },
+      }),
+      'GET items/e1': episode(1, second),
+      'GET items/e2': episode(2),
+      'PUT items/e1/progress': () => ({json: {watched: true}}),
+      'PUT items/e2/progress': () => ({json: {watched: true}}),
+      'PATCH me': () => ({json: {}}),
+      ...extra,
+    });
+    const start = async (extra?: Record<string, Handler>) => {
+      const server = await open(routesOf(extra));
+      await act(async () => fireEvent.press(screen.getByText('Opening')));
+      await press('play');
+      await act(async () => engines[0].events.onReady());
+      return server;
+    };
+    const versions = (calls: any[]) =>
+      calls
+        .filter((call) => call.url.endsWith('playback/sessions'))
+        .map((call) => [call.body.versionId, call.body.start]);
+
+    it('is only played by itself when the user asked for it', async () => {
+      const {calls} = await start();
+      await act(async () => engines[0].events.onEnded());
+      expect(screen.queryByTestId('player')).toBeNull();
+      expect(versions(calls)).toEqual([['v1', 0]]);
+    });
+
+    it('follows the end of the video, then Back opens its page', async () => {
+      const {calls} = await start();
+      await act(async () => pressKey('down'));
+      await press('autoplay');
+      expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({autoplayNext: true});
+      expect(screen.getByTestId('autoplay').props.accessibilityState).toEqual({checked: true});
+      await act(async () => engines[0].events.onEnded());
+      expect(calls.find((call) => call.url.endsWith('items/e1/progress'))?.body.positionSeconds).toBe(4000);
+      expect(versions(calls)).toEqual([
+        ['v1', 0],
+        ['v2', 30],
+      ]);
+      await act(async () => engines[1].events.onReady());
+      await act(async () => {
+        // An impatient user must not leave the page too.
+        back();
+        back();
+      });
+      expect(screen.queryByTestId('player')).toBeNull();
+      expect(screen.getByRole('header', {name: 'Episode 2'})).toBeTruthy();
+      await act(async () => {
+        expect(back()).toBe(true);
+      });
+      expect(screen.getByText('Opening')).toBeTruthy();
+    });
+
+    it('can be chosen at any time, and its page shows a failure', async () => {
+      const {calls} = await start({'GET items/e2': () => ({status: 404, json: {}})});
+      await act(async () => pressKey('down'));
+      await press('play-next');
+      expect(versions(calls)).toEqual([['v1', 0]]);
+      expect(screen.queryByTestId('player')).toBeNull();
+      expect(screen.getByText(t.errors.notFound)).toBeTruthy();
+    });
+  });
 });
