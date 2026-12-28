@@ -1,7 +1,11 @@
 import {useEffect} from 'react';
+import {View} from 'react-native';
 
 type Handler = (event: {eventType: string; eventKeyAction: number}) => void;
 let current: Handler | null = null;
+
+/** The simulator alone tells where the focus goes. */
+export const TVFocusGuideView = View;
 
 export const useTVEventHandler = (handler: Handler) =>
   useEffect(() => {

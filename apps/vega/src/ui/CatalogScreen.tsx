@@ -1,9 +1,11 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {FlatList, StyleSheet, Text, View} from 'react-native';
 import type {ClientError} from '../data/errors';
+import {filterCount, filtersJson, hasFilters, type CatalogFilters} from '../data/filters';
 import type {CatalogKind, CatalogSort, ItemCard, ItemPage} from '../data/models';
-import {errorMessage, t, titleCount} from '../i18n';
+import {errorMessage, fill, t, titleCount} from '../i18n';
 import {Button} from './Button';
+import {filtersSummary} from './filterLabels';
 import {partialLabel} from './format';
 import {useFailure, useNavigation} from './navigation';
 import {CardTile} from './CardTile';
@@ -17,8 +19,8 @@ const SORTS: {sort: CatalogSort; label: string}[] = [
   {sort: 'rating', label: t.sortRating},
 ];
 
-/** The pages of a sorted catalog, loaded as the list is scrolled. */
-function usePages(kind: CatalogKind, sort: CatalogSort, query?: string) {
+/** The pages of a sorted and filtered catalog, loaded as the list is scrolled. */
+function usePages(kind: CatalogKind, sort: CatalogSort, filters: CatalogFilters, query?: string) {
   const {catalog} = useNavigation();
   const fail = useFailure();
   const [items, setItems] = useState<ItemCard[]>([]);
@@ -35,7 +37,7 @@ function usePages(kind: CatalogKind, sort: CatalogSort, query?: string) {
     current.loading = true;
     setError(null);
     try {
-      const next = await catalog.page(kind, sort, current.offset, undefined, query);
+      const next = await catalog.page(kind, sort, current.offset, undefined, query, filters);
       if (current !== list.current) {
         return;
       }
@@ -51,11 +53,15 @@ function usePages(kind: CatalogKind, sort: CatalogSort, query?: string) {
     } catch (caught) {
       if (current === list.current) {
         setError(fail(caught));
+        if (!current.offset) {
+          // The titles shown do not match what is now asked for.
+          setItems([]);
+        }
       }
     } finally {
       current.loading = false;
     }
-  }, [catalog, kind, sort, query, fail]);
+  }, [catalog, kind, sort, query, filters, fail]);
 
   useEffect(() => {
     list.current = {offset: 0, total: Infinity, loading: false};
@@ -69,7 +75,10 @@ function usePages(kind: CatalogKind, sort: CatalogSort, query?: string) {
 
 export const CatalogScreen = ({kind, query}: {kind: CatalogKind; query?: string}) => {
   const [sort, setSort] = useState<CatalogSort>('title');
-  const {items, page, error, more} = usePages(kind, sort, query);
+  const [filters, setFilters] = useState<CatalogFilters>({});
+  const {open} = useNavigation();
+  const count = filterCount(filters);
+  const {items, page, error, more} = usePages(kind, sort, filters, query);
   const landscape = kind === 'other';
   if (!page) {
     return error ? <Failed error={error} onRetry={more} /> : <Loading />;
@@ -94,15 +103,25 @@ export const CatalogScreen = ({kind, query}: {kind: CatalogKind; query?: string}
             testID={`sort-${option.sort}`}
           />
         ))}
+        {hasFilters(kind) && (
+          <Button
+            label={fill(t.filters, {count})}
+            onPress={() => open({name: 'filters', kind, filters, onApply: setFilters})}
+            primary={count > 0}
+            style={[styles.option, styles.filters]}
+            testID="filters"
+          />
+        )}
       </View>
+      <Notice text={filtersSummary(filters, kind)} />
       <Notice text={partialLabel(page)} />
       <FlatList
         columnWrapperStyle={styles.row}
         contentContainerStyle={styles.content}
         data={items}
-        key={sort}
+        key={`${sort} ${filtersJson(filters)}`}
         keyExtractor={(card) => card.id}
-        ListEmptyComponent={<Text style={styles.count}>{t.empty}</Text>}
+        ListEmptyComponent={error ? null : <Text style={styles.count}>{count ? t.noResults : t.empty}</Text>}
         ListFooterComponent={
           error && (
             <View style={styles.footer}>
@@ -128,6 +147,7 @@ const styles = StyleSheet.create({
   title: {color: color.textStrong, fontSize: 24, fontWeight: '700'},
   count: {flex: 1, color: color.muted, fontSize: 14},
   option: {minHeight: 36, paddingHorizontal: 12},
+  filters: {marginLeft: 'auto'},
   content: {gap: 20, paddingHorizontal: GUTTER, paddingTop: 12, paddingBottom: 40},
   row: {gap: 16},
   footer: {flexDirection: 'row', alignItems: 'center', gap: 16},

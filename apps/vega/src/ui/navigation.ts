@@ -2,6 +2,7 @@ import {createContext, useCallback, useContext, useEffect, useRef, useState} fro
 import type {Catalog} from '../data/Catalog';
 import {useScreenVisible} from './focus';
 import {toClientError, type ClientError} from '../data/errors';
+import type {CatalogFilters, FilterCategory, FilterChoice, FilterOption} from '../data/filters';
 import type {CatalogKind, ItemDetail, ItemRef} from '../data/models';
 
 export type Screen =
@@ -10,6 +11,15 @@ export type Screen =
   | {name: 'watchlist'}
   /** `query`: only the titles that contain it. */
   | {name: 'catalog'; kind: CatalogKind; query?: string}
+  | {name: 'filters'; kind: CatalogKind; filters: CatalogFilters; onApply: (filters: CatalogFilters) => void}
+  | {
+      name: 'filterPicker';
+      kind: CatalogKind;
+      criterion: FilterCategory | FilterChoice;
+      filters: CatalogFilters;
+      /** `null`: any value. */
+      onPick: (option: FilterOption | null) => void;
+    }
   | {name: 'detail'; item: ItemRef}
   /** `advanced`: the page behind is the one of an earlier episode. */
   | {name: 'player'; item: ItemRef; detail: ItemDetail; position: number; advanced?: boolean};

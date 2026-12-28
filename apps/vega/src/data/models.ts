@@ -1,3 +1,5 @@
+import type {FilterOption} from './filters';
+
 export interface User {
   id: string;
   username: string;
@@ -89,6 +91,11 @@ interface Aggregated {
 export interface ItemPage extends Aggregated {
   items: ItemCard[];
   total: number;
+}
+
+/** The values offered for a filter. */
+export interface FilterOptions extends Aggregated {
+  options: FilterOption[];
 }
 
 /** The best matches of one kind; `total` counts them all. */

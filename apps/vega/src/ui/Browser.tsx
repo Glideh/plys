@@ -6,6 +6,8 @@ import type {PlysApi} from '../data/PlysApi';
 import {t} from '../i18n';
 import {CatalogScreen} from './CatalogScreen';
 import {DetailScreen} from './DetailScreen';
+import {FilterPickerScreen} from './FilterPickerScreen';
+import {FiltersScreen} from './FiltersScreen';
 import {Focusable, ScreenHost, type Target} from './focus';
 import {HomeScreen} from './HomeScreen';
 import {PlayerScreen} from './PlayerScreen';
@@ -116,6 +118,17 @@ export const Browser = ({api, onSignOut, onSessionLost}: Props) => {
             <ScreenHost key={key} onFocus={leaveMenu} visible={index === stack.length - 1}>
               {screen.name === 'home' && <HomeScreen />}
               {screen.name === 'catalog' && <CatalogScreen kind={screen.kind} query={screen.query} />}
+              {screen.name === 'filters' && (
+                <FiltersScreen filters={screen.filters} kind={screen.kind} onApply={screen.onApply} />
+              )}
+              {screen.name === 'filterPicker' && (
+                <FilterPickerScreen
+                  criterion={screen.criterion}
+                  filters={screen.filters}
+                  kind={screen.kind}
+                  onPick={screen.onPick}
+                />
+              )}
               {screen.name === 'search' && <SearchScreen />}
               {screen.name === 'watchlist' && <WatchlistScreen />}
               {screen.name === 'detail' && <DetailScreen item={screen.item} />}

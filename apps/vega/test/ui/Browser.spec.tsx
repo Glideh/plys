@@ -237,6 +237,99 @@ describe('search', () => {
   });
 });
 
+describe('filters', () => {
+  const OPTIONS: Handler = ({url}) => {
+    const category = /category=(\w+)/.exec(url)![1];
+    const all = {
+      genres: [
+        {id: '28', label: 'Action'},
+        {id: '35', label: 'Comedy'},
+      ],
+      actors: [{id: '7', label: 'Ana'}],
+    };
+    return {json: {options: {[category]: all[category as keyof typeof all]}, unavailableServers: 0}};
+  };
+  const settle = () => act(async () => void (await jest.advanceTimersByTimeAsync(SEARCH_DELAY_MS)));
+  const type = (id: string, text: string) => act(async () => fireEvent.changeText(screen.getByTestId(id), text));
+  const asked = (calls: {url: string}[]) => {
+    const filters = /filters=([^&]*)/.exec(calls.filter((call) => call.url.includes('/items?')).pop()!.url);
+    return filters && JSON.parse(decodeURIComponent(filters[1]));
+  };
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('applies the criteria together, and clears them', async () => {
+    const {calls} = await open({'GET kinds/movies/filters': OPTIONS});
+    await press('menu-movies');
+    await press('filters');
+    await press('filter-genres');
+    await settle();
+    await press('option-35');
+    // A genre cannot be both included and excluded.
+    await press('filter-excludeGenres');
+    await settle();
+    expect(screen.getByTestId('option-28')).toBeTruthy();
+    expect(screen.queryByTestId('option-35')).toBeNull();
+    await act(async () => void back());
+    await press('filter-resolution');
+    await press('option-720p');
+    await type('filter-yearMin', '1990a');
+    expect(asked(calls)).toBeNull();
+    await press('apply');
+    expect(asked(calls)).toEqual({genres: [35], resolution: '720p', yearMin: 1990});
+    expect(screen.getByText(t.filters.replace('{count}', '3'))).toBeTruthy();
+    await press('filters');
+    await press('reset');
+    await press('apply');
+    expect(asked(calls)).toBeNull();
+  });
+
+  it('keeps the catalog as it is on Back or with wrong bounds', async () => {
+    const {calls} = await open();
+    await press('menu-movies');
+    await press('filters');
+    await type('filter-yearMin', '2000');
+    await type('filter-yearMax', '1990');
+    await press('apply');
+    expect(screen.getByText(t.invalidFilters)).toBeTruthy();
+    await act(async () => void back());
+    expect(asked(calls)).toBeNull();
+    expect(screen.getByText(t.filters.replace('{count}', '0'))).toBeTruthy();
+  });
+
+  it('waits for a search to list the actors', async () => {
+    const {calls} = await open({'GET kinds/series/filters': OPTIONS});
+    const searches = () => calls.filter((call) => call.url.includes('/filters?')).map((call) => call.url.split('?')[1]);
+    await press('menu-series');
+    await press('filters');
+    expect(screen.queryByTestId('filter-runtimeMin')).toBeNull();
+    await press('filter-actors');
+    await type('filter-search', 'an');
+    await settle();
+    expect(searches()).toEqual([]);
+    await type('filter-search', 'ana');
+    await settle();
+    expect(searches()).toEqual([expect.stringContaining('category=actors&query=ana&locale=')]);
+    await press('option-7');
+    await press('apply');
+    expect(asked(calls)).toEqual({actors: [7]});
+  });
+
+  it('has none for other videos, and stays reachable when nothing matches', async () => {
+    await open({
+      'GET kinds/movies/items': ({url}) => (url.includes('filters=') ? page([]) : page(movies))({url} as never),
+    });
+    await press('menu-other');
+    expect(screen.queryByTestId('filters')).toBeNull();
+    await press('menu-movies');
+    await press('filters');
+    await type('filter-votesMin', '9');
+    await press('apply');
+    expect(screen.getByText(t.noResults)).toBeTruthy();
+    expect(screen.getByTestId('filters')).toBeTruthy();
+  });
+});
+
 describe('watchlist', () => {
   const own = {serverId: 'local', serverName: 'Home'};
   const peer = {serverId: 'peer', serverName: 'Friend', serverUrl: 'https://peer.example'};

@@ -1,8 +1,10 @@
 import {ClientError} from './errors';
+import {filterCount, filtersJson, type CatalogFilters, type FilterCategory} from './filters';
 import {playable} from '../playback/tracks';
 import type {
   CatalogKind,
   CatalogSort,
+  FilterOptions,
   Home,
   ItemCard,
   ItemDetail,
@@ -41,12 +43,40 @@ export class Catalog {
     return this.get('me/watchlist');
   }
 
-  async page(kind: CatalogKind, sort: CatalogSort, offset: number, limit = PAGE_SIZE, query = ''): Promise<ItemPage> {
+  async page(
+    kind: CatalogKind,
+    sort: CatalogSort,
+    offset: number,
+    limit = PAGE_SIZE,
+    query = '',
+    filters: CatalogFilters = {},
+  ): Promise<ItemPage> {
     const localize = await this.localizeCards();
+    const criteria = filterCount(filters) ? `&filters=${encodeURIComponent(filtersJson(filters))}` : '';
     const page = await this.get<ItemPage>(
-      `kinds/${kind}/items?query=${encodeURIComponent(query)}&sort=${sort}&offset=${offset}&limit=${limit}`,
+      `kinds/${kind}/items?query=${encodeURIComponent(query)}&sort=${sort}&offset=${offset}&limit=${limit}${criteria}`,
     );
     return {...page, items: localize(page.items)};
+  }
+
+  /** The values of a criterion found in a catalog whose label contains `query`, named in the language `locale`. */
+  async filterOptions(kind: CatalogKind, key: FilterCategory, query: string, locale: string): Promise<FilterOptions> {
+    const category = key === 'excludeGenres' ? 'genres' : key;
+    const ask = (language: string) =>
+      this.get<{options: Partial<Record<string, FilterOptions['options']>>} & Omit<FilterOptions, 'options'>>(
+        `kinds/${kind}/filters?category=${category}&query=${encodeURIComponent(query)}&locale=${language}`,
+      );
+    let answer;
+    try {
+      answer = await ask(locale);
+    } catch (error) {
+      // Servers released before the Portuguese translation refuse this locale.
+      if (!(locale === 'pt-BR' && error instanceof ClientError && error.status === 400)) {
+        throw error;
+      }
+      answer = await ask('en');
+    }
+    return {...answer, options: answer.options[category] ?? []};
   }
 
   /** The titles of every kind that contain `query`, at most `limit` per kind. */

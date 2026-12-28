@@ -8,6 +8,7 @@ import React, {
   useState,
   type PropsWithChildren,
 } from 'react';
+import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle} from 'react-native';
 
 /** Vega adds this method to the native elements, without typing it. */
@@ -68,7 +69,13 @@ export const ScreenHost = ({visible, onFocus, children}: PropsWithChildren<HostP
   return (
     <ScreenContext.Provider value={focus}>
       <VisibleContext.Provider value={visible}>
-        <View style={visible ? styles.visible : styles.hidden}>{children}</View>
+        <View style={visible ? styles.visible : styles.hidden}>
+          {/* Down from the last element would otherwise enter the menu, whose last entry is lower. This view sets its own
+              `display`, so it cannot be the one that hides. */}
+          <TVFocusGuideView style={styles.visible} trapFocusDown>
+            {children}
+          </TVFocusGuideView>
+        </View>
       </VisibleContext.Provider>
     </ScreenContext.Provider>
   );

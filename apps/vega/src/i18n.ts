@@ -41,6 +41,37 @@ interface Messages {
   sortAdded: string;
   sortYear: string;
   sortRating: string;
+  filters: string;
+  filterValue: string;
+  filtersTitle: string;
+  invalidFilters: string;
+  noResults: string;
+  anyValue: string;
+  apply: string;
+  reset: string;
+  genres: string;
+  excludeGenres: string;
+  actors: string;
+  movieCreators: string;
+  seriesCreators: string;
+  languages: string;
+  movieCountries: string;
+  seriesCountries: string;
+  year: string;
+  yearMin: string;
+  yearMax: string;
+  runtime: string;
+  runtimeMin: string;
+  runtimeMax: string;
+  votesMin: string;
+  from: string;
+  to: string;
+  minimum: string;
+  maximum: string;
+  resolution: string;
+  sound: string;
+  dtsAll: string;
+  pcm: string;
   watched: string;
   markWatched: string;
   markUnwatched: string;
@@ -121,6 +152,37 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     sortAdded: 'Date added',
     sortYear: 'Year',
     sortRating: 'TMDB rating',
+    filters: 'Filters ({count})',
+    filterValue: '{name}: {value}',
+    filtersTitle: 'Advanced filters',
+    invalidFilters: 'Check the numeric bounds and genre selections.',
+    noResults: 'No results.',
+    anyValue: 'Any',
+    apply: 'Apply',
+    reset: 'Reset',
+    genres: 'Included genres',
+    excludeGenres: 'Excluded genres',
+    actors: 'Actors',
+    movieCreators: 'Directors',
+    seriesCreators: 'Series creators',
+    languages: 'Original language',
+    movieCountries: 'Production countries',
+    seriesCountries: 'Countries of origin',
+    year: 'Release year',
+    yearMin: 'Year from',
+    yearMax: 'Year to',
+    runtime: 'Runtime (minutes)',
+    runtimeMin: 'Minimum runtime (minutes)',
+    runtimeMax: 'Maximum runtime (minutes)',
+    votesMin: 'Minimum vote count',
+    from: 'From',
+    to: 'To',
+    minimum: 'Minimum',
+    maximum: 'Maximum',
+    resolution: 'Resolution',
+    sound: 'Sound',
+    dtsAll: 'DTS (all)',
+    pcm: 'PCM (uncompressed)',
     watched: 'Watched',
     markWatched: 'Mark as watched',
     markUnwatched: 'Mark as unwatched',
@@ -213,6 +275,37 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     sortAdded: 'Date d’ajout',
     sortYear: 'Année',
     sortRating: 'Note TMDB',
+    filters: 'Filtres ({count})',
+    filterValue: '{name} : {value}',
+    filtersTitle: 'Filtres avancés',
+    invalidFilters: 'Vérifiez les bornes numériques et les genres sélectionnés.',
+    noResults: 'Aucun résultat.',
+    anyValue: 'Indifférent',
+    apply: 'Appliquer',
+    reset: 'Réinitialiser',
+    genres: 'Genres inclus',
+    excludeGenres: 'Genres exclus',
+    actors: 'Acteurs',
+    movieCreators: 'Réalisateurs',
+    seriesCreators: 'Créateurs des séries',
+    languages: 'Langue originale',
+    movieCountries: 'Pays de production',
+    seriesCountries: 'Pays d’origine',
+    year: 'Année de sortie',
+    yearMin: 'Année à partir de',
+    yearMax: 'Année jusqu’à',
+    runtime: 'Durée (minutes)',
+    runtimeMin: 'Durée minimale (minutes)',
+    runtimeMax: 'Durée maximale (minutes)',
+    votesMin: 'Nombre minimal de votes',
+    from: 'À partir de',
+    to: 'Jusqu’à',
+    minimum: 'Minimum',
+    maximum: 'Maximum',
+    resolution: 'Résolution',
+    sound: 'Son',
+    dtsAll: 'DTS (tous)',
+    pcm: 'PCM (non compressé)',
     watched: 'Vu',
     markWatched: 'Marquer comme vu',
     markUnwatched: 'Marquer comme non vu',
@@ -305,6 +398,37 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     sortAdded: 'Data de adição',
     sortYear: 'Ano',
     sortRating: 'Nota no TMDB',
+    filters: 'Filtros ({count})',
+    filterValue: '{name}: {value}',
+    filtersTitle: 'Filtros avançados',
+    invalidFilters: 'Verifique os limites numéricos e a seleção de gêneros.',
+    noResults: 'Nenhum resultado.',
+    anyValue: 'Qualquer',
+    apply: 'Aplicar',
+    reset: 'Redefinir',
+    genres: 'Gêneros incluídos',
+    excludeGenres: 'Gêneros excluídos',
+    actors: 'Atores',
+    movieCreators: 'Diretores',
+    seriesCreators: 'Criadores da série',
+    languages: 'Idioma original',
+    movieCountries: 'Países de produção',
+    seriesCountries: 'Países de origem',
+    year: 'Ano de lançamento',
+    yearMin: 'Ano a partir de',
+    yearMax: 'Ano até',
+    runtime: 'Duração (minutos)',
+    runtimeMin: 'Duração mínima (minutos)',
+    runtimeMax: 'Duração máxima (minutos)',
+    votesMin: 'Número mínimo de votos',
+    from: 'A partir de',
+    to: 'Até',
+    minimum: 'Mínimo',
+    maximum: 'Máximo',
+    resolution: 'Resolução',
+    sound: 'Áudio',
+    dtsAll: 'DTS (todos)',
+    pcm: 'PCM (sem compressão)',
     watched: 'Assistido',
     markWatched: 'Marcar como assistido',
     markUnwatched: 'Marcar como não assistido',
