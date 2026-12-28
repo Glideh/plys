@@ -1,0 +1,96 @@
+# Plys for Vega OS
+
+Client for the Amazon Fire TV devices that run Vega OS, which cannot install Android apps. Fire OS devices use the
+[Fire TV app](../fire/README.md). Built with React Native and Amazon's Vega SDK.
+
+**Status:** sign-in only. The app signs in to a server with a password or a phone, then shows the account and a sign-out
+button. It runs on Amazon's simulator but has not been tested on a device.
+
+## Build
+
+Only Docker with Compose is required, on an x86-64 machine. From the repository root:
+
+```sh
+docker compose --profile vega build vega-build
+docker compose --profile vega run --rm vega-build npm ci
+docker compose --profile vega run --rm vega-build npm test
+docker compose --profile vega run --rm vega-build npm run typecheck
+docker compose --profile vega run --rm vega-build npm run lint
+docker compose --profile vega run --rm vega-build npm run build:release
+```
+
+The first `build:*` downloads the Vega SDK into the `plys-vega-sdk` volume (about 7 GB, several minutes). Tests, type
+checks and lint do not need it. The SDK version is pinned in `vega-sdk-requirements.json`. Amazon's telemetry is turned
+off in the image.
+
+The SDK is covered by Amazon's [Program Materials License Agreement](https://developer.amazon.com/support/legal/pml):
+do not publish an image or a volume that contains it.
+
+Output, one package per architecture:
+
+| Architecture | Package |
+|---|---|
+| armv7 | `build/armv7-release/plys-vega_armv7.vpkg` |
+| aarch64 | `build/aarch64-release/plys-vega_aarch64.vpkg` |
+| x86_64 | `build/x86_64-release/plys-vega_x86_64.vpkg` |
+
+## Simulator
+
+The Vega Virtual Device runs in a container, on Linux with KVM. It has no window: take screenshots to see the app.
+
+```sh
+export KVM_GID=$(stat -c %g /dev/kvm)
+docker compose --profile vega-test up -d --wait --no-deps vega-emulator
+docker compose exec vega-emulator vega run-app build/x86_64-release/plys-vega_x86_64.vpkg fr.plys.vega.main -d VirtualDevice
+docker compose exec -T vega-emulator vega-screenshot > screenshot.png
+docker compose --profile vega-test down vega-emulator
+```
+
+Drive it with `inputd-cli`, for example:
+
+```sh
+docker compose exec -T vega-emulator vega exec vda shell "inputd-cli button_press KEY_DOWN"
+docker compose exec -T vega-emulator vega exec vda shell "inputd-cli send_text 'http://192.168.1.10:8080'"
+```
+
+The simulator does not resolve the names of Compose services: use the IP address of the API.
+
+It does not reproduce the hardware decoders, the performance or the remote of a Fire TV.
+
+## Session
+
+`modules/vault/` is a native module (C++ TurboModule) that keeps one secret, the server address and the refresh token:
+
+- an AES-256-GCM key, not exportable, is generated in the KeyVault of the device;
+- the encrypted secret is in the private storage of the app, `/data/session.bin`, replaced atomically;
+- signing out deletes the file, then the key.
+
+When the KeyVault fails, `VaultSessionStore` keeps the session in memory until the app closes, and logs `The session is not
+saved` with the step that failed. The token is never written unencrypted.
+
+**The KeyVault itself has never run.** In the simulator of SDK 2.0.15159, Amazon's `libcrypto_component_keyvault.so` cannot be
+loaded: its 42 `cxxbridge1$kv_*` symbols are undefined and no library of the image provides them. The simulator therefore
+always takes the memory path, and asks to sign in at each start. The rest of the module was checked there with a
+throwaway build that used the software cipher of the system, which has the same interface, and a fixed key: the session
+survived a restart of the app. Check on a Fire TV that the session survives a restart of the
+app, then of the device, before a release.
+
+`build:release` compiles the module before the app. To compile it alone: `npm run build:vault:release`.
+
+## Plain HTTP servers
+
+`manifest.toml` allows unencrypted HTTP to any host, because self-hosted servers are often reached that way on a local
+network. Without that policy, the native player ignores `http://` URLs without reporting an error.
+
+## Playback
+
+Plys streams must go through Media Source Extensions (MSE), not through the player's `src`. Tested on the simulator (SDK
+2.0.15159, `@amazon-devices/react-native-w3cmedia` 2.3.5) with a copied H.264/AAC stream started at a non-zero position:
+
+| | Playlist URL in `src` | MSE |
+|---|---|---|
+| Start | 30 s too late: the `EVENT` playlist is taken for a live stream | at the start of the stream |
+| Seek | ignored, although `seeked` is fired | works |
+| Buffered and seekable ranges | unknown | known |
+
+MSE also played an HEVC/E-AC-3 source transcoded by the server. None of this has been checked on a Fire TV.

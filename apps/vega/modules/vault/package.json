@@ -1,0 +1,15 @@
+{
+  "name": "plys-vault",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "dependencies": {
+    "@amazon-devices/keplerscript-turbomodule-api": "^1.0.0"
+  },
+  "kepler": {
+    "projectType": "turbomodule",
+    "targets": [
+      "tv"
+    ]
+  }
+}

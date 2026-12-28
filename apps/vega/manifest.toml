@@ -1,0 +1,35 @@
+schema-version = 1
+
+[package]
+title = "Plys"
+version = "0.1.0"
+build-number = 1
+id = "fr.plys.vega"
+
+[os.version]
+min = "2.0"
+target = "2.0"
+
+[needs]
+[[needs.privilege]]
+id = "com.amazon.privilege.network.internet"
+
+# The session is encrypted with a key of the KeyVault.
+[[needs.privilege]]
+id = "com.amazon.keyvault.privilege.access"
+
+[wants]
+[[wants.service]]
+id = "com.amazon.kepler.keyvault.service.main"
+
+# Self-hosted servers are often reached over plain HTTP, at an address only known at runtime. Without this policy, the
+# native player ignores http:// URLs without reporting an error.
+[network-traffic-policy.cleartext]
+allowed-domains = ["*"]
+
+[components]
+[[components.interactive]]
+id = "fr.plys.vega.main"
+runtime-module = "/com.amazon.kepler.runtime.react_native_kepler_4@IReactNativeKepler_0"
+launch-type = "singleton"
+categories = ["com.amazon.category.main"]

@@ -85,6 +85,7 @@ Texts are in `website/src/i18n` (`en`, `fr`, `pt-BR`). See the [website README](
 - `apps/web/`: Vue 3, Vite, TypeScript, Pinia, Tailwind and vue-i18n. Translations in `apps/web/src/i18n` (`en`, `fr`, `pt-BR`).
 - `apps/android-tv/`: Android TV client (Kotlin, Compose for TV, Media3).
 - `apps/fire/`: Fire TV client, built from the Android TV app's sources.
+- `apps/vega/`: Vega OS (Fire TV) client, a skeleton for now (React Native, Amazon's Vega SDK). See its [README](../apps/vega/README.md) to build it.
 - `apps/android/`: Android phone client (Kotlin, Compose, Media3, Google Cast and DLNA casting), based on the TV app.
 - `apps/ios/`: iPhone and iPad client (Swift, SwiftUI, AVFoundation, AirPlay), based on the Android phone app.
 - `website/`: the presentation site published at https://plys.app, in English, French and Brazilian Portuguese.

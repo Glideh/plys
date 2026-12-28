@@ -121,6 +121,44 @@ services:
       - ${ANDROID_GRADLE_CACHE:-android-gradle}:/root/.gradle
       - android-home:/root/.android
 
+  # Vega OS app (apps/vega/). `npm run build:*` downloads Amazon's SDK (7 GB) into its volume the first time.
+  vega-build: &vega-build
+    image: plys-vega-tools:dev
+    platform: linux/amd64
+    build:
+      context: ./apps/vega/docker
+      target: build
+    profiles: [vega]
+    user: "${UID:-1000}:${GID:-1000}"
+    command: npm run build:release
+    volumes:
+      - ./apps/vega:/app
+      - vega-node-modules:/app/node_modules
+      - vega-sdk:/home/vega/vega/sdk
+    security_opt: ["no-new-privileges:true"]
+
+  # Vega OS simulator, without a window: `vega-screenshot` prints its screen as a PNG. KVM_GID is the group of /dev/kvm.
+  vega-emulator:
+    <<: *vega-build
+    image: plys-vega-emulator:dev
+    build:
+      context: ./apps/vega/docker
+      target: emulator
+    profiles: [vega-test]
+    init: true
+    command: vega-emulator
+    group_add: ["${KVM_GID:-10}"]
+    devices:
+      - /dev/kvm:/dev/kvm
+    # The simulator listens on ::1, which the C library only resolves when the container has an IPv6 address.
+    networks: [default, vega]
+    healthcheck:
+      test: ["CMD", "test", "-e", "/tmp/vvd-ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 15m
+
   android-emulator:
     <<: *android-build
     image: plys-android-emulator:dev
@@ -147,6 +185,10 @@ services:
         condition: service_healthy
     command: [":app:connectedDebugAndroidTest"]
 
+networks:
+  vega:
+    enable_ipv6: true
+
 volumes:
   db-data:
   go-cache:
@@ -156,3 +198,6 @@ volumes:
     name: plys-android-gradle
   android-home:
     name: plys-android-avd
+  vega-node-modules:
+  vega-sdk:
+    name: plys-vega-sdk

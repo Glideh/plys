@@ -23,6 +23,14 @@ apps/ios/build/
 apps/ios/DerivedData/
 apps/ios/Payload/
 apps/ios/*.ipa
+apps/vega/node_modules/
+apps/vega/build/
+apps/vega/dist/
+apps/vega/generated/
+apps/vega/buildinfo.json
+apps/vega/modules/*/build/
+apps/vega/modules/*/dist/
+apps/vega/modules/*/CMakeUserPresets.json
 
 # Claude Code
 CLAUDE.md
