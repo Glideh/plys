@@ -1,5 +1,5 @@
 import React, {useCallback, useState} from 'react';
-import {Image, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Image, ScrollView, StyleSheet, View} from 'react-native';
 import type {ClientError} from '../data/errors';
 import type {ChildItem, ItemDetail, ItemRef, ServerRef} from '../data/models';
 import {errorMessage, fill, t} from '../i18n';
@@ -10,6 +10,7 @@ import {useFailure, useLoad, useNavigation, useReloadOnReturn} from './navigatio
 import {PosterTile} from './PosterTile';
 import {Rail} from './Rail';
 import {Failed, Loading} from './Status';
+import {Text} from './Text';
 import {color, GUTTER} from './theme';
 
 export const DetailScreen = ({item: opened}: {item: ItemRef}) => {
@@ -128,17 +129,21 @@ export const DetailScreen = ({item: opened}: {item: ItemRef}) => {
               {playable && (
                 <Button
                   autoFocus
+                  icon="play"
                   label={resumeAt > 0 ? fill(t.resume, {time: clock(resumeAt)}) : t.play}
                   onPress={() => play(resumeAt)}
                   primary
                   testID="play"
                 />
               )}
-              {playable && resumeAt > 0 && <Button label={t.restart} onPress={() => play(0)} testID="restart" />}
+              {playable && resumeAt > 0 && (
+                <Button icon="replay" label={t.restart} onPress={() => play(0)} testID="restart" />
+              )}
               {(playable || item.kind === 'episode' || children.length > 0) && (
                 <Button
                   autoFocus={!playable && !children.length}
                   disabled={busy}
+                  icon={item.watched ? 'removeDone' : 'done'}
                   label={item.watched ? t.markUnwatched : t.markWatched}
                   onPress={() => act(() => toggleWatched(!item.watched))}
                   testID="watched"
@@ -147,12 +152,15 @@ export const DetailScreen = ({item: opened}: {item: ItemRef}) => {
               {canWatchlist && (
                 <Button
                   disabled={busy}
+                  icon={item.inWatchlist ? 'favorite' : 'favoriteBorder'}
                   label={item.inWatchlist ? t.removeFromWatchlist : t.addToWatchlist}
                   onPress={() => act(() => catalog.setWatchlisted(ref, item, !item.inWatchlist))}
                   testID="watchlist"
                 />
               )}
-              {item.next && <Button label={t.nextEpisode} onPress={() => go(item.next!.id)} testID="next" />}
+              {item.next && (
+                <Button icon="skipNext" label={t.nextEpisode} onPress={() => go(item.next!.id)} testID="next" />
+              )}
             </View>
             {servers.length > 1 && (
               <View style={styles.servers}>
@@ -160,7 +168,8 @@ export const DetailScreen = ({item: opened}: {item: ItemRef}) => {
                 {servers.map((copy) => (
                   <Button
                     key={copy.serverId}
-                    label={copy.serverId === shownServer ? `✓ ${copy.serverName}` : copy.serverName ?? ''}
+                    selected={copy.serverId === shownServer}
+                    label={copy.serverName ?? ''}
                     disabled={busy}
                     onPress={() => copy.serverId !== shownServer && pick(copy)}
                     style={styles.ancestor}

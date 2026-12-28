@@ -42,19 +42,26 @@ interface HostProps {
   visible: boolean;
   /** An element of the screen takes the focus. */
   onFocus?: () => void;
+  /** Receives a function that gives the focus back to the element of the visible screen that had it last. */
+  focusRef?: React.RefObject<(() => void) | null>;
 }
 
 /**
  * A screen of the stack. A covered screen stays mounted, hidden, so that coming back finds the same scroll position and
  * the same focused element.
  */
-export const ScreenHost = ({visible, onFocus, children}: PropsWithChildren<HostProps>) => {
+export const ScreenHost = ({visible, onFocus, focusRef, children}: PropsWithChildren<HostProps>) => {
   const focus = useRef<ScreenFocus>({last: null, visible, restoring: false}).current;
   focus.onFocus = onFocus;
   if (visible && !focus.visible) {
     focus.restoring = true;
   }
   focus.visible = visible;
+  useEffect(() => {
+    if (visible && focusRef) {
+      focusRef.current = () => focus.last?.requestTVFocus?.();
+    }
+  }, [focus, focusRef, visible]);
   useEffect(() => {
     if (!visible || !focus.restoring) {
       return;
@@ -70,9 +77,9 @@ export const ScreenHost = ({visible, onFocus, children}: PropsWithChildren<HostP
     <ScreenContext.Provider value={focus}>
       <VisibleContext.Provider value={visible}>
         <View style={visible ? styles.visible : styles.hidden}>
-          {/* Down from the last element would otherwise enter the menu, whose last entry is lower. This view sets its own
-              `display`, so it cannot be the one that hides. */}
-          <TVFocusGuideView style={styles.visible} trapFocusDown>
+          {/* Only Left enters the menu, not Up or Down past the edge of the screen. This view sets its own `display`, so it
+              cannot be the one that hides. */}
+          <TVFocusGuideView style={styles.visible} trapFocusDown trapFocusUp>
             {children}
           </TVFocusGuideView>
         </View>

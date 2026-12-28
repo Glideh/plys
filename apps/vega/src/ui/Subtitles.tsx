@@ -1,6 +1,7 @@
 import React from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {StyleSheet, Text as Run, View} from 'react-native';
 import type {Cue} from '../playback/subtitles';
+import {fontOf, Text} from './Text';
 
 /** Width of the black outline around the letters: text has no stroke in React Native, so copies are drawn behind it. */
 const OUTLINE = 1.5;
@@ -29,9 +30,9 @@ export const Subtitles = ({cues, raised}: {cues: Cue[]; raised: boolean}) =>
 const CueText = ({cue, style}: {cue: Cue; style: object}) => (
   <Text accessible={false} style={[styles.text, style]}>
     {cue.runs.map(({text, italic}, index) => (
-      <Text key={index} style={italic && styles.italic}>
+      <Run key={index} style={italic && styles.italic}>
         {text}
-      </Text>
+      </Run>
     ))}
   </Text>
 );
@@ -43,5 +44,5 @@ const styles = StyleSheet.create({
   text: {fontSize: 30, lineHeight: 38, fontWeight: '800', textAlign: 'center'},
   outline: {position: 'absolute', left: 0, right: 0, top: 0, color: '#000'},
   front: {color: '#FFF'},
-  italic: {fontStyle: 'italic'},
+  italic: fontOf({fontWeight: '800', fontStyle: 'italic'}),
 });

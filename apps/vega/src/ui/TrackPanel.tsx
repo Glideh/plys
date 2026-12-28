@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {BackHandler, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {BackHandler, ScrollView, StyleSheet, View} from 'react-native';
 import type {ItemDetail, NextItem, Version} from '../data/models';
 import {t, uiLanguage} from '../i18n';
 import type {PlaybackController} from '../playback/PlaybackController';
@@ -8,6 +8,7 @@ import {originalLanguage, trackLabels} from '../playback/tracks';
 import {Choice} from './Choice';
 import {episodeCode, itemTitle} from './format';
 import {useNavigation} from './navigation';
+import {Text} from './Text';
 import {color} from './theme';
 
 export const hasOptions = (version: Version | null, next?: NextItem | null) =>
@@ -101,6 +102,7 @@ const NextColumn = ({next, onNext}: {next: NextItem; onNext: () => void}) => {
     <Column title={t.nextEpisode}>
       <Choice
         label={[code, next.title.trim() ? itemTitle(next) : null].filter(Boolean).join(' · ') || t.nextEpisode}
+        icon="skipNext"
         onPress={onNext}
         testID="play-next"
       />

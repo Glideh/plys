@@ -1,5 +1,5 @@
 import React, {useCallback} from 'react';
-import {ScrollView, StyleSheet, Text} from 'react-native';
+import {ScrollView, StyleSheet} from 'react-native';
 import {cardRef} from '../data/Catalog';
 import type {HomeItem, ItemCard} from '../data/models';
 import {fill, t} from '../i18n';
@@ -8,6 +8,7 @@ import {useLoad, useNavigation, useReloadOnReturn} from './navigation';
 import {PosterTile} from './PosterTile';
 import {Rail} from './Rail';
 import {Failed, Loading, Notice} from './Status';
+import {Text} from './Text';
 import {color, GUTTER} from './theme';
 
 const RECENT = [

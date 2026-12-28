@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {ScrollView, StyleSheet, Text, View} from 'react-native';
+import {ScrollView, StyleSheet, View} from 'react-native';
 import {MIN_SEARCH_LENGTH} from '../data/Catalog';
 import type {ClientError} from '../data/errors';
 import {
@@ -20,6 +20,7 @@ import {partialLabel} from './format';
 import {useFailure, useNavigation} from './navigation';
 import {SEARCH_DELAY_MS} from './SearchScreen';
 import {Loading, Notice} from './Status';
+import {Text} from './Text';
 import {color, GUTTER} from './theme';
 
 const LOCALE = uiLanguage === 'pt' ? 'pt-BR' : uiLanguage;
@@ -105,6 +106,7 @@ export const FilterPickerScreen = ({kind, criterion, filters, onPick}: Props) =>
           autoFocus={typing}
           label={t.search}
           onChangeText={setText}
+          icon="search"
           returnKeyType="search"
           style={styles.gutter}
           testID="filter-search"
@@ -138,7 +140,7 @@ export const FilterPickerScreen = ({kind, criterion, filters, onPick}: Props) =>
         {error && (
           <View style={styles.failure}>
             <Text style={styles.error}>{errorMessage(error)}</Text>
-            <Button label={t.retry} onPress={retry} testID="retry" />
+            <Button icon="refresh" label={t.retry} onPress={retry} testID="retry" />
           </View>
         )}
         {!found && !error && !waiting && <Loading />}

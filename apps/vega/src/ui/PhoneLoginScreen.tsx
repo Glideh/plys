@@ -1,10 +1,11 @@
 import React, {useEffect} from 'react';
-import {ActivityIndicator, BackHandler, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, BackHandler, StyleSheet, View} from 'react-native';
 import type {DeviceLogin} from '../data/models';
 import {fill, t} from '../i18n';
 import {Button} from './Button';
 import {Card} from './Card';
 import {QrCode} from './QrCode';
+import {Text} from './Text';
 import {color} from './theme';
 
 interface Props {
@@ -35,7 +36,14 @@ export const PhoneLoginScreen = ({login, onCancel}: Props) => {
           </View>
         </View>
       </View>
-      <Button autoFocus label={t.phoneBack} onPress={onCancel} style={styles.back} testID="phone-back" />
+      <Button
+        autoFocus
+        icon="password"
+        label={t.phoneBack}
+        onPress={onCancel}
+        style={styles.back}
+        testID="phone-back"
+      />
     </Card>
   );
 };

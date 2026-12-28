@@ -1,30 +1,36 @@
 import React, {useState} from 'react';
-import {StyleSheet, Text, TextInput, View, type TextInputProps} from 'react-native';
+import {StyleSheet, TextInput, View, type TextInputProps} from 'react-native';
 import {useFocusReport} from './focus';
+import {Icon, type IconName} from './Icon';
+import {fontOf, Text} from './Text';
 import {color} from './theme';
 
 interface Props extends TextInputProps {
   label: string;
+  icon?: IconName;
 }
 
-export const Field = ({label, style, ...input}: Props) => {
+export const Field = ({label, icon, style, ...input}: Props) => {
   const [focused, setFocused] = useState(false);
   const report = useFocusReport();
   return (
     <View style={style}>
       <Text style={[styles.label, focused && styles.labelFocused]}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        autoCapitalize="none"
-        autoCorrect={false}
-        onBlur={() => setFocused(false)}
-        onFocus={() => {
-          setFocused(true);
-          report();
-        }}
-        style={[styles.input, focused && styles.inputFocused]}
-        {...input}
-      />
+      <View>
+        <TextInput
+          accessibilityLabel={label}
+          autoCapitalize="none"
+          autoCorrect={false}
+          onBlur={() => setFocused(false)}
+          onFocus={() => {
+            setFocused(true);
+            report();
+          }}
+          style={[styles.input, !!icon && styles.inputWithIcon, focused && styles.inputFocused]}
+          {...input}
+        />
+        {icon && <Icon color={color.muted} name={icon} style={styles.icon} />}
+      </View>
     </View>
   );
 };
@@ -43,6 +49,9 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface800,
     color: color.textStrong,
     fontSize: 16,
+    ...fontOf(),
   },
+  inputWithIcon: {paddingLeft: 38},
+  icon: {position: 'absolute', top: 12, left: 13},
   inputFocused: {borderColor: color.accent400},
 });

@@ -5,6 +5,7 @@ title = "Plys"
 version = "0.1.0"
 build-number = 1
 id = "fr.plys.vega"
+icon = "@image/icon.png"
 
 [os.version]
 min = "2.0"

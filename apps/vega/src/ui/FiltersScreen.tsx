@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {ScrollView, StyleSheet, Text, View} from 'react-native';
+import {ScrollView, StyleSheet, View} from 'react-native';
 import {
   hasRuntime,
   PICKED,
@@ -17,6 +17,7 @@ import {Field} from './Field';
 import {filterLabel} from './filterLabels';
 import {Focusable} from './focus';
 import {useNavigation} from './navigation';
+import {Text} from './Text';
 import {color, GUTTER} from './theme';
 
 interface Props {
@@ -57,6 +58,7 @@ export const FiltersScreen = ({kind, filters, onApply}: Props) => {
           {`${t[kind]} · ${t.filtersTitle}`}
         </Text>
         <Button
+          icon="close"
           label={t.reset}
           onPress={() => {
             setDraft({});
@@ -96,6 +98,7 @@ export const FiltersScreen = ({kind, filters, onApply}: Props) => {
       {invalid && <Text style={styles.error}>{t.invalidFilters}</Text>}
       {/* As wide as the page: Down leads there from every field. */}
       <Button
+        icon="check"
         label={t.apply}
         onPress={() => {
           if (validFilters(draft)) {

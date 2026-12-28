@@ -1,10 +1,14 @@
 import React from 'react';
-import {StyleSheet, Text, View, type StyleProp, type ViewStyle} from 'react-native';
+import {StyleSheet, View, type StyleProp, type ViewStyle} from 'react-native';
 import {Focusable} from './focus';
+import {Icon, type IconName} from './Icon';
+import {Text} from './Text';
 import {color} from './theme';
 
 interface Props {
   label: string;
+  /** For an action, in place of the mark. */
+  icon?: IconName;
   /** Left out for an action. */
   selected?: boolean;
   square?: boolean;
@@ -15,7 +19,7 @@ interface Props {
 }
 
 /** An entry of a list of values. */
-export const Choice = ({label, selected, square, onPress, testID, autoFocus, style}: Props) => (
+export const Choice = ({label, icon, selected, square, onPress, testID, autoFocus, style}: Props) => (
   <Focusable
     accessibilityLabel={label}
     accessibilityRole={selected === undefined ? 'button' : square ? 'checkbox' : 'radio'}
@@ -26,8 +30,8 @@ export const Choice = ({label, selected, square, onPress, testID, autoFocus, sty
     testID={testID}>
     {(focused) => (
       <>
-        {selected === undefined ? (
-          <View style={[styles.play, focused && styles.playFocused]} />
+        {icon ? (
+          <Icon color={focused ? color.surface950 : color.muted} name={icon} style={styles.icon} />
         ) : (
           <View style={[styles.radio, square && styles.square, focused && styles.radioFocused]}>
             {selected && <View style={[styles.dot, square && styles.squareDot, focused && styles.dotFocused]} />}
@@ -66,16 +70,7 @@ const styles = StyleSheet.create({
   dot: {width: 8, height: 8, borderRadius: 4, backgroundColor: color.accent400},
   square: {borderRadius: 4},
   squareDot: {borderRadius: 1},
-  play: {
-    marginHorizontal: 3,
-    borderTopWidth: 7,
-    borderBottomWidth: 7,
-    borderLeftWidth: 12,
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-    borderLeftColor: color.muted,
-  },
-  playFocused: {borderLeftColor: color.surface950},
+  icon: {marginHorizontal: -1},
   dotFocused: {backgroundColor: color.surface950},
   label: {flex: 1, color: color.text, fontSize: 15, fontWeight: '600'},
   labelFocused: {color: color.surface950},

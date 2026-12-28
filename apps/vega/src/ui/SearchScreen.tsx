@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {ScrollView, StyleSheet, Text, View} from 'react-native';
+import {ScrollView, StyleSheet, View} from 'react-native';
 import {MIN_SEARCH_LENGTH} from '../data/Catalog';
 import type {ClientError} from '../data/errors';
 import type {SearchResult} from '../data/models';
@@ -13,6 +13,7 @@ import {useFailure, useNavigation} from './navigation';
 import {tileHeight} from './PosterTile';
 import {Rail} from './Rail';
 import {Loading, Notice} from './Status';
+import {Text} from './Text';
 import {color, GUTTER} from './theme';
 
 /** Between the last key and the request. */
@@ -87,6 +88,7 @@ export const SearchScreen = () => {
           setSubmitted(null);
         }}
         onSubmitEditing={() => setSubmitted(term)}
+        icon="search"
         returnKeyType="search"
         style={styles.field}
         testID="search"
@@ -96,7 +98,7 @@ export const SearchScreen = () => {
       {error && (
         <View style={styles.failure}>
           <Text style={styles.error}>{errorMessage(error)}</Text>
-          <Button label={t.retry} onPress={retry} testID="retry" />
+          <Button icon="refresh" label={t.retry} onPress={retry} testID="retry" />
         </View>
       )}
       {active && !found && !error && <Loading />}

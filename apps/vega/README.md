@@ -36,6 +36,22 @@ Output, one package per architecture:
 | aarch64 | `build/aarch64-release/plys-vega_aarch64.vpkg` |
 | x86_64 | `build/x86_64-release/plys-vega_x86_64.vpkg` |
 
+## Fonts and icons
+
+`assets/` is packaged as is. Vega finds a font by its family, which must also be the name of its file.
+
+- `Nunito*.ttf`: the font of the other clients (SIL Open Font License 1.1), cut into one file per face by
+  `scripts/nunito.py`, because Vega neither picks a weight in a variable font nor slants the text.
+- `Material Icons Outlined.otf`: the icons of the Android TV app, from
+  [google/material-design-icons](https://github.com/google/material-design-icons) (Apache License 2.0). To use another
+  icon, add its code to `src/ui/Icon.tsx`.
+
+## Intro
+
+`scripts/splash.py` draws the intro of the Android TV app as a picture. The system shows it while the app loads
+(`assets/raw/SplashScreenImages.zip`), then the app itself until the session is restored (`src/images/splash.png`). The
+simulator shows a black screen in place of the first one.
+
 ## Simulator
 
 The Vega Virtual Device runs in a container, on Linux with KVM. It has no window: take screenshots to see the app.

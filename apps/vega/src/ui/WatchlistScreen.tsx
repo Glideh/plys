@@ -1,11 +1,13 @@
 import React, {useCallback, useRef} from 'react';
-import {FlatList, StyleSheet, Text, View} from 'react-native';
+import {FlatList, StyleSheet, View} from 'react-native';
 import type {WatchlistItem} from '../data/models';
 import {t, titleCount} from '../i18n';
 import {CardTile} from './CardTile';
+import {POSTER_COLUMNS} from './PosterTile';
 import {partialLabel} from './format';
 import {useLoad, useNavigation, useReloadOnReturn} from './navigation';
 import {Failed, Loading, Notice} from './Status';
+import {Text} from './Text';
 import {color, GUTTER} from './theme';
 
 const keyOf = (item: WatchlistItem) => `${item.source.serverId}/${item.id}`;
@@ -36,7 +38,7 @@ export const WatchlistScreen = () => {
         data={data.items}
         keyExtractor={keyOf}
         ListEmptyComponent={<Text style={styles.muted}>{t.watchlistEmpty}</Text>}
-        numColumns={5}
+        numColumns={POSTER_COLUMNS}
         renderItem={({item, index}) => (
           <CardTile
             autoFocus={index === preferred}

@@ -1,10 +1,16 @@
 import React, {memo, useState} from 'react';
-import {Image, StyleSheet, Text, View} from 'react-native';
+import {Image, StyleSheet, View} from 'react-native';
 import {Focusable, type Target} from './focus';
+import {Icon} from './Icon';
+import {Text} from './Text';
 import {color} from './theme';
 
-export const POSTER_WIDTH = 132;
+/** Six columns fill the width of a screen. */
+export const POSTER_WIDTH = 130;
+export const POSTER_COLUMNS = 6;
 export const LANDSCAPE_WIDTH = 232;
+/** Three columns fill the width of a screen. */
+export const LANDSCAPE_GRID_WIDTH = 276;
 /** Without the title. */
 export const tileHeight = (landscape?: boolean) => (landscape ? (LANDSCAPE_WIDTH * 9) / 16 : (POSTER_WIDTH * 3) / 2);
 
@@ -23,6 +29,8 @@ interface Props {
   testID?: string;
   unwatched?: number | null;
   watched?: boolean;
+  /** In place of the one of a row. */
+  width?: number;
 }
 
 /** A poster (2:3) or a thumbnail (16:9) with its title. Focus rings it without growing it, like on Android TV. */
@@ -41,10 +49,10 @@ export const PosterTile = memo(
     testID,
     unwatched,
     watched,
+    width = landscape ? LANDSCAPE_WIDTH : POSTER_WIDTH,
   }: Props) => {
     const [broken, setBroken] = useState<string | null>(null);
-    const width = landscape ? LANDSCAPE_WIDTH : POSTER_WIDTH;
-    const height = tileHeight(landscape);
+    const height = landscape ? (width * 9) / 16 : (width * 3) / 2;
     return (
       <Focusable
         accessibilityLabel={[title, subtitle].filter(Boolean).join(', ')}
@@ -69,7 +77,7 @@ export const PosterTile = memo(
               ) : (
                 watched && (
                   <View style={styles.watched} testID="watched">
-                    <View style={styles.check} />
+                    <Icon color={color.accent300} name="check" size={18} />
                   </View>
                 )
               )}
@@ -123,20 +131,11 @@ const styles = StyleSheet.create({
     top: 8,
     right: 8,
     alignItems: 'center',
+    justifyContent: 'center',
     width: 24,
     height: 24,
     borderRadius: 12,
     backgroundColor: 'rgba(0, 0, 0, 0.75)',
-  },
-  // Drawn, because the check of the system font is too thin to be seen from a sofa.
-  check: {
-    width: 7,
-    height: 12,
-    marginTop: 4,
-    borderColor: color.accent300,
-    borderRightWidth: 3,
-    borderBottomWidth: 3,
-    transform: [{rotate: '45deg'}],
   },
   track: {position: 'absolute', right: 0, bottom: 0, left: 0, height: 5, backgroundColor: 'rgba(0, 0, 0, 0.6)'},
   bar: {height: 5, backgroundColor: color.accent400},

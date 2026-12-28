@@ -1,12 +1,13 @@
 import React, {type PropsWithChildren} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
+import {Brand} from './Brand';
 import {color} from './theme';
 
 /** A panel centred on the screen, under the name of the app. */
 export const Card = ({width, children}: PropsWithChildren<{width: number}>) => (
   <View style={styles.screen}>
     <View style={[styles.card, {width}]}>
-      <Text style={styles.brand}>Plys</Text>
+      <Brand />
       {children}
     </View>
   </View>
@@ -23,5 +24,4 @@ const styles = StyleSheet.create({
     borderColor: color.hairline,
     backgroundColor: color.surface900,
   },
-  brand: {color: color.textStrong, fontSize: 28, fontWeight: '800'},
 });

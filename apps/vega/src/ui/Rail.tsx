@@ -1,6 +1,7 @@
 import React from 'react';
-import {FlatList, StyleSheet, Text, View} from 'react-native';
+import {FlatList, StyleSheet, View} from 'react-native';
 import {LANDSCAPE_WIDTH, POSTER_WIDTH} from './PosterTile';
+import {Text} from './Text';
 import {color, GUTTER} from './theme';
 
 const GAP = 16;

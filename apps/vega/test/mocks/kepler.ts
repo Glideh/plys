@@ -2,21 +2,23 @@ import {useEffect} from 'react';
 import {View} from 'react-native';
 
 type Handler = (event: {eventType: string; eventKeyAction: number}) => void;
-let current: Handler | null = null;
+export const usePreventHideSplashScreen = () => {};
+export const useHideSplashScreenCallback = () => () => {};
+
+const handlers = new Set<Handler>();
 
 /** The simulator alone tells where the focus goes. */
 export const TVFocusGuideView = View;
 
 export const useTVEventHandler = (handler: Handler) =>
   useEffect(() => {
-    current = handler;
+    handlers.add(handler);
     return () => {
-      current = null;
+      handlers.delete(handler);
     };
   });
 
 /** Presses then releases a key of the remote. */
 export function pressKey(eventType: string) {
-  current?.({eventType, eventKeyAction: 0});
-  current?.({eventType, eventKeyAction: 1});
+  [0, 1].forEach((eventKeyAction) => [...handlers].forEach((handler) => handler({eventType, eventKeyAction})));
 }

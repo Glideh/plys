@@ -1,6 +1,8 @@
 import React from 'react';
-import {StyleSheet, Text, type StyleProp, type ViewStyle} from 'react-native';
+import {StyleSheet, type StyleProp, type ViewStyle} from 'react-native';
 import {Focusable} from './focus';
+import {Icon, type IconName} from './Icon';
+import {Text} from './Text';
 import {color} from './theme';
 
 interface Props {
@@ -9,42 +11,64 @@ interface Props {
   accessibilityLabel?: string;
   autoFocus?: boolean;
   disabled?: boolean;
+  icon?: IconName;
   primary?: boolean;
+  /** Marks the current one of several choices. */
+  selected?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
 
 /** Focus fills the button and draws a ring; it never changes its size, which would shift its neighbours. */
-export const Button = ({label, onPress, accessibilityLabel, autoFocus, disabled, primary, style, testID}: Props) => (
-  <Focusable
-    accessibilityLabel={accessibilityLabel ?? label}
-    accessibilityRole="button"
-    accessibilityState={{disabled: !!disabled}}
-    autoFocus={autoFocus}
-    // A disabled button keeps the focus, which would otherwise jump elsewhere while a request runs.
-    onPress={() => {
-      if (!disabled) {
-        onPress();
-      }
-    }}
-    style={(focused) => [
-      styles.button,
-      primary && styles.primary,
-      focused && (primary ? styles.primaryFocused : styles.focused),
-      disabled && styles.disabled,
-      style,
-    ]}
-    testID={testID}>
-    {(focused) => (
-      <Text numberOfLines={1} style={[styles.label, (primary || focused) && styles.labelDark]}>
-        {label}
-      </Text>
-    )}
-  </Focusable>
-);
+export const Button = ({
+  label,
+  onPress,
+  accessibilityLabel,
+  autoFocus,
+  disabled,
+  icon,
+  primary,
+  selected,
+  style,
+  testID,
+}: Props) => {
+  const mark = selected ? 'check' : icon;
+  return (
+    <Focusable
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityRole="button"
+      accessibilityState={{disabled: !!disabled, selected}}
+      autoFocus={autoFocus}
+      // A disabled button keeps the focus, which would otherwise jump elsewhere while a request runs.
+      onPress={() => {
+        if (!disabled) {
+          onPress();
+        }
+      }}
+      style={(focused) => [
+        styles.button,
+        primary && styles.primary,
+        focused && (primary ? styles.primaryFocused : styles.focused),
+        disabled && styles.disabled,
+        style,
+      ]}
+      testID={testID}>
+      {(focused) => (
+        <>
+          {mark && <Icon color={primary || focused ? color.surface950 : color.text} name={mark} />}
+          <Text numberOfLines={1} style={[styles.label, (primary || focused) && styles.labelDark]}>
+            {label}
+          </Text>
+        </>
+      )}
+    </Focusable>
+  );
+};
 
 const styles = StyleSheet.create({
   button: {
+    flexDirection: 'row',
+    gap: 8,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 44,
@@ -58,6 +82,6 @@ const styles = StyleSheet.create({
   primary: {backgroundColor: color.accent500},
   primaryFocused: {backgroundColor: color.accent300, borderColor: '#FFF'},
   disabled: {opacity: 0.45},
-  label: {color: color.text, fontSize: 16, fontWeight: '600'},
+  label: {flexShrink: 1, color: color.text, fontSize: 16, fontWeight: '600'},
   labelDark: {color: color.surface950},
 });

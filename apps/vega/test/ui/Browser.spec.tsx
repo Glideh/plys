@@ -237,6 +237,33 @@ describe('search', () => {
   });
 });
 
+describe('menu', () => {
+  const focus = (id: string) => act(async () => void fireEvent(screen.getByTestId(id), 'focus'));
+  const key = (name: string) => act(async () => pressKey(name));
+
+  it('unfolds with Left, then folds with Back or when the focus returns to the screen', async () => {
+    await open();
+    expect(screen.queryByText(t.signOut)).toBeNull();
+    await key('left');
+    await focus('menu-home');
+    expect(screen.getByText(t.signOut)).toBeTruthy();
+    await act(async () => {
+      expect(back()).toBe(true);
+    });
+    expect(screen.queryByText(t.signOut)).toBeNull();
+    await key('down');
+    expect(screen.getByText(t.signOut)).toBeTruthy();
+    await focus('recent-m0');
+    expect(screen.queryByText(t.signOut)).toBeNull();
+  });
+
+  it('stays folded when the system gives it the focus', async () => {
+    await open();
+    await focus('menu-home');
+    expect(screen.queryByText(t.signOut)).toBeNull();
+  });
+});
+
 describe('filters', () => {
   const OPTIONS: Handler = ({url}) => {
     const category = /category=(\w+)/.exec(url)![1];
@@ -490,10 +517,10 @@ describe('player', () => {
     });
     await press('menu-movies');
     await act(async () => fireEvent.press(screen.getByText('Movie 0')));
-    expect(screen.getByText('✓ Home')).toBeTruthy();
+    expect(screen.getByRole('button', {name: 'Home', selected: true})).toBeTruthy();
     await press('server-peer');
     expect(screen.getByText('Copy p0')).toBeTruthy();
-    expect(screen.getByText('✓ Friend')).toBeTruthy();
+    expect(screen.getByRole('button', {name: 'Friend', selected: true})).toBeTruthy();
     await press('play');
     const started = calls.find((call) => call.url.endsWith('playback/sessions'));
     expect(started?.url).toBe('https://peer.example/api/v1/playback/sessions');
@@ -516,7 +543,7 @@ describe('player', () => {
     await act(async () => fireEvent.press(screen.getByText('Movie 0')));
     await press('server-peer');
     expect(screen.getByText(t.errors.network)).toBeTruthy();
-    expect(screen.getByText('✓ Home')).toBeTruthy();
+    expect(screen.getByRole('button', {name: 'Home', selected: true})).toBeTruthy();
     await press('watched');
     expect(screen.queryByText(t.errors.network)).toBeNull();
     expect(count('items/p0')).toBe(1);

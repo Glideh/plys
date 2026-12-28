@@ -1,7 +1,7 @@
 import {useTVEventHandler, type HWEvent} from '@amazon-devices/react-native-kepler';
 import {KeplerVideoSurfaceView} from '@amazon-devices/react-native-w3cmedia';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, AppState, BackHandler, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, AppState, BackHandler, StyleSheet, View} from 'react-native';
 import type {ItemDetail, ItemRef} from '../data/models';
 import {errorMessage, t} from '../i18n';
 import {PlaybackController} from '../playback/PlaybackController';
@@ -14,6 +14,8 @@ import {clock, episodeCode, itemTitle} from './format';
 import {Subtitles} from './Subtitles';
 import {hasOptions, TrackPanel} from './TrackPanel';
 import {useNavigation} from './navigation';
+import {Icon} from './Icon';
+import {Text} from './Text';
 import {color} from './theme';
 
 /** Seconds moved by a press of left or right, then of the rewind and fast forward keys. */
@@ -229,8 +231,15 @@ export const PlayerScreen = ({item, detail, position, advanced}: Props) => {
               <>
                 <Text style={styles.error}>{errorMessage(state.error)}</Text>
                 <View style={styles.actions}>
-                  <Button autoFocus label={t.retry} onPress={() => controller.retry()} primary testID="retry" />
-                  <Button label={t.back} onPress={leave} testID="back" />
+                  <Button
+                    autoFocus
+                    icon="refresh"
+                    label={t.retry}
+                    onPress={() => controller.retry()}
+                    primary
+                    testID="retry"
+                  />
+                  <Button icon="back" label={t.back} onPress={leave} testID="back" />
                 </View>
               </>
             ) : (
@@ -240,7 +249,12 @@ export const PlayerScreen = ({item, detail, position, advanced}: Props) => {
                     {state.loading ? (
                       <ActivityIndicator color={color.accent400} style={styles.spinner} />
                     ) : (
-                      <PlayMark paused={state.paused} />
+                      <Icon
+                        color="#FFF"
+                        name={state.paused ? 'pause' : 'play'}
+                        size={28}
+                        testID={state.paused ? 'paused' : undefined}
+                      />
                     )}
                   </View>
                   <Text style={styles.time} testID="position">
@@ -258,7 +272,7 @@ export const PlayerScreen = ({item, detail, position, advanced}: Props) => {
                 </View>
                 {canChoose && (
                   <View style={styles.hint}>
-                    <View style={styles.downMark} />
+                    <Icon color={color.muted} name="down" />
                     <Text style={styles.hintLabel}>{next ? `${t.tracks} · ${t.nextEpisode}` : t.tracks}</Text>
                     {state.subtitlesFailed && <Text style={styles.hintError}>{t.subtitlesFailed}</Text>}
                   </View>
@@ -272,17 +286,6 @@ export const PlayerScreen = ({item, detail, position, advanced}: Props) => {
     </View>
   );
 };
-
-/** Drawn, like the watched mark: the system font has no such symbols. */
-const PlayMark = ({paused}: {paused: boolean}) =>
-  paused ? (
-    <View style={styles.pauseMark} testID="paused">
-      <View style={styles.pauseBar} />
-      <View style={styles.pauseBar} />
-    </View>
-  ) : (
-    <View style={styles.playMark} />
-  );
 
 const styles = StyleSheet.create({
   screen: {flex: 1, backgroundColor: '#000'},
@@ -300,25 +303,7 @@ const styles = StyleSheet.create({
   time: {color: '#FFF', fontSize: 16, fontWeight: '600'},
   track: {flex: 1, height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: 'rgba(255, 255, 255, 0.3)'},
   bar: {height: 6, backgroundColor: color.accent400},
-  pauseMark: {flexDirection: 'row', gap: 5},
-  pauseBar: {width: 6, height: 20, borderRadius: 1, backgroundColor: '#FFF'},
-  playMark: {
-    borderTopWidth: 10,
-    borderBottomWidth: 10,
-    borderLeftWidth: 17,
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-    borderLeftColor: '#FFF',
-  },
   hint: {flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8, marginLeft: 6},
-  downMark: {
-    borderLeftWidth: 7,
-    borderRightWidth: 7,
-    borderTopWidth: 9,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    borderTopColor: color.muted,
-  },
   hintLabel: {color: color.muted, fontSize: 14, fontWeight: '600'},
   hintError: {color: color.error, fontSize: 14},
   error: {marginBottom: 14, color: color.error, fontSize: 16},

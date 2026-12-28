@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {FlatList, StyleSheet, Text, View} from 'react-native';
+import {FlatList, StyleSheet, View} from 'react-native';
 import type {ClientError} from '../data/errors';
 import {filterCount, filtersJson, hasFilters, type CatalogFilters} from '../data/filters';
 import type {CatalogKind, CatalogSort, ItemCard, ItemPage} from '../data/models';
@@ -9,7 +9,9 @@ import {filtersSummary} from './filterLabels';
 import {partialLabel} from './format';
 import {useFailure, useNavigation} from './navigation';
 import {CardTile} from './CardTile';
+import {LANDSCAPE_GRID_WIDTH, POSTER_COLUMNS} from './PosterTile';
 import {Failed, Loading, Notice} from './Status';
+import {Text} from './Text';
 import {color, GUTTER} from './theme';
 
 const SORTS: {sort: CatalogSort; label: string}[] = [
@@ -91,7 +93,6 @@ export const CatalogScreen = ({kind, query}: {kind: CatalogKind; query?: string}
         </Text>
         <Text style={styles.count}>{titleCount(page.total)}</Text>
       </View>
-      {/* Above the first column: Up from there would otherwise enter the menu. */}
       <View accessibilityLabel={t.sort} style={styles.header}>
         {SORTS.map((option) => (
           <Button
@@ -105,6 +106,7 @@ export const CatalogScreen = ({kind, query}: {kind: CatalogKind; query?: string}
         ))}
         {hasFilters(kind) && (
           <Button
+            icon="filter"
             label={fill(t.filters, {count})}
             onPress={() => open({name: 'filters', kind, filters, onApply: setFilters})}
             primary={count > 0}
@@ -126,14 +128,16 @@ export const CatalogScreen = ({kind, query}: {kind: CatalogKind; query?: string}
           error && (
             <View style={styles.footer}>
               <Text style={styles.error}>{errorMessage(error)}</Text>
-              <Button label={t.retry} onPress={more} testID="more" />
+              <Button icon="refresh" label={t.retry} onPress={more} testID="more" />
             </View>
           )
         }
-        numColumns={landscape ? 3 : 5}
+        numColumns={landscape ? 3 : POSTER_COLUMNS}
         onEndReached={error ? undefined : more}
         onEndReachedThreshold={2}
-        renderItem={({item: card, index}) => <CardTile autoFocus={index === 0} card={card} />}
+        renderItem={({item: card, index}) => (
+          <CardTile autoFocus={index === 0} card={card} width={landscape ? LANDSCAPE_GRID_WIDTH : undefined} />
+        )}
         showsVerticalScrollIndicator={false}
         testID="grid"
       />

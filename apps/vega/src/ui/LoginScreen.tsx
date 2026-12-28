@@ -1,11 +1,13 @@
 import React, {useState} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 import type {ClientError} from '../data/errors';
 import {addressUrl, editAddress, type ServerAddress} from '../data/serverAddress';
 import {errorMessage, t} from '../i18n';
 import {Button} from './Button';
 import {Card} from './Card';
 import {Field} from './Field';
+import {Icon} from './Icon';
+import {Text} from './Text';
 import {color} from './theme';
 
 interface Props {
@@ -57,10 +59,14 @@ export const LoginScreen = ({server, onServerChange, busy, error, onLogin, onPho
         testID="password"
         value={password}
       />
-      <Text style={styles.hint}>{t.httpWarning}</Text>
+      <View style={styles.warning}>
+        <Icon color={color.subtle} name="lock" size={16} />
+        <Text style={styles.hint}>{t.httpWarning}</Text>
+      </View>
       <View style={styles.actions}>
         <Button
           disabled={busy || !hasServer}
+          icon="qrCode"
           label={t.phone}
           onPress={onPhoneLogin}
           style={styles.action}
@@ -87,6 +93,7 @@ const styles = StyleSheet.create({
   error: {color: color.error, fontSize: 14},
   row: {flexDirection: 'row', alignItems: 'flex-end', gap: 12},
   grow: {flex: 1},
+  warning: {flexDirection: 'row', alignItems: 'center', gap: 8},
   hint: {color: color.subtle, fontSize: 12},
   actions: {flexDirection: 'row', justifyContent: 'flex-end', gap: 12},
   action: {minWidth: 140},

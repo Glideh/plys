@@ -1,8 +1,9 @@
 import React from 'react';
-import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, StyleSheet, View} from 'react-native';
 import type {ClientError} from '../data/errors';
 import {errorMessage, t} from '../i18n';
 import {Button} from './Button';
+import {Text} from './Text';
 import {color, GUTTER} from './theme';
 
 export const Loading = () => (
@@ -14,7 +15,7 @@ export const Loading = () => (
 export const Failed = ({error, onRetry}: {error: ClientError; onRetry: () => void}) => (
   <View style={styles.center}>
     <Text style={styles.error}>{errorMessage(error)}</Text>
-    <Button autoFocus label={t.retry} onPress={onRetry} primary testID="retry" />
+    <Button autoFocus icon="refresh" label={t.retry} onPress={onRetry} primary testID="retry" />
   </View>
 );
 

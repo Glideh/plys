@@ -9,6 +9,7 @@ interface Messages {
   signOut: string;
   retry: string;
   loading: string;
+  tagline: string;
   signInTitle: string;
   httpWarning: string;
   phone: string;
@@ -120,6 +121,7 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     signOut: 'Sign out',
     retry: 'Retry',
     loading: 'Loading…',
+    tagline: 'Your videos, simply',
     signInTitle: 'Sign in to your media server',
     httpWarning: 'HTTP is unencrypted: trusted local networks only. Prefer HTTPS.',
     phone: 'Phone',
@@ -243,6 +245,7 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     signOut: 'Déconnexion',
     retry: 'Réessayer',
     loading: 'Chargement…',
+    tagline: 'Vos vidéos, simplement',
     signInTitle: 'Connectez-vous à votre serveur multimédia',
     httpWarning: 'HTTP non chiffré : réseau local sûr uniquement. Préférez HTTPS.',
     phone: 'Téléphone',
@@ -366,6 +369,7 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     signOut: 'Sair',
     retry: 'Tentar novamente',
     loading: 'Carregando…',
+    tagline: 'Seus vídeos, simplesmente',
     signInTitle: 'Entre no seu servidor de mídia',
     httpWarning: 'HTTP sem criptografia: só em rede local confiável. Prefira HTTPS.',
     phone: 'Celular',

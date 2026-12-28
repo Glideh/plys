@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {StyleSheet, Text} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 import {toClientError, type ClientError, type Failure} from './data/errors';
 import type {DeviceLogin, User} from './data/models';
 import {PlysApi} from './data/PlysApi';
@@ -10,6 +10,8 @@ import {Button} from './ui/Button';
 import {Card} from './ui/Card';
 import {LoginScreen} from './ui/LoginScreen';
 import {PhoneLoginScreen} from './ui/PhoneLoginScreen';
+import {SplashScreen} from './ui/SplashScreen';
+import {Text} from './ui/Text';
 import {color} from './ui/theme';
 import {usePhoneLogin} from './ui/usePhoneLogin';
 
@@ -79,58 +81,63 @@ export const App = ({api}: {api: PlysApi}) => {
   const cancelPhone = useCallback(() => setPhoneLogin(null), []);
   usePhoneLogin(api, phoneLogin, signedIn, phoneFailed);
 
-  if (saved === 'restoring') {
-    return (
-      <Card width={560}>
-        <Text style={styles.name}>{t.loading}</Text>
-      </Card>
-    );
-  }
-  if (saved === 'failed') {
-    return (
-      <Card width={560}>
-        {error && <Text style={styles.error}>{errorMessage(error)}</Text>}
-        <Button autoFocus label={t.retry} onPress={restore} primary testID="retry" />
-        <Button
-          label={t.signOut}
-          onPress={() =>
-            perform(async () => {
-              await api.logout();
-              setSaved('done');
-            })
-          }
-          testID="sign-out"
+  const content = () => {
+    if (saved === 'restoring') {
+      return null;
+    }
+    if (saved === 'failed') {
+      return (
+        <Card width={560}>
+          {error && <Text style={styles.error}>{errorMessage(error)}</Text>}
+          <Button autoFocus icon="refresh" label={t.retry} onPress={restore} primary testID="retry" />
+          <Button
+            icon="logout"
+            label={t.signOut}
+            onPress={() =>
+              perform(async () => {
+                await api.logout();
+                setSaved('done');
+              })
+            }
+            testID="sign-out"
+          />
+        </Card>
+      );
+    }
+    if (user) {
+      return (
+        <Browser
+          api={api}
+          // The key drops the screens of the previous account.
+          key={user.id}
+          onSessionLost={sessionLost}
+          onSignOut={() => perform(() => api.logout())}
         />
-      </Card>
-    );
-  }
-  if (user) {
+      );
+    }
+    if (phoneLogin) {
+      return <PhoneLoginScreen login={phoneLogin} onCancel={cancelPhone} />;
+    }
     return (
-      <Browser
-        api={api}
-        // The key drops the screens of the previous account.
-        key={user.id}
-        onSessionLost={sessionLost}
-        onSignOut={() => perform(() => api.logout())}
+      <LoginScreen
+        busy={busy}
+        error={error}
+        onLogin={(username, password) => perform(() => api.login(addressUrl(server), username, password))}
+        onPhoneLogin={() => perform(async () => setPhoneLogin(await api.startDeviceLogin(addressUrl(server))))}
+        onServerChange={setServer}
+        server={server}
       />
     );
-  }
-  if (phoneLogin) {
-    return <PhoneLoginScreen login={phoneLogin} onCancel={cancelPhone} />;
-  }
+  };
   return (
-    <LoginScreen
-      busy={busy}
-      error={error}
-      onLogin={(username, password) => perform(() => api.login(addressUrl(server), username, password))}
-      onPhoneLogin={() => perform(async () => setPhoneLogin(await api.startDeviceLogin(addressUrl(server))))}
-      onServerChange={setServer}
-      server={server}
-    />
+    <View style={styles.app}>
+      {content()}
+      <SplashScreen visible={saved === 'restoring'} />
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  name: {color: color.text, fontSize: 18},
+  app: {flex: 1, backgroundColor: color.surface950},
   error: {color: color.error, fontSize: 16},
 });
