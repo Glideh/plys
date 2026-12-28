@@ -22,6 +22,26 @@ id = "com.amazon.keyvault.privilege.access"
 [[wants.service]]
 id = "com.amazon.kepler.keyvault.service.main"
 
+# The services of the media player. `com.amazon.media.playersession.service` is left out on purpose: with it, the media
+# library of Amazon also obeys the media keys by itself, on top of the player screen.
+[[wants.service]]
+id = "com.amazon.mediametrics.service"
+
+[[wants.service]]
+id = "com.amazon.mediabuffer.service"
+
+[[wants.service]]
+id = "com.amazon.mediatransform.service"
+
+[[wants.service]]
+id = "com.amazon.audio.stream"
+
+[[wants.service]]
+id = "com.amazon.audio.control"
+
+[[wants.service]]
+id = "com.amazon.media.server"
+
 # Self-hosted servers are often reached over plain HTTP, at an address only known at runtime. Without this policy, the
 # native player ignores http:// URLs without reporting an error.
 [network-traffic-policy.cleartext]

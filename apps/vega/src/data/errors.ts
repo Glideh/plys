@@ -11,6 +11,7 @@ export type Failure =
   | 'storage'
   | 'response'
   | 'server'
+  | 'playback'
   | 'notPlys';
 
 /** A failure the app can explain. It never carries a URL, a token or a response body. */

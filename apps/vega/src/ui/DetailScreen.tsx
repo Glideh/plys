@@ -2,9 +2,10 @@ import React, {useCallback, useState} from 'react';
 import {Image, ScrollView, StyleSheet, Text, View} from 'react-native';
 import type {ClientError} from '../data/errors';
 import type {ChildItem, ItemDetail, ItemRef} from '../data/models';
-import {errorMessage, t} from '../i18n';
+import {errorMessage, fill, t} from '../i18n';
+import {playable as playableVersion} from '../playback/PlaybackController';
 import {Button} from './Button';
-import {durationLabel, episodeCode, itemTitle} from './format';
+import {clock, durationLabel, episodeCode, itemTitle} from './format';
 import {useFailure, useLoad, useNavigation, useReloadOnReturn} from './navigation';
 import {PosterTile} from './PosterTile';
 import {Rail} from './Rail';
@@ -40,10 +41,12 @@ export const DetailScreen = ({item: ref}: {item: ItemRef}) => {
   };
   // The other levels of a series are on the same server.
   const go = (id: string) => open({name: 'detail', item: {id, source: ref.source}});
-  const image = (path?: string | null) => (path ? catalog.imageUrl(path, ref.source) : null);
+  const image = (path?: string | null) => (path ? catalog.mediaUrl(path, ref.source) : null);
 
   const children = item.children ?? [];
-  const playable = item.versions?.some((version) => !version.error);
+  const playable = playableVersion(item) !== null;
+  const play = (position: number) => open({name: 'player', item: ref, detail: item, position});
+  const resumeAt = item.positionSeconds ?? 0;
   const poster = image(item.posterUrl ?? item.thumbUrl);
   const portrait = !!item.posterUrl && item.kind !== 'video';
   const backdrop = image(item.backdropUrl ?? item.thumbUrl);
@@ -97,9 +100,19 @@ export const DetailScreen = ({item: ref}: {item: ItemRef}) => {
             {!playable && !children.length && <Text style={styles.warning}>{t.unavailable}</Text>}
             {failure && <Text style={styles.error}>{errorMessage(failure)}</Text>}
             <View style={styles.actions}>
+              {playable && (
+                <Button
+                  autoFocus
+                  label={resumeAt > 0 ? fill(t.resume, {time: clock(resumeAt)}) : t.play}
+                  onPress={() => play(resumeAt)}
+                  primary
+                  testID="play"
+                />
+              )}
+              {playable && resumeAt > 0 && <Button label={t.restart} onPress={() => play(0)} testID="restart" />}
               {(playable || item.kind === 'episode' || children.length > 0) && (
                 <Button
-                  autoFocus={!children.length}
+                  autoFocus={!playable && !children.length}
                   disabled={busy}
                   label={item.watched ? t.markUnwatched : t.markWatched}
                   onPress={() => act(() => toggleWatched(!item.watched))}

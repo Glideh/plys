@@ -43,6 +43,10 @@ interface Messages {
   removeFromWatchlist: string;
   nextEpisode: string;
   unavailable: string;
+  play: string;
+  resume: string;
+  restart: string;
+  back: string;
   season: string;
   episode: string;
   seasons: string;
@@ -100,6 +104,10 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     removeFromWatchlist: 'Remove from watchlist',
     nextEpisode: 'Next episode',
     unavailable: 'No playable version is available.',
+    play: 'Play',
+    resume: 'Resume at {time}',
+    restart: 'Play from the beginning',
+    back: 'Back',
     season: 'Season {number}',
     episode: 'Episode {number}',
     seasons: 'Seasons',
@@ -122,6 +130,7 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
       storage: 'Cannot read or save the secure session on this device.',
       response: 'Unexpected server response.',
       server: 'Server error (HTTP {status}).',
+      playback: 'Playback failed. Check the connection and try again.',
       notPlys: 'No Plys server answers at this address. Check it, including HTTP or HTTPS.',
     },
   },
@@ -168,6 +177,10 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     removeFromWatchlist: 'Retirer de ma liste',
     nextEpisode: 'Épisode suivant',
     unavailable: 'Aucune version lisible disponible.',
+    play: 'Lire',
+    resume: 'Reprendre à {time}',
+    restart: 'Lire depuis le début',
+    back: 'Retour',
     season: 'Saison {number}',
     episode: 'Épisode {number}',
     seasons: 'Saisons',
@@ -190,6 +203,7 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
       storage: 'Impossible de lire ou d’enregistrer la session sécurisée sur cet appareil.',
       response: 'Réponse inattendue du serveur.',
       server: 'Erreur du serveur (HTTP {status}).',
+      playback: 'Échec de lecture. Vérifiez la connexion et réessayez.',
       notPlys: 'Aucun serveur Plys ne répond à cette adresse. Vérifiez-la, y compris HTTP ou HTTPS.',
     },
   },
@@ -236,6 +250,10 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     removeFromWatchlist: 'Remover da minha lista',
     nextEpisode: 'Próximo episódio',
     unavailable: 'Nenhuma versão reproduzível está disponível.',
+    play: 'Reproduzir',
+    resume: 'Retomar em {time}',
+    restart: 'Reproduzir do início',
+    back: 'Voltar',
     season: 'Temporada {number}',
     episode: 'Episódio {number}',
     seasons: 'Temporadas',
@@ -258,6 +276,7 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
       storage: 'Não foi possível ler ou salvar a sessão segura neste dispositivo.',
       response: 'Resposta inesperada do servidor.',
       server: 'Erro do servidor (HTTP {status}).',
+      playback: 'Falha na reprodução. Verifique a conexão e tente novamente.',
       notPlys: 'Nenhum servidor Plys responde neste endereço. Verifique-o, incluindo HTTP ou HTTPS.',
     },
   },

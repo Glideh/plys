@@ -120,7 +120,7 @@ export const CatalogScreen = ({kind}: {kind: CatalogKind}) => {
         renderItem={({item: card, index}) => (
           <PosterTile
             autoFocus={index === 0}
-            image={card.posterUrl ? catalog.imageUrl(card.posterUrl) : null}
+            image={card.posterUrl ? catalog.mediaUrl(card.posterUrl) : null}
             landscape={landscape}
             onPress={() => open({name: 'detail', item: cardRef(card)})}
             subtitle={card.year?.toString()}

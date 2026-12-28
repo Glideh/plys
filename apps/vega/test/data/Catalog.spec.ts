@@ -101,7 +101,7 @@ it('removes every copy of a title from the watchlist', async () => {
 
 it('builds image addresses', async () => {
   const {catalog} = await setup({});
-  expect(catalog.imageUrl('/api/v1/images/a.jpg')).toBe(`${SERVER}/api/v1/images/a.jpg`);
-  expect(catalog.imageUrl('/api/v1/images/a.jpg', peer)).toBe(`${PEER}/api/v1/images/a.jpg`);
-  expect(catalog.imageUrl('https://other/a.jpg')).toBe('https://other/a.jpg');
+  expect(catalog.mediaUrl('/api/v1/images/a.jpg')).toBe(`${SERVER}/api/v1/images/a.jpg`);
+  expect(catalog.mediaUrl('/api/v1/images/a.jpg', peer)).toBe(`${PEER}/api/v1/images/a.jpg`);
+  expect(catalog.mediaUrl('https://other/a.jpg')).toBe('https://other/a.jpg');
 });

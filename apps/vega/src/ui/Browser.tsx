@@ -8,6 +8,7 @@ import {CatalogScreen} from './CatalogScreen';
 import {DetailScreen} from './DetailScreen';
 import {Focusable, ScreenHost, type Target} from './focus';
 import {HomeScreen} from './HomeScreen';
+import {PlayerScreen} from './PlayerScreen';
 import {NavigationContext, type Screen} from './navigation';
 import {color} from './theme';
 
@@ -42,6 +43,7 @@ export const Browser = ({api, onSignOut, onSessionLost}: Props) => {
     const key = nextKey.current++;
     setStack((entries) => [...entries, {key, screen}]);
   }, []);
+  const back = useCallback(() => setStack((entries) => (entries.length > 1 ? entries.slice(0, -1) : entries)), []);
   const openSection = (screen: Screen) => {
     const key = nextKey.current++;
     setStack(([home]) => (screen.name === 'home' ? [home] : [home, {key, screen}]));
@@ -49,8 +51,8 @@ export const Browser = ({api, onSignOut, onSessionLost}: Props) => {
   const [watched, setWatched] = useState<Record<string, boolean>>({});
   const onWatched = useCallback((id: string, value: boolean) => setWatched((known) => ({...known, [id]: value})), []);
   const navigation = useMemo(
-    () => ({catalog, open, watched, onWatched, onSessionLost}),
-    [catalog, open, watched, onWatched, onSessionLost],
+    () => ({catalog, open, back, watched, onWatched, onSessionLost}),
+    [catalog, open, back, watched, onWatched, onSessionLost],
   );
 
   const deep = stack.length > 1;
@@ -60,12 +62,13 @@ export const Browser = ({api, onSignOut, onSessionLost}: Props) => {
       return;
     }
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      setStack((entries) => (entries.length > 1 ? entries.slice(0, -1) : entries));
+      back();
       return true;
     });
     return () => subscription.remove();
-  }, [deep]);
+  }, [deep, back]);
 
+  const playing = stack[stack.length - 1].screen.name === 'player';
   const section = sectionOf((stack[1] ?? stack[0]).screen);
 
   // The remote enters the menu at the height it comes from, which may be the sign-out button: go to the current section.
@@ -83,7 +86,7 @@ export const Browser = ({api, onSignOut, onSessionLost}: Props) => {
   return (
     <NavigationContext.Provider value={navigation}>
       <View style={styles.browser}>
-        <View accessibilityRole="menu" style={styles.menu}>
+        <View accessibilityRole="menu" style={[styles.menu, playing && styles.hidden]}>
           <Text style={styles.brand}>Plys</Text>
           {SECTIONS.map(({id, label, screen}) => (
             <MenuItem
@@ -105,6 +108,9 @@ export const Browser = ({api, onSignOut, onSessionLost}: Props) => {
               {screen.name === 'home' && <HomeScreen />}
               {screen.name === 'catalog' && <CatalogScreen kind={screen.kind} />}
               {screen.name === 'detail' && <DetailScreen item={screen.item} />}
+              {screen.name === 'player' && (
+                <PlayerScreen detail={screen.detail} item={screen.item} position={screen.position} />
+              )}
             </ScreenHost>
           ))}
         </View>
@@ -143,6 +149,7 @@ const MenuItem = ({id, label, onPress, onFocus, current, targetRef}: MenuItemPro
 const styles = StyleSheet.create({
   browser: {flex: 1, flexDirection: 'row', backgroundColor: color.surface950},
   menu: {width: 152, gap: 6, paddingHorizontal: 12, paddingVertical: 28, backgroundColor: color.surface900},
+  hidden: {display: 'none'},
   brand: {marginBottom: 16, paddingHorizontal: 12, color: color.textStrong, fontSize: 24, fontWeight: '800'},
   spacer: {flex: 1},
   item: {

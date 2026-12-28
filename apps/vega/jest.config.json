@@ -3,5 +3,9 @@
   "testRegex": "/test/.*\\.spec\\.tsx?$",
   "transformIgnorePatterns": [
     "node_modules/(?!(react-native|@react-native|@amazon-devices)/)"
-  ]
+  ],
+  "moduleNameMapper": {
+    "^@amazon-devices/react-native-w3cmedia$": "<rootDir>/test/mocks/w3cmedia.tsx",
+    "^@amazon-devices/react-native-kepler$": "<rootDir>/test/mocks/kepler.ts"
+  }
 }

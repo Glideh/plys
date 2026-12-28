@@ -7,6 +7,16 @@ export function durationLabel(seconds: number): string {
   return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}` : `${minutes} min`;
 }
 
+/** "1:02:03" or "2:03". */
+export function clock(seconds: number): string {
+  const value = Math.max(0, Math.floor(seconds));
+  const rest = String(value % 60).padStart(2, '0');
+  const minutes = Math.floor(value / 60) % 60;
+  return value >= 3600
+    ? `${Math.floor(value / 3600)}:${String(minutes).padStart(2, '0')}:${rest}`
+    : `${minutes}:${rest}`;
+}
+
 export function episodeCode(season?: number | null, episode?: number | null): string | null {
   if (episode == null) {
     return null;

@@ -2,13 +2,18 @@ import {createContext, useCallback, useContext, useEffect, useRef, useState} fro
 import type {Catalog} from '../data/Catalog';
 import {useScreenVisible} from './focus';
 import {toClientError, type ClientError} from '../data/errors';
-import type {CatalogKind, ItemRef} from '../data/models';
+import type {CatalogKind, ItemDetail, ItemRef} from '../data/models';
 
-export type Screen = {name: 'home'} | {name: 'catalog'; kind: CatalogKind} | {name: 'detail'; item: ItemRef};
+export type Screen =
+  | {name: 'home'}
+  | {name: 'catalog'; kind: CatalogKind}
+  | {name: 'detail'; item: ItemRef}
+  | {name: 'player'; item: ItemRef; detail: ItemDetail; position: number};
 
 export interface Navigation {
   catalog: Catalog;
   open: (screen: Screen) => void;
+  back: () => void;
   /** Titles marked since the lists were loaded, by item id. */
   watched: Record<string, boolean>;
   onWatched: (id: string, watched: boolean) => void;

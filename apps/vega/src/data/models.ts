@@ -93,6 +93,30 @@ export interface ChildItem {
   unwatchedCount?: number | null;
 }
 
+export interface Version {
+  id: string;
+  error?: string | null;
+  durationSeconds?: number | null;
+  subtitles?: {index: number; imageBased?: boolean}[];
+}
+
+/** The tracks chosen for a title, shared between the devices of the user. */
+export interface PlaybackSelection {
+  versionId: string;
+  audioIndex: number | null;
+  subtitleIndex: number | null;
+  externalSubtitleId: string | null;
+}
+
+export interface PlaybackSession {
+  id: string;
+  playlistUrl: string;
+  /** Position of the start of the stream in the file, in seconds. */
+  start: number;
+  duration: number;
+  audioIndex: number | null;
+}
+
 export interface ItemDetail extends ChildItem {
   originalTitle?: string | null;
   tagline?: string | null;
@@ -105,7 +129,8 @@ export interface ItemDetail extends ChildItem {
   cast?: {name: string}[];
   directors?: string[];
   ancestors?: {id: string; kind: string; title: string; seasonNumber?: number | null}[];
-  versions?: {id: string; error?: string | null}[];
+  versions?: Version[];
+  resumeSelection?: PlaybackSelection | null;
   /** In the order of the server: do not sort. */
   children?: ChildItem[];
   next?: {id: string} | null;

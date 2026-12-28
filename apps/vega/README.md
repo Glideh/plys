@@ -3,9 +3,10 @@
 Client for the Amazon Fire TV devices that run Vega OS, which cannot install Android apps. Fire OS devices use the
 [Fire TV app](../fire/README.md). Built with React Native and Amazon's Vega SDK.
 
-**Status:** sign-in and browsing. The app signs in to a server with a password or a phone, shows the home rows, the
-catalogs and the page of a title, down to the episodes. It does not play videos yet, and has no search or filters. It runs
-on Amazon's simulator but has not been tested on a device.
+**Status:** sign-in, browsing and basic playback. The app signs in to a server with a password or a phone, shows the home
+rows, the catalogs and the page of a title, down to the episodes, plays it and saves the position. It has no choice of
+tracks, text subtitles, automatic next episode, search or filters. It runs on Amazon's simulator but has not been tested on
+a device.
 
 ## Build
 
@@ -92,6 +93,21 @@ network. Without that policy, the native player ignores `http://` URLs without r
 
 ## Playback
 
+Left and right move by 10 seconds, rewind and fast forward by a minute; presses add up into one seek. OK and the play key
+pause: Vega sends the same `play` event for the play, the pause and the play/pause keys.
+
+- `PlaybackController` opens the sessions of the server, saves the position (every 10 seconds, on pause and on leaving) and
+  opens the stream again when it breaks, at most 3 times a minute.
+- `feed` loads the playlist and its segments: 30 seconds ahead of the picture, and 30 to 40 behind it.
+- `VegaEngine` is the only file that talks to Amazon's player.
+
+The app announces H.264, stereo AAC, no HDR and 1080p; the server converts everything else. Audio and image subtitles
+chosen on another device are kept when a title is resumed there; text subtitles are not shown.
+
+Do not add `com.amazon.media.playersession.service` to `manifest.toml`: with it, Amazon's library also obeys the media keys
+by itself, so that each press acts twice (a pause is cancelled, a seek leaves the loaded part of the stream). Without it,
+Alexa and the Fire TV phone app cannot control the playback; that needs Vega Media Controls.
+
 Plys streams must go through Media Source Extensions (MSE), not through the player's `src`. Tested on the simulator (SDK
 2.0.15159, `@amazon-devices/react-native-w3cmedia` 2.3.5) with a copied H.264/AAC stream started at a non-zero position:
 
@@ -101,4 +117,11 @@ Plys streams must go through Media Source Extensions (MSE), not through the play
 | Seek | ignored, although `seeked` is fired | works |
 | Buffered and seekable ranges | unknown | known |
 
-MSE also played an HEVC/E-AC-3 source transcoded by the server. None of this has been checked on a Fire TV.
+To check on a Fire TV:
+
+- **Home during a pause.** Vega kills an app that still holds a player 0.3 seconds after it leaves the screen. In the
+  simulator a paused decoder sometimes takes longer to stop (about one time in four): the app then starts again from its
+  first screen. The position is not lost, it is saved on pause. Home while a video plays works: the app comes back paused, at the
+  same position.
+- The memory of the player, with high bitrate files. In the simulator it drops what was played above 100 MB.
+- The names of the keys sent by a real remote.

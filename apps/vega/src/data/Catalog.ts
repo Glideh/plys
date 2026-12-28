@@ -1,7 +1,23 @@
-import type {CatalogKind, CatalogSort, Home, ItemCard, ItemDetail, ItemPage, ItemRef, ServerRef} from './models';
+import {ClientError} from './errors';
+import type {
+  CatalogKind,
+  CatalogSort,
+  Home,
+  ItemCard,
+  ItemDetail,
+  ItemPage,
+  ItemRef,
+  PlaybackSelection,
+  PlaybackSession,
+  ServerRef,
+  Version,
+} from './models';
 import type {PlysApi} from './PlysApi';
 
 export const PAGE_SIZE = 40;
+
+/** What the player gets without conversion. Nothing more is announced until it is tested on a Fire TV. */
+const CAPS = {videoCodecs: ['h264'], audioCodecs: ['aac'], hdr: false, maxHeight: 1080};
 
 /** The titles of the user's server and of its paired servers. */
 export class Catalog {
@@ -39,8 +55,58 @@ export class Catalog {
     }
   }
 
-  /** The address of an image of the API. Images need no token. */
-  imageUrl(path: string, source?: ServerRef): string {
+  async startPlayback(
+    {source}: ItemRef,
+    version: Version,
+    selection: PlaybackSelection | null,
+    start: number,
+  ): Promise<PlaybackSession> {
+    const subtitle = version.subtitles?.find((track) => track.index === selection?.subtitleIndex);
+    const open = (caps: object) =>
+      this.api.requestFrom(source, 'playback/sessions', 'POST', {
+        versionId: version.id,
+        start,
+        audioIndex: selection?.audioIndex ?? null,
+        // Image subtitles are drawn by the server. The app cannot show the others yet.
+        subtitleIndex: subtitle?.imageBased ? subtitle.index : null,
+        caps,
+      });
+    let session;
+    try {
+      session = await open({...CAPS, maxAudioChannels: 2});
+    } catch (error) {
+      // Servers up to 1.0.0 refuse the fields they do not know.
+      if (!(error instanceof ClientError && error.status === 400)) {
+        throw error;
+      }
+      session = await open(CAPS);
+    }
+    if (typeof session.id !== 'string' || typeof session.playlistUrl !== 'string') {
+      throw new ClientError('response');
+    }
+    return session as unknown as PlaybackSession;
+  }
+
+  async stopPlayback({source}: ItemRef, sessionId: string): Promise<void> {
+    await this.api.requestFrom(source, `playback/sessions/${encodeURIComponent(sessionId)}`, 'DELETE');
+  }
+
+  /** `selection` is sent back as it was read: leaving it out would clear the tracks chosen on another device. */
+  async saveProgress(
+    {id, source}: ItemRef,
+    positionSeconds: number,
+    durationSeconds: number,
+    selection: PlaybackSelection | null,
+  ): Promise<void> {
+    await this.api.requestFrom(source, `items/${encodeURIComponent(id)}/progress`, 'PUT', {
+      positionSeconds,
+      durationSeconds,
+      ...(selection && {selection}),
+    });
+  }
+
+  /** The address of an image or of a stream of the API. They need no token. */
+  mediaUrl(path: string, source?: ServerRef): string {
     return /^https?:\/\//i.test(path) ? path : (source?.serverUrl ?? this.api.server).replace(/\/+$/, '') + path;
   }
 

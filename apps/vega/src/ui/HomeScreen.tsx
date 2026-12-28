@@ -50,7 +50,7 @@ export const HomeScreen = () => {
           renderItem={(item: HomeItem, index) => (
             <PosterTile
               autoFocus={row === 0 && index === 0}
-              image={item.posterUrl ? catalog.imageUrl(item.posterUrl, item.source) : null}
+              image={item.posterUrl ? catalog.mediaUrl(item.posterUrl, item.source) : null}
               landscape
               onPress={() => open({name: 'detail', item: {id: item.id, source: item.source}})}
               progress={item.durationSeconds ? (item.positionSeconds ?? 0) / item.durationSeconds : 0}
@@ -70,7 +70,7 @@ export const HomeScreen = () => {
           renderItem={(card: ItemCard, index) => (
             <PosterTile
               autoFocus={!watching.length && row === 0 && index === 0}
-              image={card.posterUrl ? catalog.imageUrl(card.posterUrl) : null}
+              image={card.posterUrl ? catalog.mediaUrl(card.posterUrl) : null}
               landscape={isLandscape(card)}
               onPress={() => open({name: 'detail', item: cardRef(card)})}
               subtitle={card.year?.toString()}

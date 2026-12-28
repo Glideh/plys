@@ -4,8 +4,10 @@ import {BackHandler} from 'react-native';
 import {PlysApi} from '../../src/data/PlysApi';
 import {MemorySessionStore} from '../../src/data/sessionStore';
 import {t} from '../../src/i18n';
+import {VegaEngine} from '../../src/playback/VegaEngine';
 import {Browser} from '../../src/ui/Browser';
 import {durationLabel, episodeCode, itemTitle, partialLabel} from '../../src/ui/format';
+import {pressKey} from '../mocks/kepler';
 import {fakeServer, SERVER, type Handler} from '../fakeServer';
 
 const movies = Array.from({length: 60}, (_, index) => ({id: `m${index}`, kind: 'movie', title: `Movie ${index}`}));
@@ -24,7 +26,9 @@ const routes: Record<string, Handler> = {
   'GET kinds/other/items': page([]),
 };
 
-let back: () => boolean | null | undefined;
+const handlers: (() => boolean | null | undefined)[] = [];
+/** The handler added last answers first, like in the system. */
+const back = () => handlers[handlers.length - 1]?.() ?? false;
 
 async function open(extra: Record<string, Handler> = {}) {
   const server = fakeServer({...routes, ...extra});
@@ -39,14 +43,10 @@ async function open(extra: Record<string, Handler> = {}) {
 const press = (id: string) => act(async () => fireEvent.press(screen.getByTestId(id)));
 
 beforeEach(() => {
-  back = () => false;
+  handlers.length = 0;
   jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_, handler) => {
-    back = handler as typeof back;
-    return {
-      remove: () => {
-        back = () => false;
-      },
-    };
+    handlers.push(handler);
+    return {remove: () => handlers.splice(handlers.indexOf(handler), 1)};
   });
 });
 afterEach(() => jest.restoreAllMocks());
@@ -159,4 +159,82 @@ it('formats labels', () => {
   expect(itemTitle({kind: 'season', title: ' ', seasonNumber: 0})).toBe('Season 0');
   expect(partialLabel({unavailableServers: 1, unavailableServerNames: ['dev2']})).toContain('dev2');
   expect(partialLabel({unavailableServers: 0})).toBeNull();
+});
+
+describe('player', () => {
+  const engines: {stream: any; seek: jest.Mock; events: any}[] = [];
+  beforeEach(() => {
+    engines.length = 0;
+    jest.spyOn(VegaEngine.prototype, 'load').mockImplementation(async function (this: any, stream) {
+      engines.push({stream, seek: this.seek, events: this.events});
+    });
+    jest.spyOn(VegaEngine.prototype, 'time').mockImplementation(() => 0);
+    jest.spyOn(VegaEngine.prototype, 'seek').mockImplementation(() => false);
+  });
+
+  const movie = {id: 'm0', kind: 'movie', title: 'Movie 0', versions: [{id: 'v', durationSeconds: 4000}]};
+  const playerRoutes = (positionSeconds: number) => ({
+    'GET items/m0': () => ({json: {...movie, positionSeconds}}),
+    'POST playback/sessions': ({body}: any) => ({
+      status: 201,
+      json: {id: 'p', playlistUrl: '/s/index.m3u8', start: body.start, duration: 4000, audioIndex: 1},
+    }),
+    'PUT items/m0/progress': () => ({json: {watched: false}}),
+    'DELETE playback/sessions/p': () => ({status: 204, text: ''}),
+  });
+
+  it('resumes a movie, seeks with the remote and goes back to its page', async () => {
+    const {calls} = await open(playerRoutes(3725));
+    await press('recent-m0');
+    expect(screen.getByText(t.resume.replace('{time}', '1:02:05'))).toBeTruthy();
+    await press('play');
+    expect(engines[0].stream.offset).toBe(0);
+    await act(async () => engines[0].events.onReady());
+
+    jest.useFakeTimers();
+    await act(async () => {
+      pressKey('left');
+      pressKey('left');
+    });
+    expect(screen.getByTestId('position').props.children).toBe('1:01:45');
+    await act(async () => jest.advanceTimersByTimeAsync(700));
+    jest.useRealTimers();
+    const starts = () => calls.filter((call) => call.url.endsWith('playback/sessions')).map((call) => call.body.start);
+    expect(starts()).toEqual([3725, 3705]);
+
+    await act(async () => engines[1].events.onReady());
+    await act(async () => pressKey('play'));
+    expect(screen.getByTestId('paused')).toBeTruthy();
+    await act(async () => {
+      expect(back()).toBe(true);
+    });
+    expect(screen.queryByTestId('player')).toBeNull();
+    expect(screen.getByTestId('play')).toBeTruthy();
+  });
+
+  it('goes back by itself at the end', async () => {
+    const {calls} = await open(playerRoutes(0));
+    await press('recent-m0');
+    await press('play');
+    await act(async () => engines[0].events.onReady());
+    await act(async () => engines[0].events.onEnded());
+    expect(screen.queryByTestId('player')).toBeNull();
+    expect(calls.find((call) => call.method === 'PUT')?.body.positionSeconds).toBe(4000);
+  });
+
+  it('offers to try again when the server refuses', async () => {
+    let busy = true;
+    const working = playerRoutes(0);
+    await open({
+      ...working,
+      'POST playback/sessions': (call) => (busy ? {status: 503, json: {}} : working['POST playback/sessions'](call)),
+    });
+    await press('recent-m0');
+    await press('play');
+    expect(screen.getByText(t.errors.busy)).toBeTruthy();
+    busy = false;
+    await press('retry');
+    expect(screen.queryByText(t.errors.busy)).toBeNull();
+    expect(engines).toHaveLength(1);
+  });
 });
