@@ -57,6 +57,21 @@ func TestTrackPreferences(t *testing.T) {
 		t.Errorf("other preferences must not touch the rules: %v", r.body["trackPreferences"])
 	}
 
+	// The web client only sends the category that changed: the other one must stay as it is.
+	for _, step := range []struct {
+		patch map[string]any
+		want  string
+	}{
+		{map[string]any{"audio": map[string]any{"ja": "original"}}, "map[audio:map[en:original ja:original ko:fr] subtitles:map[en:en fr:off]]"},
+		{map[string]any{"subtitles": map[string]any{"ja": "fr"}}, "map[audio:map[en:original ja:original ko:fr] subtitles:map[en:en fr:off ja:fr]]"},
+		{map[string]any{"audio": map[string]any{"ko": nil}, "subtitles": nil}, "map[audio:map[en:original ja:original] subtitles:map[en:en fr:off ja:fr]]"},
+		{map[string]any{}, "map[audio:map[en:original ja:original] subtitles:map[en:en fr:off ja:fr]]"},
+	} {
+		if r := do(t, e.h, http.MethodPatch, "/api/v1/me", admin, map[string]any{"trackPreferences": step.patch}); r.status != http.StatusOK || fmt.Sprint(rules(r.body)) != step.want {
+			t.Fatalf("patch %v: %d %v, want %s", step.patch, r.status, r.body["trackPreferences"], step.want)
+		}
+	}
+
 	for _, invalid := range []map[string]any{
 		{"audio": map[string]any{"EN": "fr"}},
 		{"audio": map[string]any{"en": "off"}},
@@ -70,6 +85,17 @@ func TestTrackPreferences(t *testing.T) {
 
 	if r := do(t, e.h, http.MethodPost, "/api/v1/users", admin, map[string]any{"username": "alice", "password": "password123"}); r.status != http.StatusCreated || r.body["trackPreferences"] != nil {
 		t.Errorf("the rules of a user are only sent to themselves: %d %v", r.status, r.body)
+	}
+}
+
+// A user without any rule yet starts with a single category.
+func TestTrackPreferencesFirstRule(t *testing.T) {
+	e := newTestEnv(t)
+	admin := setupAdmin(t, e.h).body["accessToken"].(string)
+
+	r := do(t, e.h, http.MethodPatch, "/api/v1/me", admin, map[string]any{"trackPreferences": map[string]any{"subtitles": map[string]any{"en": "fr"}}})
+	if r.status != http.StatusOK || fmt.Sprint(r.body["trackPreferences"]) != "map[audio:map[] subtitles:map[en:fr]]" {
+		t.Fatalf("first rule: %d %v", r.status, r.body)
 	}
 }
 

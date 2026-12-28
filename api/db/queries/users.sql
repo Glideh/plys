@@ -67,11 +67,12 @@ UPDATE users SET alias = @alias, updated_at = now() WHERE id = @id RETURNING *;
 
 -- name: MergeUserTrackPreferences :one
 -- Merges each rule set key by key in one statement, so that devices learning at the same time keep each other's
--- rules; a null value removes the rule.
+-- rules; a null value removes the rule. A category that is absent or null is left as it is: merging a JSON null would
+-- turn its rules into an array.
 UPDATE users
 SET track_preferences = jsonb_strip_nulls(jsonb_build_object(
-        'audio', coalesce(track_preferences->'audio', '{}') || coalesce(@patch::jsonb->'audio', '{}'),
-        'subtitles', coalesce(track_preferences->'subtitles', '{}') || coalesce(@patch::jsonb->'subtitles', '{}')
+        'audio', coalesce(track_preferences->'audio', '{}') || coalesce(nullif(@patch::jsonb->'audio', 'null'), '{}'),
+        'subtitles', coalesce(track_preferences->'subtitles', '{}') || coalesce(nullif(@patch::jsonb->'subtitles', 'null'), '{}')
     )),
     updated_at = now()
 WHERE id = @id

@@ -301,8 +301,8 @@ func (q *Queries) LockUsers(ctx context.Context) error {
 const mergeUserTrackPreferences = `-- name: MergeUserTrackPreferences :one
 UPDATE users
 SET track_preferences = jsonb_strip_nulls(jsonb_build_object(
-        'audio', coalesce(track_preferences->'audio', '{}') || coalesce($1::jsonb->'audio', '{}'),
-        'subtitles', coalesce(track_preferences->'subtitles', '{}') || coalesce($1::jsonb->'subtitles', '{}')
+        'audio', coalesce(track_preferences->'audio', '{}') || coalesce(nullif($1::jsonb->'audio', 'null'), '{}'),
+        'subtitles', coalesce(track_preferences->'subtitles', '{}') || coalesce(nullif($1::jsonb->'subtitles', 'null'), '{}')
     )),
     updated_at = now()
 WHERE id = $2
@@ -315,7 +315,8 @@ type MergeUserTrackPreferencesParams struct {
 }
 
 // Merges each rule set key by key in one statement, so that devices learning at the same time keep each other's
-// rules; a null value removes the rule.
+// rules; a null value removes the rule. A category that is absent or null is left as it is: merging a JSON null would
+// turn its rules into an array.
 func (q *Queries) MergeUserTrackPreferences(ctx context.Context, arg MergeUserTrackPreferencesParams) (User, error) {
 	row := q.db.QueryRow(ctx, mergeUserTrackPreferences, arg.Patch, arg.ID)
 	var i User
