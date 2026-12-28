@@ -1,5 +1,5 @@
 # Tests: Go vet + tests (with PostgreSQL and ffmpeg), web type checks + tests, website build tests, Android TV, Fire TV and phone unit tests + lint,
-# optional iOS unit tests on a simulator.
+# Vega OS type checks + lint + tests and packages, optional iOS unit tests on a simulator.
 # On a push to develop whose VERSION differs from master's, a green run then promotes the commit: master is
 # fast-forwarded to it and the Release workflow is started on master. master only receives tested commits
 # this way, so it has no push trigger here and the release does not run the tests again.
@@ -165,6 +165,30 @@ jobs:
           path: apps/${{ matrix.dir }}/app/build/reports/
           if-no-files-found: ignore
 
+  vega:
+    name: Vega OS (typecheck, lint, jest)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/vega
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22 # as in apps/vega/docker/Dockerfile
+          cache: npm
+          cache-dependency-path: apps/vega/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  # Not needed by the promotion: no release holds these packages, and a failure of Amazon's servers, which provide the
+  # SDK, must not hold back the other apps.
+  vega-packages:
+    name: Vega OS
+    uses: ./.github/workflows/vega.yml
+
   ios:
     name: iOS (unit tests)
     if: vars.ENABLE_IOS_CI == 'true'
@@ -183,12 +207,12 @@ jobs:
 
   promote:
     name: Promote to master
-    needs: [api, web, website, android, ios]
+    needs: [api, web, website, android, vega, ios]
     if: >-
       ${{ !cancelled()
           && github.event_name == 'push' && github.ref == 'refs/heads/develop'
           && needs.api.result == 'success' && needs.web.result == 'success' && needs.website.result == 'success'
-          && needs.android.result == 'success'
+          && needs.android.result == 'success' && needs.vega.result == 'success'
           && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && vars.ENABLE_IOS_CI != 'true')) }}
     runs-on: ubuntu-24.04
     permissions:

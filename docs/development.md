@@ -52,6 +52,21 @@ docker compose --profile android run --rm android-mobile-build :app:testDebugUni
 
 See the [Android TV README](../apps/android-tv/README.md) for the emulator, installing on a TV and signing, and the [Android phone README](../apps/android/README.md).
 
+### Vega OS
+
+The Fire TV app for Vega OS (`apps/vega/`) is built in Docker, on an x86-64 machine. Tests, type checks and lint do not need Amazon's SDK; the first build downloads it (about 7 GB):
+
+```sh
+docker compose --profile vega build vega-build
+docker compose --profile vega run --rm vega-build npm ci
+docker compose --profile vega run --rm vega-build npm test
+docker compose --profile vega run --rm vega-build npm run typecheck
+docker compose --profile vega run --rm vega-build npm run lint
+docker compose --profile vega run --rm vega-build npm run build:release
+```
+
+See the [Vega OS README](../apps/vega/README.md) for the simulator.
+
 ### iOS
 
 The iPhone and iPad app (`apps/ios/`) needs a Mac with Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen); it is not built in Docker. The Xcode project is generated from `apps/ios/project.yml` and is not versioned:
@@ -103,6 +118,8 @@ Commit messages follow `Area - Summary` (for example `Release - 0.7.4`).
 3. The **Tests** workflow runs. When it passes and `VERSION` differs from `master`'s, it fast-forwards `master` to that commit and starts the **Release** workflow, which builds the Android TV, Fire TV and Android phone APKs and the Docker images, tags `x.y.z` and creates the GitHub release with the APKs and notes grouped by area. Each Android app updates itself from the APK with its own name. It then republishes https://plys.app with the new version (**Website** workflow, which can also be started by hand on `master`).
 
 iOS simulator tests and IPA publication are paused by default. To re-enable both, set the repository's GitHub Actions variable `ENABLE_IOS_CI` to `true`. The standalone **iOS** workflow can still be run manually to build the unsigned IPA as a workflow artifact.
+
+The Vega OS app is not released yet: `bump.sh` leaves its version alone and the Release workflow does not publish it. The Tests workflow runs its checks, which the promotion to `master` requires, and builds its packages through the **Vega OS** workflow, which can also be started by hand. They are kept as the `vega-vpkg` artifact of the run. A failed package build turns the run red but does not prevent the promotion.
 
 Never commit to `master` directly. The Release workflow can also be started by hand on `master` to re-run the current version.
 

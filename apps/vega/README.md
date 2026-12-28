@@ -28,6 +28,8 @@ off in the image.
 The SDK is covered by Amazon's [Program Materials License Agreement](https://developer.amazon.com/support/legal/pml):
 do not publish an image or a volume that contains it.
 
+The Tests workflow runs the same checks and builds the packages (`vega-vpkg` artifact of the run).
+
 Output, one package per architecture:
 
 | Architecture | Package |
@@ -150,7 +152,7 @@ played. The next episode is not loaded ahead, unlike in the Android TV app: a fe
   them over the video. The server draws image subtitles (PGS, VobSub) on the video itself.
 
 The app announces H.264, stereo AAC, no HDR and 1080p; the server converts everything else. Subtitles have the default look
-of the Android TV app, except for its font. Their style cannot be changed, and searching them online is left to the other
+of the Android TV app. Their style cannot be changed, and searching them online is left to the other
 apps; those already downloaded are offered.
 
 Do not add `com.amazon.media.playersession.service` to `manifest.toml`: with it, Amazon's library also obeys the media keys
