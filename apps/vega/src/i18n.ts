@@ -42,6 +42,7 @@ interface Messages {
   addToWatchlist: string;
   removeFromWatchlist: string;
   nextEpisode: string;
+  heldBy: string;
   unavailable: string;
   play: string;
   resume: string;
@@ -114,6 +115,7 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     addToWatchlist: 'Add to watchlist',
     removeFromWatchlist: 'Remove from watchlist',
     nextEpisode: 'Next episode',
+    heldBy: 'Server',
     unavailable: 'No playable version is available.',
     play: 'Play',
     resume: 'Resume at {time}',
@@ -198,6 +200,7 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     addToWatchlist: 'Ajouter à ma liste',
     removeFromWatchlist: 'Retirer de ma liste',
     nextEpisode: 'Épisode suivant',
+    heldBy: 'Serveur',
     unavailable: 'Aucune version lisible disponible.',
     play: 'Lire',
     resume: 'Reprendre à {time}',
@@ -282,6 +285,7 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     addToWatchlist: 'Adicionar à minha lista',
     removeFromWatchlist: 'Remover da minha lista',
     nextEpisode: 'Próximo episódio',
+    heldBy: 'Servidor',
     unavailable: 'Nenhuma versão reproduzível está disponível.',
     play: 'Reproduzir',
     resume: 'Retomar em {time}',

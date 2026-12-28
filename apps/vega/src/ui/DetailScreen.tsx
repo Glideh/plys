@@ -1,7 +1,7 @@
 import React, {useCallback, useState} from 'react';
 import {Image, ScrollView, StyleSheet, Text, View} from 'react-native';
 import type {ClientError} from '../data/errors';
-import type {ChildItem, ItemDetail, ItemRef} from '../data/models';
+import type {ChildItem, ItemDetail, ItemRef, ServerRef} from '../data/models';
 import {errorMessage, fill, t} from '../i18n';
 import {playable as playableVersion} from '../playback/tracks';
 import {Button} from './Button';
@@ -12,20 +12,31 @@ import {Rail} from './Rail';
 import {Failed, Loading} from './Status';
 import {color, GUTTER} from './theme';
 
-export const DetailScreen = ({item: ref}: {item: ItemRef}) => {
+export const DetailScreen = ({item: opened}: {item: ItemRef}) => {
   const {catalog, open, onWatched} = useNavigation();
-  const {data: item, error, reload} = useLoad(useCallback(() => catalog.item(ref), [catalog, ref]));
+  const [picked, setPicked] = useState<ItemRef | null>(null);
+  const {
+    data: title,
+    error,
+    reload,
+  } = useLoad(useCallback(() => catalog.title(picked ?? opened, !!picked), [catalog, opened, picked]));
   useReloadOnReturn(reload);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<ClientError | null>(null);
   const fail = useFailure();
+  if (!title) {
+    return error ? <Failed error={error} onRetry={reload} /> : <Loading />;
+  }
+  // The copy shown, which may be on another server than the one opened.
+  const {ref, item} = title;
+  const servers = title.sources.filter(
+    (copy, index, all) => all.findIndex((other) => other.serverId === copy.serverId) === index,
+  );
+  const shownServer = title.sources.find((copy) => copy.itemId === item.id)?.serverId;
   const toggleWatched = async (watched: boolean) => {
     await catalog.setWatched(ref, watched);
     onWatched(ref.id, watched);
   };
-  if (!item) {
-    return error ? <Failed error={error} onRetry={reload} /> : <Loading />;
-  }
 
   const act = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -33,6 +44,20 @@ export const DetailScreen = ({item: ref}: {item: ItemRef}) => {
     try {
       await action();
       await reload();
+    } catch (caught) {
+      setActionError(fail(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+  /** Asks for the copy first: the page keeps the one it shows when the other server does not answer. */
+  const pick = async (copy: ServerRef) => {
+    const target = {id: copy.itemId!, source: copy};
+    setBusy(true);
+    setActionError(null);
+    try {
+      await catalog.item(target);
+      setPicked(target);
     } catch (caught) {
       setActionError(fail(caught));
     } finally {
@@ -86,7 +111,7 @@ export const DetailScreen = ({item: ref}: {item: ItemRef}) => {
                 {item.originalTitle}
               </Text>
             )}
-            {!!facts(item) && <Text style={styles.facts}>{facts(item)}</Text>}
+            {!!facts(item, ref.source) && <Text style={styles.facts}>{facts(item, ref.source)}</Text>}
             {!!item.tagline && (
               <Text numberOfLines={1} style={styles.tagline}>
                 {item.tagline}
@@ -129,6 +154,21 @@ export const DetailScreen = ({item: ref}: {item: ItemRef}) => {
               )}
               {item.next && <Button label={t.nextEpisode} onPress={() => go(item.next!.id)} testID="next" />}
             </View>
+            {servers.length > 1 && (
+              <View style={styles.servers}>
+                <Text style={styles.muted}>{t.heldBy}</Text>
+                {servers.map((copy) => (
+                  <Button
+                    key={copy.serverId}
+                    label={copy.serverId === shownServer ? `✓ ${copy.serverName}` : copy.serverName ?? ''}
+                    disabled={busy}
+                    onPress={() => copy.serverId !== shownServer && pick(copy)}
+                    style={styles.ancestor}
+                    testID={`server-${copy.serverId}`}
+                  />
+                ))}
+              </View>
+            )}
           </View>
         </View>
         {children.length > 0 && (
@@ -184,7 +224,7 @@ const Credits = ({label, names}: {label: string; names?: string[]}) =>
     </Text>
   ) : null;
 
-function facts(item: ItemDetail): string {
+function facts(item: ItemDetail, source?: ServerRef): string {
   return [
     item.kind === 'episode' ? episodeCode(item.seasonNumber, item.episodeNumber) : null,
     item.year,
@@ -193,6 +233,8 @@ function facts(item: ItemDetail): string {
     item.rating ? `TMDB ${item.rating.toFixed(1)}` : null,
     item.imdbRating ? `IMDb ${item.imdbRating.toFixed(1)}` : null,
     item.genres?.slice(0, 4).join(', '),
+    // Only a paired server is worth naming.
+    source?.serverUrl ? source.serverName : null,
   ]
     .filter(Boolean)
     .join('  ·  ');
@@ -216,6 +258,7 @@ const styles = StyleSheet.create({
   warning: {color: color.muted, fontSize: 15},
   error: {color: color.error, fontSize: 14},
   actions: {flexDirection: 'row', flexWrap: 'wrap', gap: 12},
+  servers: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12},
   ancestor: {minHeight: 34, paddingHorizontal: 12},
   credits: {paddingHorizontal: GUTTER, color: color.text, fontSize: 14, lineHeight: 20},
   creditsLabel: {color: color.muted},

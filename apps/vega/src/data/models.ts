@@ -54,6 +54,21 @@ export interface ItemRef {
   source?: ServerRef;
 }
 
+/** `TitleSources` of a title: its copies, and whether any of them is in the watchlist. */
+export interface TitleSources {
+  sources: ServerRef[];
+  inWatchlist: boolean;
+}
+
+/** A title as one server holds it. */
+export interface Title {
+  /** The copy shown. */
+  ref: ItemRef;
+  item: ItemDetail;
+  /** Every known copy, the shown one included. Empty for seasons, episodes and titles without TMDB id. */
+  sources: ServerRef[];
+}
+
 export interface ItemCard {
   id: string;
   kind: string;
@@ -181,5 +196,7 @@ export interface ItemDetail extends ChildItem {
   /** The episode that follows, and where to start it. */
   next?: NextItem | null;
   inWatchlist?: boolean;
+  /** The copies of a top-level title. A paired server does not tell them. */
+  sources?: ServerRef[];
   tmdbId?: number | null;
 }

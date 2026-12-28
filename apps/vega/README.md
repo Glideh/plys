@@ -91,6 +91,18 @@ app, then of the device, before a release.
 `manifest.toml` allows unencrypted HTTP to any host, because self-hosted servers are often reached that way on a local
 network. Without that policy, the native player ignores `http://` URLs without reporting an error.
 
+## Paired servers
+
+The titles of the paired servers are listed with those of the user's own server. The app asks a paired server directly for
+the page, the images and the stream of what it holds, with a short-lived token given by the user's server: the TV must
+reach its public address.
+
+`Catalog.title` opens a title on the user's own server when it has it. When that copy cannot be played, the first one that
+can is shown instead. The page of a title held by several servers offers the choice; the position and the watched state
+belong to each copy, the watchlist to the title. Tested on the simulator with two paired servers.
+
+Only the server can be chosen, not the version when one server holds several.
+
 ## Playback
 
 Left and right move by 10 seconds, rewind and fast forward by a minute; presses add up into one seek. OK and the play key

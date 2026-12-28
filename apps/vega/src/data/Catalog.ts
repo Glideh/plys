@@ -1,4 +1,5 @@
 import {ClientError} from './errors';
+import {playable} from '../playback/tracks';
 import type {
   CatalogKind,
   CatalogSort,
@@ -10,6 +11,8 @@ import type {
   PlaybackSelection,
   PlaybackSession,
   ServerRef,
+  Title,
+  TitleSources,
   TrackPreferences,
   TrackRules,
 } from './models';
@@ -31,10 +34,8 @@ export class Catalog {
   }
 
   async page(kind: CatalogKind, sort: CatalogSort, offset: number, limit = PAGE_SIZE): Promise<ItemPage> {
-    const localId = await this.localId();
+    const local = await this.localize();
     const page = await this.get<ItemPage>(`kinds/${kind}/items?query=&sort=${sort}&offset=${offset}&limit=${limit}`);
-    // The own server is reached at the address the user signed in with, not at the public one it advertises.
-    const local = (source: ServerRef) => (source.serverId === localId ? {...source, serverUrl: null} : source);
     return {...page, items: page.items.map((card) => ({...card, sources: card.sources?.map(local)}))};
   }
 
@@ -42,15 +43,45 @@ export class Catalog {
     return this.api.requestFrom(source, `items/${encodeURIComponent(id)}`) as Promise<unknown> as Promise<ItemDetail>;
   }
 
+  /**
+   * A title with its other copies. Unless the user picked this copy, one that cannot be played gives way to the first
+   * one that can, on any server.
+   */
+  async title(ref: ItemRef, picked = false): Promise<Title> {
+    const item = await this.item(ref);
+    if (!isTitle(item)) {
+      return {ref, item, sources: []};
+    }
+    const local = await this.localize();
+    let known: TitleSources = {sources: item.sources ?? [], inWatchlist: !!item.inWatchlist};
+    // A paired server only knows its own copies: the user's own server knows them all.
+    if (ref.source?.serverUrl || !item.sources) {
+      const all = await optional(this.get<TitleSources>(`kinds/${item.kind}/titles/${item.tmdbId}/sources`));
+      known = all ?? known;
+    }
+    const sources = known.sources.filter((copy) => copy.itemId).map(local);
+    // The watchlist holds the title, not one copy of it.
+    const inWatchlist = !!item.inWatchlist || known.inWatchlist;
+    if (!picked && !item.children?.length && !playable(item)) {
+      for (const source of sources.filter((copy) => copy.itemId !== item.id)) {
+        const other = {id: source.itemId!, source};
+        const copy = await optional(this.item(other));
+        if (copy && playable(copy)) {
+          return {ref: other, item: {...copy, inWatchlist}, sources};
+        }
+      }
+    }
+    return {ref, item: {...item, inWatchlist}, sources};
+  }
+
   async setWatched({id, source}: ItemRef, watched: boolean): Promise<void> {
     await this.api.requestFrom(source, `items/${encodeURIComponent(id)}/watched`, watched ? 'POST' : 'DELETE');
   }
 
   async setWatchlisted({id, source}: ItemRef, item: ItemDetail, listed: boolean): Promise<void> {
-    const kind = {movie: 'movies', series: 'series'}[item.kind];
-    if (!listed && kind && item.tmdbId) {
+    if (!listed && isTitle(item)) {
       // The listed copy may be another one, on another server: this removes them all.
-      await this.api.request(`kinds/${kind}/titles/${item.tmdbId}/watchlist`, 'DELETE');
+      await this.api.request(`kinds/${item.kind}/titles/${item.tmdbId}/watchlist`, 'DELETE');
     } else {
       await this.api.requestFrom(source, `items/${encodeURIComponent(id)}/watchlist`, listed ? 'POST' : 'DELETE');
     }
@@ -125,6 +156,12 @@ export class Catalog {
     return /^https?:\/\//i.test(path) ? path : (source?.serverUrl ?? this.api.server).replace(/\/+$/, '') + path;
   }
 
+  /** The own server is reached at the address the user signed in with, not at the public one it advertises. */
+  private async localize(): Promise<(source: ServerRef) => ServerRef> {
+    const localId = await this.localId();
+    return (source) => (source.serverId === localId ? {...source, serverUrl: null} : source);
+  }
+
   private localId(): Promise<string> {
     this.localServerId ??= this.get<{id: string}>('server').then(
       (server) => server.id,
@@ -140,6 +177,18 @@ export class Catalog {
     return this.api.request(path) as Promise<unknown> as Promise<T>;
   }
 }
+
+/** Movies and series are matched with TMDB: several servers can hold the same one. */
+const isTitle = (item: ItemDetail) => ['movie', 'series'].includes(item.kind) && !!item.tmdbId;
+
+/** An answer the page can do without. The end of the session still goes through. */
+const optional = <T>(answer: Promise<T>): Promise<T | null> =>
+  answer.catch((error) => {
+    if (error instanceof ClientError && error.failure === 'session') {
+      throw error;
+    }
+    return null;
+  });
 
 /** The copy of a title to open: the one of the user's own server when it has one. */
 export function cardRef(card: ItemCard): ItemRef {

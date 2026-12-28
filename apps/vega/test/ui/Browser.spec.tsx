@@ -271,6 +271,54 @@ describe('player', () => {
     expect(screen.getByTestId('player')).toBeTruthy();
   });
 
+  it('shows and plays the copy of the server picked on the page of a title', async () => {
+    const movie = (id: string, more: object = {}) => ({
+      json: {id, kind: 'movie', title: `Copy ${id}`, tmdbId: 7, versions: [{id: `v-${id}`}], ...more},
+    });
+    const sources = [
+      {serverId: 'local', serverName: 'Home', itemId: 'm0'},
+      {serverId: 'peer', serverName: 'Friend', serverUrl: 'https://peer.example', itemId: 'p0'},
+    ];
+    const {calls} = await open({
+      'GET items/m0': () => movie('m0', {sources}),
+      'GET items/p0': () => movie('p0', {sources: []}),
+      'GET kinds/movie/titles/7/sources': () => ({json: {sources, inWatchlist: false}}),
+      'POST me/federation-token': () => ({json: {token: 'peer', expiresAt: new Date(Date.now() + 3e5).toISOString()}}),
+    });
+    await press('menu-movies');
+    await act(async () => fireEvent.press(screen.getByText('Movie 0')));
+    expect(screen.getByText('✓ Home')).toBeTruthy();
+    await press('server-peer');
+    expect(screen.getByText('Copy p0')).toBeTruthy();
+    expect(screen.getByText('✓ Friend')).toBeTruthy();
+    await press('play');
+    const started = calls.find((call) => call.url.endsWith('playback/sessions'));
+    expect(started?.url).toBe('https://peer.example/api/v1/playback/sessions');
+    expect(started?.body.versionId).toBe('v-p0');
+  });
+
+  it('keeps the copy shown when the server picked does not answer', async () => {
+    const sources = [
+      {serverId: 'local', serverName: 'Home', itemId: 'm0'},
+      {serverId: 'peer', serverName: 'Friend', serverUrl: 'https://peer.example', itemId: 'p0'},
+    ];
+    const {count} = await open({
+      'GET items/m0': () => ({
+        json: {id: 'm0', kind: 'movie', title: 'Copy m0', tmdbId: 7, versions: [{id: 'v'}], sources},
+      }),
+      'POST items/m0/watched': () => ({status: 204, text: ''}),
+      'POST me/federation-token': () => ({json: {token: 'peer', expiresAt: new Date(Date.now() + 3e5).toISOString()}}),
+    });
+    await press('menu-movies');
+    await act(async () => fireEvent.press(screen.getByText('Movie 0')));
+    await press('server-peer');
+    expect(screen.getByText(t.errors.network)).toBeTruthy();
+    expect(screen.getByText('✓ Home')).toBeTruthy();
+    await press('watched');
+    expect(screen.queryByText(t.errors.network)).toBeNull();
+    expect(count('items/p0')).toBe(1);
+  });
+
   describe('next episode', () => {
     const episode = (n: number, next?: object) => () => ({
       json: {

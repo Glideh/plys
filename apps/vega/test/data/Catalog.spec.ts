@@ -88,15 +88,53 @@ it('does not reuse the token of a paired server for another user', async () => {
 it('removes every copy of a title from the watchlist', async () => {
   const done = () => ({status: 204, text: ''});
   const {catalog, calls} = await setup({
-    'DELETE kinds/movies/titles/7/watchlist': done,
+    'DELETE kinds/movie/titles/7/watchlist': done,
     'DELETE items/v1/watchlist': done,
   });
   await catalog.setWatchlisted({id: 'm1'}, {id: 'm1', kind: 'movie', title: 'A', tmdbId: 7}, false);
   await catalog.setWatchlisted({id: 'v1'}, {id: 'v1', kind: 'video', title: 'B'}, false);
   expect(calls.slice(-2).map((call) => call.url.split('/api/v1/')[1])).toEqual([
-    'kinds/movies/titles/7/watchlist',
+    'kinds/movie/titles/7/watchlist',
     'items/v1/watchlist',
   ]);
+});
+
+describe('a title on several servers', () => {
+  const own = {serverId: 'local', serverName: 'Plys', itemId: 'l1'};
+  const movie = (id: string, extra: object = {}) => ({
+    json: {id, kind: 'movie', title: 'A', tmdbId: 7, versions: [{id: `v-${id}`}], ...extra},
+  });
+  const broken = {versions: [{id: 'v', error: 'unreadable'}]};
+
+  it('shows another copy when the one opened cannot be played, unless it was picked', async () => {
+    const {catalog} = await setup({
+      'POST me/federation-token': token('peer-token', 300),
+      'GET items/l1': () => movie('l1', {...broken, sources: [own, peer], inWatchlist: true}),
+      'GET items/p1': () => movie('p1'),
+    });
+    const title = await catalog.title({id: 'l1'});
+    expect(title.ref).toEqual({id: 'p1', source: peer});
+    expect(title.item).toMatchObject({id: 'p1', inWatchlist: true});
+    expect((await catalog.title({id: 'l1'}, true)).item.id).toBe('l1');
+  });
+
+  it('keeps the copy opened when no other answers', async () => {
+    const {catalog} = await setup({'GET items/l1': () => movie('l1', {...broken, sources: [own, peer]})});
+    const title = await catalog.title({id: 'l1'});
+    expect(title.item.id).toBe('l1');
+    expect(title.sources).toHaveLength(2);
+  });
+
+  it('asks the own server about the other copies of the one of a paired server', async () => {
+    const {catalog} = await setup({
+      'POST me/federation-token': token('peer-token', 300),
+      'GET items/p1': () => movie('p1', {sources: []}),
+      'GET kinds/movie/titles/7/sources': () => ({json: {sources: [own, peer], inWatchlist: true}}),
+    });
+    const title = await catalog.title({id: 'p1', source: peer});
+    expect(title.sources.map((copy) => copy.serverUrl)).toEqual([null, PEER]);
+    expect(title.item.inWatchlist).toBe(true);
+  });
 });
 
 it('builds image addresses', async () => {
