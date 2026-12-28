@@ -6,7 +6,9 @@ import type {CatalogKind, ItemDetail, ItemRef} from '../data/models';
 
 export type Screen =
   | {name: 'home'}
-  | {name: 'catalog'; kind: CatalogKind}
+  | {name: 'search'}
+  /** `query`: only the titles that contain it. */
+  | {name: 'catalog'; kind: CatalogKind; query?: string}
   | {name: 'detail'; item: ItemRef}
   /** `advanced`: the page behind is the one of an earlier episode. */
   | {name: 'player'; item: ItemRef; detail: ItemDetail; position: number; advanced?: boolean};

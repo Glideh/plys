@@ -1,10 +1,12 @@
 import React, {memo, useState} from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
-import {Focusable} from './focus';
+import {Focusable, type Target} from './focus';
 import {color} from './theme';
 
 export const POSTER_WIDTH = 132;
 export const LANDSCAPE_WIDTH = 232;
+/** Without the title. */
+export const tileHeight = (landscape?: boolean) => (landscape ? (LANDSCAPE_WIDTH * 9) / 16 : (POSTER_WIDTH * 3) / 2);
 
 interface Props {
   title: string;
@@ -17,6 +19,7 @@ interface Props {
   landscape?: boolean;
   onFocus?: () => void;
   subtitle?: string | null;
+  targetRef?: React.RefObject<Target | null>;
   testID?: string;
   unwatched?: number | null;
   watched?: boolean;
@@ -34,13 +37,14 @@ export const PosterTile = memo(
     landscape,
     onFocus,
     subtitle,
+    targetRef,
     testID,
     unwatched,
     watched,
   }: Props) => {
     const [broken, setBroken] = useState<string | null>(null);
     const width = landscape ? LANDSCAPE_WIDTH : POSTER_WIDTH;
-    const height = landscape ? (width * 9) / 16 : (width * 3) / 2;
+    const height = tileHeight(landscape);
     return (
       <Focusable
         accessibilityLabel={[title, subtitle].filter(Boolean).join(', ')}
@@ -49,6 +53,7 @@ export const PosterTile = memo(
         onFocus={onFocus}
         onPress={onPress}
         style={{width}}
+        targetRef={targetRef}
         testID={testID}>
         {(focused) => (
           <>

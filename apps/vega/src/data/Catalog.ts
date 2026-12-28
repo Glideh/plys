@@ -10,6 +10,7 @@ import type {
   ItemRef,
   PlaybackSelection,
   PlaybackSession,
+  SearchResult,
   ServerRef,
   Title,
   TitleSources,
@@ -19,6 +20,8 @@ import type {
 import type {PlysApi} from './PlysApi';
 
 export const PAGE_SIZE = 40;
+/** The server refuses shorter searches. */
+export const MIN_SEARCH_LENGTH = 3;
 
 /** What the player gets without conversion. Nothing more is announced until it is tested on a Fire TV. */
 const CAPS = {videoCodecs: ['h264'], audioCodecs: ['aac'], hdr: false, maxHeight: 1080};
@@ -33,10 +36,19 @@ export class Catalog {
     return this.get('me/home');
   }
 
-  async page(kind: CatalogKind, sort: CatalogSort, offset: number, limit = PAGE_SIZE): Promise<ItemPage> {
-    const local = await this.localize();
-    const page = await this.get<ItemPage>(`kinds/${kind}/items?query=&sort=${sort}&offset=${offset}&limit=${limit}`);
-    return {...page, items: page.items.map((card) => ({...card, sources: card.sources?.map(local)}))};
+  async page(kind: CatalogKind, sort: CatalogSort, offset: number, limit = PAGE_SIZE, query = ''): Promise<ItemPage> {
+    const localize = await this.localizeCards();
+    const page = await this.get<ItemPage>(
+      `kinds/${kind}/items?query=${encodeURIComponent(query)}&sort=${sort}&offset=${offset}&limit=${limit}`,
+    );
+    return {...page, items: localize(page.items)};
+  }
+
+  /** The titles of every kind that contain `query`, at most `limit` per kind. */
+  async search(query: string, limit = 20): Promise<SearchResult> {
+    const localize = await this.localizeCards();
+    const result = await this.get<SearchResult>(`search?query=${encodeURIComponent(query)}&limit=${limit}`);
+    return {...result, groups: result.groups.map((group) => ({...group, items: localize(group.items)}))};
   }
 
   item({id, source}: ItemRef): Promise<ItemDetail> {
@@ -160,6 +172,11 @@ export class Catalog {
   private async localize(): Promise<(source: ServerRef) => ServerRef> {
     const localId = await this.localId();
     return (source) => (source.serverId === localId ? {...source, serverUrl: null} : source);
+  }
+
+  private async localizeCards(): Promise<(cards: ItemCard[]) => ItemCard[]> {
+    const local = await this.localize();
+    return (cards) => cards.map((card) => ({...card, sources: card.sources?.map(local)}));
   }
 
   private localId(): Promise<string> {

@@ -6,6 +6,7 @@ import {MemorySessionStore} from '../../src/data/sessionStore';
 import {t} from '../../src/i18n';
 import {VegaEngine} from '../../src/playback/VegaEngine';
 import {Browser} from '../../src/ui/Browser';
+import {SEARCH_DELAY_MS} from '../../src/ui/SearchScreen';
 import {durationLabel, episodeCode, itemTitle, partialLabel} from '../../src/ui/format';
 import {pressKey} from '../mocks/kepler';
 import {fakeServer, SERVER, type Handler} from '../fakeServer';
@@ -159,6 +160,81 @@ it('formats labels', () => {
   expect(itemTitle({kind: 'season', title: ' ', seasonNumber: 0})).toBe('Season 0');
   expect(partialLabel({unavailableServers: 1, unavailableServerNames: ['dev2']})).toContain('dev2');
   expect(partialLabel({unavailableServers: 0})).toBeNull();
+});
+
+describe('search', () => {
+  const card = (id: string, kind = 'movie') => ({id, kind, title: `Match ${id}`});
+  const found =
+    (...groups: object[]): Handler =>
+    () => ({json: {groups, unavailableServers: 0}});
+  const type = (text: string) => act(async () => fireEvent.changeText(screen.getByTestId('search'), text));
+  const settle = () => act(async () => void (await jest.advanceTimersByTimeAsync(SEARCH_DELAY_MS)));
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('asks once for what is typed, from 3 characters', async () => {
+    const {calls} = await open({'GET search': found({kind: 'movies', items: [card('a')], total: 1})});
+    const asked = () => calls.filter((call) => call.url.includes('/search?')).map((call) => call.url.split('/v1/')[1]);
+    await press('menu-search');
+    await type(' ét ');
+    await settle();
+    expect(asked()).toEqual([]);
+    await type('été');
+    await type('été & co ');
+    await settle();
+    expect(asked()).toEqual(['search?query=%C3%A9t%C3%A9%20%26%20co&limit=20']);
+    expect(screen.getByText('Match a')).toBeTruthy();
+    await type('ét');
+    expect(screen.queryByText('Match a')).toBeNull();
+  });
+
+  it('ignores the answer to an older search', async () => {
+    let answer = () => {};
+    await open({
+      'GET search': async ({url}) => {
+        if (url.includes('query=old')) {
+          await new Promise<void>((resolve) => (answer = resolve));
+        }
+        const id = url.includes('query=old') ? 'old' : 'new';
+        return {json: {groups: [{kind: 'movies', items: [card(id)], total: 1}]}};
+      },
+    });
+    await press('menu-search');
+    await type('old');
+    await settle();
+    await type('newer');
+    await settle();
+    await act(async () => answer());
+    expect(screen.getByText('Match new')).toBeTruthy();
+    expect(screen.queryByText('Match old')).toBeNull();
+  });
+
+  it('opens every match of a kind, then comes back to the search', async () => {
+    const {calls} = await open({
+      'GET search': found({kind: 'series', items: [card('s', 'series')], total: 34}),
+    });
+    await press('menu-search');
+    await type('sho');
+    await settle();
+    await press('all-series');
+    expect(calls[calls.length - 1].url).toContain('kinds/series/items?query=sho&sort=title&offset=0');
+    expect(screen.getByText(`${t.series} · sho`)).toBeTruthy();
+    await act(async () => void back());
+    expect(screen.getByTestId('search').props.value).toBe('sho');
+  });
+
+  it('tells when nothing matches, and tries again after a failure', async () => {
+    let fails = true;
+    await open({'GET search': () => (fails ? {status: 500, text: ''} : {json: {groups: []}})});
+    await press('menu-search');
+    await type('zzz');
+    await settle();
+    fails = false;
+    await press('retry');
+    await settle();
+    expect(screen.queryByTestId('retry')).toBeNull();
+    expect(screen.getByText(t.noMatch.replace('{query}', 'zzz'))).toBeTruthy();
+  });
 });
 
 describe('player', () => {

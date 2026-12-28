@@ -5,7 +5,7 @@ Client for the Amazon Fire TV devices that run Vega OS, which cannot install And
 
 **Status:** sign-in, browsing and basic playback. The app signs in to a server with a password or a phone, shows the home
 rows, the catalogs and the page of a title, down to the episodes, plays it with a choice of audio and subtitles, saves the
-position and goes on with the next episode. It has no search or filters. It runs on Amazon's simulator but has not been
+position and goes on with the next episode. It searches titles, but has no filters. It runs on Amazon's simulator but has not been
 tested on a device.
 
 ## Build
@@ -90,6 +90,15 @@ app, then of the device, before a release.
 
 `manifest.toml` allows unencrypted HTTP to any host, because self-hosted servers are often reached that way on a local
 network. Without that policy, the native player ignores `http://` URLs without reporting an error.
+
+## Search
+
+`SearchScreen` asks for the titles of every kind while the user types, from 3 characters, on the user's server and its
+paired servers. When a kind has more than 20 matches, the end of its row opens them all in `CatalogScreen`. Past searches
+are not kept, unlike in the Android TV app.
+
+The search key of the on-screen keyboard should move to the first match. This is untested: the simulator shows no keyboard,
+and OK on the remote only starts or ends the typing. Down reaches the matches in any case.
 
 ## Paired servers
 

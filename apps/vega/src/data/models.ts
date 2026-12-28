@@ -91,6 +91,18 @@ export interface ItemPage extends Aggregated {
   total: number;
 }
 
+/** The best matches of one kind; `total` counts them all. */
+export interface SearchGroup {
+  kind: CatalogKind;
+  items: ItemCard[];
+  total: number;
+}
+
+export interface SearchResult extends Aggregated {
+  /** Only the kinds with matches. */
+  groups: SearchGroup[];
+}
+
 export interface HomeItem {
   id: string;
   kind: string;

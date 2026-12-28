@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
 import {StyleSheet, Text, TextInput, View, type TextInputProps} from 'react-native';
+import {useFocusReport} from './focus';
 import {color} from './theme';
 
 interface Props extends TextInputProps {
@@ -8,6 +9,7 @@ interface Props extends TextInputProps {
 
 export const Field = ({label, style, ...input}: Props) => {
   const [focused, setFocused] = useState(false);
+  const report = useFocusReport();
   return (
     <View style={style}>
       <Text style={[styles.label, focused && styles.labelFocused]}>{label}</Text>
@@ -16,7 +18,10 @@ export const Field = ({label, style, ...input}: Props) => {
         autoCapitalize="none"
         autoCorrect={false}
         onBlur={() => setFocused(false)}
-        onFocus={() => setFocused(true)}
+        onFocus={() => {
+          setFocused(true);
+          report();
+        }}
         style={[styles.input, focused && styles.inputFocused]}
         {...input}
       />

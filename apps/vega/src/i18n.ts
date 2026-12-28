@@ -19,6 +19,11 @@ interface Messages {
   phoneBack: string;
   phoneQr: string;
   home: string;
+  search: string;
+  searchLabel: string;
+  searchHint: string;
+  noMatch: string;
+  seeAll: string;
   movies: string;
   series: string;
   other: string;
@@ -92,6 +97,11 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     phoneBack: 'Use a password instead',
     phoneQr: 'QR code to sign in from a phone',
     home: 'Home',
+    search: 'Search',
+    searchLabel: 'Search movies, TV shows and videos',
+    searchHint: 'Type at least {count} characters to search.',
+    noMatch: 'No title matches “{query}”.',
+    seeAll: 'See all {count}',
     movies: 'Movies',
     series: 'Series',
     other: 'Other videos',
@@ -177,6 +187,11 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     phoneBack: 'Utiliser un mot de passe',
     phoneQr: 'QR code de connexion depuis un téléphone',
     home: 'Accueil',
+    search: 'Rechercher',
+    searchLabel: 'Rechercher des films, séries et vidéos',
+    searchHint: 'Saisissez au moins {count} caractères pour rechercher.',
+    noMatch: 'Aucun titre ne correspond à « {query} ».',
+    seeAll: 'Voir les {count}',
     movies: 'Films',
     series: 'Séries',
     other: 'Autres vidéos',
@@ -262,6 +277,11 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     phoneBack: 'Usar uma senha',
     phoneQr: 'QR code para entrar pelo celular',
     home: 'Início',
+    search: 'Buscar',
+    searchLabel: 'Buscar filmes, séries e vídeos',
+    searchHint: 'Digite pelo menos {count} caracteres para buscar.',
+    noMatch: 'Nenhum título corresponde a “{query}”.',
+    seeAll: 'Ver todos os {count}',
     movies: 'Filmes',
     series: 'Séries',
     other: 'Outros vídeos',

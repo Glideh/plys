@@ -11,10 +11,12 @@ interface Props<T> {
   keyOf: (item: T) => string;
   landscape?: boolean;
   renderItem: (item: T, index: number) => React.ReactElement;
+  /** After the last tile. */
+  footer?: React.ReactElement | null;
 }
 
 /** A titled horizontal row of tiles. */
-export function Rail<T>({title, items, keyOf, landscape, renderItem}: Props<T>) {
+export function Rail<T>({title, items, keyOf, landscape, renderItem, footer}: Props<T>) {
   const step = (landscape ? LANDSCAPE_WIDTH : POSTER_WIDTH) + GAP;
   return (
     <View>
@@ -29,6 +31,7 @@ export function Rail<T>({title, items, keyOf, landscape, renderItem}: Props<T>) 
         initialNumToRender={8}
         ItemSeparatorComponent={Gap}
         keyExtractor={keyOf}
+        ListFooterComponent={footer}
         renderItem={({item, index}) => renderItem(item, index)}
         showsHorizontalScrollIndicator={false}
       />

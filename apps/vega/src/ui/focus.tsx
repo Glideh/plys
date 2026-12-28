@@ -26,6 +26,12 @@ const ScreenContext = createContext<ScreenFocus | null>(null);
 
 const VisibleContext = createContext(true);
 
+/** Tells the screen that an element which is not a `Focusable`, such as a text field, takes the focus. */
+export function useFocusReport() {
+  const screen = useContext(ScreenContext);
+  return useCallback(() => screen?.onFocus?.(), [screen]);
+}
+
 const RESTORE_DELAY_MS = 50;
 
 /** Whether this screen is on top of the stack. */

@@ -1,13 +1,12 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {FlatList, StyleSheet, Text, View} from 'react-native';
-import {cardRef} from '../data/Catalog';
 import type {ClientError} from '../data/errors';
 import type {CatalogKind, CatalogSort, ItemCard, ItemPage} from '../data/models';
 import {errorMessage, t, titleCount} from '../i18n';
 import {Button} from './Button';
 import {partialLabel} from './format';
 import {useFailure, useNavigation} from './navigation';
-import {PosterTile} from './PosterTile';
+import {CardTile} from './CardTile';
 import {Failed, Loading, Notice} from './Status';
 import {color, GUTTER} from './theme';
 
@@ -19,7 +18,7 @@ const SORTS: {sort: CatalogSort; label: string}[] = [
 ];
 
 /** The pages of a sorted catalog, loaded as the list is scrolled. */
-function usePages(kind: CatalogKind, sort: CatalogSort) {
+function usePages(kind: CatalogKind, sort: CatalogSort, query?: string) {
   const {catalog} = useNavigation();
   const fail = useFailure();
   const [items, setItems] = useState<ItemCard[]>([]);
@@ -36,7 +35,7 @@ function usePages(kind: CatalogKind, sort: CatalogSort) {
     current.loading = true;
     setError(null);
     try {
-      const next = await catalog.page(kind, sort, current.offset);
+      const next = await catalog.page(kind, sort, current.offset, undefined, query);
       if (current !== list.current) {
         return;
       }
@@ -56,7 +55,7 @@ function usePages(kind: CatalogKind, sort: CatalogSort) {
     } finally {
       current.loading = false;
     }
-  }, [catalog, kind, sort, fail]);
+  }, [catalog, kind, sort, query, fail]);
 
   useEffect(() => {
     list.current = {offset: 0, total: Infinity, loading: false};
@@ -68,10 +67,9 @@ function usePages(kind: CatalogKind, sort: CatalogSort) {
   return {items, page, error, more};
 }
 
-export const CatalogScreen = ({kind}: {kind: CatalogKind}) => {
-  const {catalog, open, watched} = useNavigation();
+export const CatalogScreen = ({kind, query}: {kind: CatalogKind; query?: string}) => {
   const [sort, setSort] = useState<CatalogSort>('title');
-  const {items, page, error, more} = usePages(kind, sort);
+  const {items, page, error, more} = usePages(kind, sort, query);
   const landscape = kind === 'other';
   if (!page) {
     return error ? <Failed error={error} onRetry={more} /> : <Loading />;
@@ -80,7 +78,7 @@ export const CatalogScreen = ({kind}: {kind: CatalogKind}) => {
     <View style={styles.screen}>
       <View style={styles.header}>
         <Text accessibilityRole="header" style={styles.title}>
-          {t[kind]}
+          {query ? `${t[kind]} · ${query}` : t[kind]}
         </Text>
         <Text style={styles.count}>{titleCount(page.total)}</Text>
       </View>
@@ -102,7 +100,6 @@ export const CatalogScreen = ({kind}: {kind: CatalogKind}) => {
         columnWrapperStyle={styles.row}
         contentContainerStyle={styles.content}
         data={items}
-        extraData={watched}
         key={sort}
         keyExtractor={(card) => card.id}
         ListEmptyComponent={<Text style={styles.count}>{t.empty}</Text>}
@@ -117,19 +114,7 @@ export const CatalogScreen = ({kind}: {kind: CatalogKind}) => {
         numColumns={landscape ? 3 : 5}
         onEndReached={error ? undefined : more}
         onEndReachedThreshold={2}
-        renderItem={({item: card, index}) => (
-          <PosterTile
-            autoFocus={index === 0}
-            image={card.posterUrl ? catalog.mediaUrl(card.posterUrl) : null}
-            landscape={landscape}
-            onPress={() => open({name: 'detail', item: cardRef(card)})}
-            subtitle={card.year?.toString()}
-            testID={`card-${card.id}`}
-            title={card.title}
-            unwatched={watched[cardRef(card).id] ? null : card.unwatchedCount}
-            watched={watched[cardRef(card).id] ?? card.watched}
-          />
-        )}
+        renderItem={({item: card, index}) => <CardTile autoFocus={index === 0} card={card} />}
         showsVerticalScrollIndicator={false}
         testID="grid"
       />
