@@ -121,6 +121,20 @@ export interface Home extends Aggregated {
   nextUp: HomeItem[];
 }
 
+export interface WatchlistItem {
+  id: string;
+  kind: string;
+  title: string;
+  year?: number | null;
+  posterUrl?: string | null;
+  source: ServerRef;
+}
+
+export interface Watchlist extends Aggregated {
+  /** The titles added last come first. */
+  items: WatchlistItem[];
+}
+
 export interface ChildItem {
   id: string;
   kind: string;

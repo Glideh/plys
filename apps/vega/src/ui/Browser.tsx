@@ -11,6 +11,7 @@ import {HomeScreen} from './HomeScreen';
 import {PlayerScreen} from './PlayerScreen';
 import {SearchScreen} from './SearchScreen';
 import {NavigationContext, type Screen} from './navigation';
+import {WatchlistScreen} from './WatchlistScreen';
 import {color} from './theme';
 
 interface Entry {
@@ -24,11 +25,12 @@ const SECTIONS: {id: string; label: string; screen: Screen}[] = [
   {id: 'movies', label: t.movies, screen: {name: 'catalog', kind: 'movies'}},
   {id: 'series', label: t.series, screen: {name: 'catalog', kind: 'series'}},
   {id: 'other', label: t.other, screen: {name: 'catalog', kind: 'other'}},
+  {id: 'watchlist', label: t.watchlist, screen: {name: 'watchlist'}},
 ];
 
 /** The menu entry of a screen; a title opened from Home stays in Home. */
 const sectionOf = (screen: Screen) =>
-  screen.name === 'catalog' ? screen.kind : screen.name === 'search' ? 'search' : 'home';
+  screen.name === 'catalog' ? screen.kind : ['search', 'watchlist'].includes(screen.name) ? screen.name : 'home';
 
 interface Props {
   api: PlysApi;
@@ -115,6 +117,7 @@ export const Browser = ({api, onSignOut, onSessionLost}: Props) => {
               {screen.name === 'home' && <HomeScreen />}
               {screen.name === 'catalog' && <CatalogScreen kind={screen.kind} query={screen.query} />}
               {screen.name === 'search' && <SearchScreen />}
+              {screen.name === 'watchlist' && <WatchlistScreen />}
               {screen.name === 'detail' && <DetailScreen item={screen.item} />}
               {screen.name === 'player' && (
                 <PlayerScreen

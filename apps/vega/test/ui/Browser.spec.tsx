@@ -237,6 +237,40 @@ describe('search', () => {
   });
 });
 
+describe('watchlist', () => {
+  const own = {serverId: 'local', serverName: 'Home'};
+  const peer = {serverId: 'peer', serverName: 'Friend', serverUrl: 'https://peer.example'};
+  const entry = (id: string, more: object = {}) => ({id, kind: 'movie', title: `Title ${id}`, source: own, ...more});
+
+  it('loses a title removed from its page', async () => {
+    let items = [entry('a'), entry('b', {year: 2002, source: peer})];
+    const {calls} = await open({
+      'GET me/watchlist': () => ({json: {items, unavailableServers: 0, unavailableServerNames: []}}),
+      'GET items/a': () => ({
+        json: {id: 'a', kind: 'movie', title: 'Title a', tmdbId: 7, sources: [], inWatchlist: true},
+      }),
+      'DELETE kinds/movie/titles/7/watchlist': () => {
+        items = items.slice(1);
+        return {status: 204, text: ''};
+      },
+    });
+    await press('menu-watchlist');
+    expect(screen.getByText('2002 · Friend')).toBeTruthy();
+    await press('card-a');
+    await press('watchlist');
+    await act(async () => void back());
+    expect(screen.queryByTestId('card-a')).toBeNull();
+    expect(screen.getByTestId('card-b')).toBeTruthy();
+    expect(calls.filter((call) => call.url.endsWith('me/watchlist'))).toHaveLength(2);
+  });
+
+  it('tells when it is empty', async () => {
+    await open({'GET me/watchlist': () => ({json: {items: [], unavailableServers: 0}})});
+    await press('menu-watchlist');
+    expect(screen.getByText(t.watchlistEmpty)).toBeTruthy();
+  });
+});
+
 describe('player', () => {
   const engines: {stream: any; seek: jest.Mock; events: any}[] = [];
   beforeEach(() => {

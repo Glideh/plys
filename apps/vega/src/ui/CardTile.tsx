@@ -9,20 +9,26 @@ import {PosterTile} from './PosterTile';
 interface Props {
   card: ItemCard;
   autoFocus?: boolean;
+  /** By default, videos have a 16:9 thumbnail. */
+  landscape?: boolean;
+  onFocus?: () => void;
+  /** The year unless told otherwise. */
+  subtitle?: string;
   targetRef?: React.RefObject<Target | null>;
 }
 
 /** A title of a list, which opens its page. */
-export const CardTile = ({card, autoFocus, targetRef}: Props) => {
+export const CardTile = ({card, autoFocus, landscape = isLandscape(card), onFocus, subtitle, targetRef}: Props) => {
   const {catalog, open, watched} = useNavigation();
   const ref = cardRef(card);
   return (
     <PosterTile
       autoFocus={autoFocus}
       image={card.posterUrl ? catalog.mediaUrl(card.posterUrl) : null}
-      landscape={isLandscape(card)}
+      landscape={landscape}
+      onFocus={onFocus}
       onPress={() => open({name: 'detail', item: ref})}
-      subtitle={card.year?.toString()}
+      subtitle={subtitle ?? card.year?.toString()}
       targetRef={targetRef}
       testID={`card-${card.id}`}
       title={card.title}

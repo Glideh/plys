@@ -16,6 +16,7 @@ import type {
   TitleSources,
   TrackPreferences,
   TrackRules,
+  Watchlist,
 } from './models';
 import type {PlysApi} from './PlysApi';
 
@@ -34,6 +35,10 @@ export class Catalog {
 
   home(): Promise<Home> {
     return this.get('me/home');
+  }
+
+  watchlist(): Promise<Watchlist> {
+    return this.get('me/watchlist');
   }
 
   async page(kind: CatalogKind, sort: CatalogSort, offset: number, limit = PAGE_SIZE, query = ''): Promise<ItemPage> {

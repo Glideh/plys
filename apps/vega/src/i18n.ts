@@ -44,6 +44,8 @@ interface Messages {
   watched: string;
   markWatched: string;
   markUnwatched: string;
+  watchlist: string;
+  watchlistEmpty: string;
   addToWatchlist: string;
   removeFromWatchlist: string;
   nextEpisode: string;
@@ -122,6 +124,8 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     watched: 'Watched',
     markWatched: 'Mark as watched',
     markUnwatched: 'Mark as unwatched',
+    watchlist: 'Watchlist',
+    watchlistEmpty: 'Your watchlist is empty. Add movies and series from their page.',
     addToWatchlist: 'Add to watchlist',
     removeFromWatchlist: 'Remove from watchlist',
     nextEpisode: 'Next episode',
@@ -212,6 +216,8 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     watched: 'Vu',
     markWatched: 'Marquer comme vu',
     markUnwatched: 'Marquer comme non vu',
+    watchlist: 'Ma liste',
+    watchlistEmpty: 'Votre liste est vide. Ajoutez des films et des séries depuis leur fiche.',
     addToWatchlist: 'Ajouter à ma liste',
     removeFromWatchlist: 'Retirer de ma liste',
     nextEpisode: 'Épisode suivant',
@@ -302,6 +308,8 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     watched: 'Assistido',
     markWatched: 'Marcar como assistido',
     markUnwatched: 'Marcar como não assistido',
+    watchlist: 'Minha lista',
+    watchlistEmpty: 'Sua lista está vazia. Adicione filmes e séries a partir da página deles.',
     addToWatchlist: 'Adicionar à minha lista',
     removeFromWatchlist: 'Remover da minha lista',
     nextEpisode: 'Próximo episódio',

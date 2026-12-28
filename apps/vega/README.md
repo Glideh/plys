@@ -5,7 +5,7 @@ Client for the Amazon Fire TV devices that run Vega OS, which cannot install And
 
 **Status:** sign-in, browsing and basic playback. The app signs in to a server with a password or a phone, shows the home
 rows, the catalogs and the page of a title, down to the episodes, plays it with a choice of audio and subtitles, saves the
-position and goes on with the next episode. It searches titles, but has no filters. It runs on Amazon's simulator but has not been
+position and goes on with the next episode. It searches titles and lists the watchlist, but has no filters. It runs on Amazon's simulator but has not been
 tested on a device.
 
 ## Build

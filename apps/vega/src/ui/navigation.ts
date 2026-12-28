@@ -7,6 +7,7 @@ import type {CatalogKind, ItemDetail, ItemRef} from '../data/models';
 export type Screen =
   | {name: 'home'}
   | {name: 'search'}
+  | {name: 'watchlist'}
   /** `query`: only the titles that contain it. */
   | {name: 'catalog'; kind: CatalogKind; query?: string}
   | {name: 'detail'; item: ItemRef}
