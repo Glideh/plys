@@ -52,6 +52,7 @@ object Plys {
     val Subtle = Color(0xFF8C97A8)
     val Error = Color(0xFFFFB4AB)
     val Warning = Color(0xFFFCD34D)
+    val VideoTranscode = Color(0xFFFB923C)
     /** Filled watchlist heart, readable on both the dark and the focused (light) button. */
     val Favorite = Color(0xFFF43F5E)
 

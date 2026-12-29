@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -91,8 +92,10 @@ import fr.plys.tv.R
 import fr.plys.tv.data.ClientException
 import fr.plys.tv.data.ItemDetail
 import fr.plys.tv.data.PlaybackSelection
+import fr.plys.tv.data.PlaybackSession
 import fr.plys.tv.data.PlysApi
 import fr.plys.tv.data.ServerRef
+import fr.plys.tv.data.Version
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Date
@@ -368,8 +371,7 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             val version = state.selection.version(state.item)
-            val streamInfo = listOfNotNull(versionSummary(state.item, state.selection).takeIf { it.isNotBlank() }, state.audioInfo,
-                streamQuality(state).takeIf { it.isNotBlank() }).joinToString(" · ")
+            val streamInfo = streamInfo(state, stringResource(R.string.transcode_video), stringResource(R.string.transcode_audio))
             Progress(
                 position = seekPreview?.target ?: state.position,
                 duration = state.duration,
@@ -528,6 +530,23 @@ internal fun streamQuality(state: PlayerState): String = listOfNotNull(
     state.streamBitrate.takeIf { it > 0 }?.let { formatBitrate(it) },
 ).joinToString(" · ")
 
+/** The file, then the bitrate of the stream, then in color what the server transcodes. */
+internal fun streamInfo(state: PlayerState, videoLabel: String, audioLabel: String): AnnotatedString = buildAnnotatedString {
+    fun add(text: String?, color: Color = Color.Unspecified) {
+        if (text.isNullOrBlank()) return
+        if (length > 0) append(" · ")
+        withStyle(SpanStyle(color = color)) { append(text) }
+    }
+    add(versionSummary(state.item, state.selection))
+    add(state.streamBitrate.takeIf { it > 0 }?.let { formatBitrate(it) })
+    if (state.videoTranscoded) add(videoLabel, Plys.VideoTranscode)
+    if (state.audioTranscoded) add(audioLabel, Plys.Accent400)
+}
+
+/** The server also reports the audio as not copied when the file has none. */
+internal fun audioTranscoded(session: PlaybackSession, version: Version?): Boolean =
+    session.copyAudio == false && !version?.audio.isNullOrEmpty()
+
 /** Films and videos show their year next to the title; episodes and parts already carry their context. */
 internal fun playerYear(item: ItemDetail): Int? = item.year?.takeIf { item.kind != "episode" && it > 0 }
 
@@ -552,7 +571,7 @@ private fun Progress(
     duration: Double,
     showEnd: Boolean,
     showCursor: Boolean = false,
-    streamInfo: String = "",
+    streamInfo: AnnotatedString = AnnotatedString(""),
     seekOffset: String? = null,
 ) {
     val context = LocalContext.current
@@ -560,7 +579,7 @@ private fun Progress(
         Row(
             Modifier.fillMaxWidth().height(28.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Bottom,
         ) {
             Text(streamInfo, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                 color = Plys.Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

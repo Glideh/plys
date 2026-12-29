@@ -369,6 +369,7 @@ data class PlaybackRequest(
 data class PlaybackSession(
     val id: String, val playlistUrl: String, val start: Double, val duration: Double,
     val subtitleUrl: String? = null, val burnedSubtitle: Boolean = false, val copyVideo: Boolean? = null,
+    val copyAudio: Boolean? = null,
     /** Expected stream bitrate in bits per second; absent when only measuring can tell. */
     val bitrate: Long? = null,
     /** Height of the picture sent. */

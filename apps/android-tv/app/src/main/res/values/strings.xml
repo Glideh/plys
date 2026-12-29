@@ -1,5 +1,4 @@
 <resources>
-    <string name="audio_stream_info">Audio stream: %1$s · channels: %2$d</string>
     <string name="error_subtitles">The selected subtitles could not be prepared. Try again or select another track.</string>
     <string name="version">Version</string>
     <string name="audio">Audio</string>
@@ -207,4 +206,6 @@
     <string name="bandwidth_measuring">measuring…</string>
     <string name="bandwidth_unknown">unknown</string>
     <string name="bandwidth_limited">limited to %1$s</string>
+    <string name="transcode_video">Video transcode</string>
+    <string name="transcode_audio">Audio transcode</string>
 </resources>

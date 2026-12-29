@@ -73,7 +73,6 @@ data class PlayerState(
     val paused: Boolean = false,
     val ended: Boolean = false,
     val error: String? = null,
-    val audioInfo: String? = null,
     val selection: PlaybackSelection = PlaybackSelection(),
     /** The user's bandwidth choice: null adapts to the connection, 0 plays the original quality. */
     val bandwidth: BandwidthChoice = null,
@@ -84,6 +83,8 @@ data class PlayerState(
     /** Bitrate of the stream being played, measured from its segments or announced by the server; 0 when unknown. */
     val streamBitrate: Long = 0,
     val streamHeight: Int? = null,
+    val videoTranscoded: Boolean = false,
+    val audioTranscoded: Boolean = false,
 )
 
 /** The online subtitle search shown over the player; downloading holds the file being fetched. */
@@ -173,15 +174,7 @@ class PlayerController(
                 when (playbackState) {
                     Player.STATE_READY -> {
                         ready = true
-                        val format = player.audioFormat
-                        val codec = when (format?.sampleMimeType) {
-                            MimeTypes.AUDIO_AAC -> "AAC"
-                            MimeTypes.AUDIO_AC3 -> "AC-3"
-                            MimeTypes.AUDIO_E_AC3 -> "E-AC-3"
-                            else -> format?.sampleMimeType?.removePrefix("audio/")?.uppercase()
-                        }
-                        val info = if (codec != null && format != null && format.channelCount > 0) application.getString(R.string.audio_stream_info, codec, format.channelCount) else null
-                        mutableState.value = mutableState.value.copy(loading = false, audioInfo = info)
+                        mutableState.value = mutableState.value.copy(loading = false)
                         scope.launch { operations.withLock { attempt(notify = true) { report() } } }
                     }
                     // Seeks open a new session, so waiting for data once ready means the stream stalled.
@@ -627,6 +620,8 @@ class PlayerController(
         mutableState.value = mutableState.value.copy(
             position = position, duration = opened.duration, ended = false,
             maxBitrate = prepared.maxBitrate, streamBitrate = opened.bitrate ?: 0, streamHeight = opened.height,
+            videoTranscoded = opened.copyVideo == false,
+            audioTranscoded = audioTranscoded(opened, prepared.selection.version(prepared.item)),
         )
         val item = MediaItem.Builder()
             .setMediaId(mutableState.value.item.id)
