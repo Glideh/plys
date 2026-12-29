@@ -41,6 +41,12 @@ sed -i "s/versionName = \"[^\"]*\"/versionName = \"$new\"/; s/versionCode = $cod
 sed -i "s/^val appVersion = \"[^\"]*\"\$/val appVersion = \"$new\"/" apps/android/app/build.gradle.kts
 # The iOS app's build number is derived the same way.
 sed -i "s/^    MARKETING_VERSION: .*/    MARKETING_VERSION: \"$new\"/; s/^    CURRENT_PROJECT_VERSION: .*/    CURRENT_PROJECT_VERSION: \"$((major * 1000000 + minor * 1000 + patch))\"/" apps/ios/project.yml
+# The Vega OS app: its build number must grow with every package sent to the Amazon Appstore.
+vega=apps/vega/manifest.toml
+build="$(sed -n 's/^build-number = \([0-9]*\)$/\1/p' "$vega")"
+sed -i "s/^version = \"[^\"]*\"$/version = \"$new\"/; s/^build-number = $build\$/build-number = $((build + 1))/" "$vega"
+sed -i "0,/\"version\": \"[^\"]*\"/s//\"version\": \"$new\"/" apps/vega/package.json
+sed -i "1,10s/\"version\": \"$current\"/\"version\": \"$new\"/" apps/vega/package-lock.json
 
 echo "$new" > VERSION
 

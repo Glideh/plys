@@ -1,8 +1,8 @@
 # Release: publishes the version in VERSION from master.
 #   - started by the Tests workflow after a develop commit with a new VERSION has been promoted to master;
 #     or started manually on master to re-run the current VERSION;
-#   - the tests already passed on that exact commit, so it builds the TV, Fire TV and phone APKs (and optionally an
-#     unsigned iOS IPA) and pushes the Docker images, then creates or moves the x.y.z tag and publishes the release;
+#   - the tests already passed on that exact commit, so it builds the TV, Fire TV and phone APKs, the Vega OS
+#     package (and optionally an unsigned iOS IPA) and pushes the Docker images, then creates or moves the x.y.z tag and publishes the release;
 #   - the presentation site (website/, https://plys.app) is then rebuilt and republished for that version.
 name: Release
 
@@ -62,6 +62,12 @@ jobs:
       app: mobile
     secrets: inherit
 
+  # A failure does not hold back the release, which then goes out without this package: the SDK comes from Amazon's
+  # servers. Running the failed job again adds the package to the release.
+  vega:
+    needs: version
+    uses: ./.github/workflows/vega.yml
+
   ios:
     needs: version
     if: vars.ENABLE_IOS_CI == 'true'
@@ -76,7 +82,7 @@ jobs:
 
   publish:
     name: Tag and GitHub release
-    needs: [version, android-tv, android-fire, android-mobile, ios, docker]
+    needs: [version, android-tv, android-fire, android-mobile, vega, ios, docker]
     if: >-
       ${{ !cancelled() && needs.version.result == 'success' && needs.docker.result == 'success'
           && needs.android-tv.result == 'success' && needs.android-fire.result == 'success'
@@ -89,6 +95,7 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       GH_TOKEN: ${{ github.token }}
       PUBLISH_IOS: ${{ needs.ios.result == 'success' }}
+      PUBLISH_VEGA: ${{ needs.vega.result == 'success' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -99,6 +106,11 @@ jobs:
           pattern: android-*-apk
           path: apk
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        if: needs.vega.result == 'success'
+        with:
+          name: vega-vpkg
+          path: vpkg
       - uses: actions/download-artifact@v8
         if: needs.ios.result == 'success'
         with:
@@ -122,6 +134,10 @@ jobs:
             echo "**Android TV**: \`plys-tv.apk\` below."
             echo
             echo "**Fire TV**: \`plys-fire.apk\` below (Fire OS 7 or newer), to sideload."
+            if [[ "$PUBLISH_VEGA" == "true" ]]; then
+              echo
+              echo "**Fire TV with Vega OS**: \`plys-vega.vpkg\` below, to install from a computer with Amazon's Vega CLI, on a device in Developer Mode."
+            fi
             echo
             echo "**Android phone**: \`plys-mobile.apk\` below (Android 8.0 or newer)."
             if [[ "$PUBLISH_IOS" == "true" ]]; then
@@ -148,6 +164,11 @@ jobs:
           gh release upload "$VERSION" apk/plys-tv.apk
           gh release upload "$VERSION" apk/plys-fire.apk
           gh release upload "$VERSION" apk/plys-mobile.apk
+          # Fire TVs run the armv7 package.
+          if [[ "$PUBLISH_VEGA" == "true" ]]; then
+            mv vpkg/plys-vega_armv7.vpkg vpkg/plys-vega.vpkg
+            gh release upload "$VERSION" vpkg/plys-vega.vpkg
+          fi
           if [[ "$PUBLISH_IOS" == "true" ]]; then
             gh release upload "$VERSION" ipa/plys-ios.ipa
           fi

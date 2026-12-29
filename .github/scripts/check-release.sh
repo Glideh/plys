@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks the repository can be released and prints the version: VERSION holds x.y.z with numbers below 1000 (the
-# phone apps derive their version code from it), both Android apps and the iOS app carry it (scripts/bump.sh writes
+# phone apps derive their version code from it), both Android apps, the iOS app and the Vega OS app carry it (scripts/bump.sh writes
 # it), and the README embeds the two deploy Compose files verbatim (its first and second YAML blocks).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -20,6 +20,11 @@ done
 
 if ! grep -Eq "^    MARKETING_VERSION: \"${version//./\\.}\"$" apps/ios/project.yml; then
   echo "apps/ios/project.yml does not carry version $version: run scripts/bump.sh." >&2
+  exit 1
+fi
+
+if ! grep -Eq "^version = \"${version//./\\.}\"$" apps/vega/manifest.toml; then
+  echo "apps/vega/manifest.toml does not carry version $version: run scripts/bump.sh." >&2
   exit 1
 fi
 

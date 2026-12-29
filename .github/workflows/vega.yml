@@ -1,7 +1,7 @@
 # Vega OS: builds the release packages of the Fire TV app for Vega OS (apps/vega/) and uploads them as the `vega-vpkg`
 # artifact, one `plys-vega_<architecture>.vpkg` per architecture (armv7, aarch64, x86_64).
-# Called by the Tests workflow, or started by hand. The Release workflow does not publish these packages: the app has
-# not been tested on a device yet.
+# Called by the Tests workflow and by the Release workflow, which attaches the armv7 package, the one Fire TVs run, to the
+# GitHub release as `plys-vega.vpkg`. Can also be started by hand.
 # Amazon's SDK (7 GB) is downloaded by every run. It is not cached: it would fill most of the 10 GB cache quota, and its
 # license forbids publishing it. The artifact must only hold the packages, never the SDK.
 name: Vega OS

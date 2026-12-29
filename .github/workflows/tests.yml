@@ -183,8 +183,7 @@ jobs:
       - run: npm run lint
       - run: npm test
 
-  # Not needed by the promotion: no release holds these packages, and a failure of Amazon's servers, which provide the
-  # SDK, must not hold back the other apps.
+  # Not needed by the promotion: a failure of Amazon's servers, which provide the SDK, must not hold back the other apps.
   vega-packages:
     name: Vega OS
     uses: ./.github/workflows/vega.yml
