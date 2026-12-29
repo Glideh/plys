@@ -121,6 +121,15 @@ existing Android cache volumes do not prevent an ADB connection.
 Initialize the server and create an account through the web client first. Sign in
 on the TV with the server's root URL. After entering the URL, choose **Phone** to
 sign in by scanning a QR code instead of typing your credentials on the TV.
+
+Several accounts can stay signed in, on the same server or on different ones. The
+entry with your avatar, above "Sign out" in the side menu, opens the accounts of
+the device: switch to another one, add one or sign out of any of them. The app
+starts with the account used last. After signing out, it asks which of the
+remaining accounts to use. Each account has its own search history on the
+device. Accounts are not protected from one another on the TV:
+anyone using it can switch without a password.
+
 For the development API, use
 `http://<LAN-IP>:8080` on a TV or `http://10.0.2.2:8080` on the Android emulator.
 `localhost` refers to the device itself. Use HTTP only on a trusted local network;

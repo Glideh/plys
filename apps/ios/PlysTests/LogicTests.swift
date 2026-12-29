@@ -1,6 +1,17 @@
 import XCTest
 @testable import Plys
 
+final class UserTests: XCTestCase {
+    func testNameAndAvatar() throws {
+        let user = try JSONDecoder().decode(User.self, from: Data(#"{"id":"u","username":"viewer","displayName":"Ana","avatarUpdatedAt":"2026-12-01T10:00:00Z"}"#.utf8))
+        XCTAssertEqual(user.name, "Ana")
+        XCTAssertEqual(user.avatarPath, "/api/v1/images/avatars/u?v=2026-12-01T10:00:00Z")
+        let plain = try JSONDecoder().decode(User.self, from: Data(#"{"id":"u","username":"viewer"}"#.utf8))
+        XCTAssertEqual(plain.name, "viewer")
+        XCTAssertNil(plain.avatarPath)
+    }
+}
+
 final class LanguageTests: XCTestCase {
     func testShortLanguageMapsBibliographicAndTerminologyCodes() {
         XCTAssertEqual(shortLanguage("fre"), "FR")

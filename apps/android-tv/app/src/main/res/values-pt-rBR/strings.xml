@@ -92,6 +92,12 @@
     <string name="password">Senha</string>
     <string name="sign_in">Entrar</string>
     <string name="sign_out">Sair</string>
+    <string name="accounts">Contas</string>
+    <string name="choose_account">Escolha uma conta</string>
+    <string name="add_account">Adicionar uma conta</string>
+    <string name="sign_out_account">Desconectar %1$s</string>
+    <string name="account_menu">%1$s, trocar de conta</string>
+    <string name="account_current">Conta atual</string>
     <string name="http_warning">HTTP sem criptografia: só em rede local confiável. Prefira HTTPS.</string>
     <string name="libraries">Bibliotecas</string>
     <string name="empty">Nenhum conteúdo disponível.</string>

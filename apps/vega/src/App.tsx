@@ -1,10 +1,11 @@
-import React, {useCallback, useEffect, useState} from 'react';
-import {StyleSheet, View} from 'react-native';
+import React, {useCallback, useEffect, useReducer, useState} from 'react';
+import {BackHandler, StyleSheet, View} from 'react-native';
 import {toClientError, type ClientError, type Failure} from './data/errors';
 import type {DeviceLogin, User} from './data/models';
 import {PlysApi} from './data/PlysApi';
 import {addressUrl, editAddress, type ServerAddress} from './data/serverAddress';
 import {errorMessage, t} from './i18n';
+import {AccountList} from './ui/AccountList';
 import {Browser} from './ui/Browser';
 import {Button} from './ui/Button';
 import {Card} from './ui/Card';
@@ -24,6 +25,8 @@ export const App = ({api}: {api: PlysApi}) => {
   const [user, setUser] = useState<User | null>(api.user);
   const [server, setServer] = useState<ServerAddress>({scheme: 'https://', address: ''});
   const [phoneLogin, setPhoneLogin] = useState<(DeviceLogin & {server: string}) | null>(null);
+  /** The sign-in form for one more account: the one in use stays open meanwhile. */
+  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ClientError | null>(null);
 
@@ -62,18 +65,48 @@ export const App = ({api}: {api: PlysApi}) => {
     restore();
   }, [restore]);
 
+  // The accounts are read from `api`, whatever changed them.
+  const [, refresh] = useReducer((count: number) => count + 1, 0);
+  const accountsChanged = useCallback(() => {
+    setUser(api.user);
+    if (api.user) {
+      setSaved('done');
+      setServer((current) => editAddress(current, api.server));
+    }
+    refresh();
+  }, [api]);
   const signedIn = useCallback(() => {
     setPhoneLogin(null);
-    setUser(api.user);
-  }, [api]);
+    setAdding(false);
+    accountsChanged();
+  }, [accountsChanged]);
+  const addAccount = useCallback(() => {
+    setError(null);
+    setAdding(true);
+  }, []);
+  useEffect(() => {
+    if (!adding || phoneLogin) {
+      return;
+    }
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setError(null);
+      setAdding(false);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [adding, phoneLogin]);
   const phoneFailed = useCallback((failure: ClientError) => {
     setPhoneLogin(null);
     setError(failure);
   }, []);
   const sessionLost = useCallback(
     (failure: ClientError) => {
+      if (api.user) {
+        // A late answer to an account left meanwhile.
+        return;
+      }
       setError(failure);
-      setUser(api.user);
+      setUser(null);
       setServer((current) => editAddress(current, api.server));
     },
     [api],
@@ -81,11 +114,33 @@ export const App = ({api}: {api: PlysApi}) => {
   const cancelPhone = useCallback(() => setPhoneLogin(null), []);
   usePhoneLogin(api, phoneLogin, signedIn, phoneFailed);
 
+  const loginScreen = () => (
+    <LoginScreen
+      busy={busy}
+      error={error}
+      onLogin={(username, password) =>
+        perform(async () => {
+          await api.login(addressUrl(server), username, password);
+          signedIn();
+        })
+      }
+      onPhoneLogin={() => perform(async () => setPhoneLogin(await api.startDeviceLogin(addressUrl(server))))}
+      onServerChange={setServer}
+      server={server}
+    />
+  );
   const content = () => {
     if (saved === 'restoring') {
       return null;
     }
-    if (saved === 'failed') {
+    if (phoneLogin) {
+      return <PhoneLoginScreen login={phoneLogin} onCancel={cancelPhone} />;
+    }
+    if (adding) {
+      return loginScreen();
+    }
+    // With other accounts, the list offers to try again as well as to open another one.
+    if (saved === 'failed' && api.accounts.length < 2) {
       return (
         <Card width={560}>
           {error && <Text style={styles.error}>{errorMessage(error)}</Text>}
@@ -109,25 +164,23 @@ export const App = ({api}: {api: PlysApi}) => {
         <Browser
           api={api}
           // The key drops the screens of the previous account.
-          key={user.id}
+          key={`${api.server} ${user.id}`}
+          onAccountsChanged={accountsChanged}
+          onAddAccount={addAccount}
           onSessionLost={sessionLost}
           onSignOut={() => perform(() => api.logout())}
         />
       );
     }
-    if (phoneLogin) {
-      return <PhoneLoginScreen login={phoneLogin} onCancel={cancelPhone} />;
+    if (api.accounts.length) {
+      return (
+        <Card width={620}>
+          <Text style={styles.title}>{t.chooseAccount}</Text>
+          <AccountList api={api} error={error} onAdd={addAccount} onChanged={accountsChanged} />
+        </Card>
+      );
     }
-    return (
-      <LoginScreen
-        busy={busy}
-        error={error}
-        onLogin={(username, password) => perform(() => api.login(addressUrl(server), username, password))}
-        onPhoneLogin={() => perform(async () => setPhoneLogin(await api.startDeviceLogin(addressUrl(server))))}
-        onServerChange={setServer}
-        server={server}
-      />
-    );
+    return loginScreen();
   };
   return (
     <View style={styles.app}>
@@ -139,5 +192,6 @@ export const App = ({api}: {api: PlysApi}) => {
 
 const styles = StyleSheet.create({
   app: {flex: 1, backgroundColor: color.surface950},
+  title: {color: color.muted, fontSize: 16},
   error: {color: color.error, fontSize: 16},
 });

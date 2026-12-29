@@ -5,6 +5,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
@@ -100,6 +101,117 @@ class PlysApiTest {
         assertFalse(api.signedIn)
         assertNull(store.value)
         assertEquals("/api/v1/auth/logout", server.takeRequest().path)
+    }
+
+    private fun session(id: String, name: String, token: String, avatar: String? = null) =
+        """{"accessToken":"access-$token","refreshToken":"refresh-$token","user":{"id":"$id","username":"$id","displayName":"$name","locale":"fr"${
+            avatar?.let { ""","avatarUpdatedAt":"$it"""" }.orEmpty()}}}"""
+
+    /** Ana then Bob signed in on the same server, Bob in use. */
+    private suspend fun loginTwice() {
+        json("""{"needsSetup":false}""")
+        json(session("ana", "Ana", "a1", avatar = "2026-12-01T10:00:00Z"))
+        api.login(server.url("/").toString(), "ana", "password")
+        json("""{"needsSetup":false}""")
+        json(session("bob", "Bob", "b1"))
+        api.login(server.url("/").toString(), "bob", "password")
+        repeat(4) { server.takeRequest() }
+    }
+
+    private fun tokens() = store.accounts.sessions.map { it.refreshToken }
+
+    @Test fun `accounts are listed with their avatar and the one in use`() = runBlocking {
+        loginTwice()
+        assertEquals(listOf("Ana", "Bob"), api.accounts.map { it.name })
+        assertEquals(listOf(false, true), api.accounts.map { it.current })
+        val avatar = api.accounts[0].avatarUrl!!.toHttpUrl()
+        assertEquals("/api/v1/images/avatars/ana", avatar.encodedPath)
+        assertEquals("2026-12-01T10:00:00Z", avatar.queryParameter("v"))
+        assertNull(api.accounts[1].avatarUrl)
+    }
+
+    @Test fun `switching account keeps both sessions, each with its last token`() = runBlocking {
+        loginTwice()
+        json(session("ana", "Ana", "a2"))
+        api.switchAccount(api.accounts[0])
+        assertEquals("""{"refreshToken":"refresh-a1"}""", server.takeRequest().body.readUtf8())
+        assertEquals(listOf("refresh-a2", "refresh-b1"), tokens())
+        assertEquals(0, store.accounts.current)
+        json("""{"continueWatching":[],"nextUp":[]}""")
+        api.home()
+        assertEquals("Bearer access-a2", server.takeRequest().getHeader("Authorization"))
+        // The other account is opened at the next start only if it is the one in use.
+        json(session("ana", "Ana", "a3"))
+        assertTrue(PlysApi(store).restore())
+        assertEquals("""{"refreshToken":"refresh-a2"}""", server.takeRequest().body.readUtf8())
+        assertEquals(listOf("refresh-a3", "refresh-b1"), tokens())
+    }
+
+    @Test fun `the account in use stays open when another one cannot be`() = runBlocking {
+        loginTwice()
+        json("{}", 502)
+        assertEquals(Failure.SERVER, assertThrows(ClientException::class.java) { runBlocking { api.switchAccount(api.accounts[0]) } }.failure)
+        assertEquals(listOf("refresh-a1", "refresh-b1"), tokens())
+        json("{}", 401)
+        assertEquals(Failure.SESSION, assertThrows(ClientException::class.java) { runBlocking { api.switchAccount(api.accounts[0]) } }.failure)
+        // The session of the other account is over: only it leaves the list.
+        assertEquals(listOf("refresh-b1"), tokens())
+        assertTrue(api.accounts.single().current)
+        assertTrue(api.signedIn)
+    }
+
+    @Test fun `a failed sign-in to another server never receives the token in use`() = runBlocking {
+        login()
+        MockWebServer().use { other ->
+            other.start()
+            other.enqueue(MockResponse().setBody("""{"needsSetup":false}"""))
+            other.enqueue(MockResponse().setResponseCode(401))
+            val failed = assertThrows(ClientException::class.java) { runBlocking { api.login(other.url("/").toString(), "bob", "wrong") } }
+            assertEquals(Failure.CREDENTIALS, failed.failure)
+            json("""{"continueWatching":[],"nextUp":[]}""")
+            api.home()
+            assertEquals("Bearer access-1", server.takeRequest().getHeader("Authorization"))
+            assertEquals(2, other.requestCount)
+            assertEquals(StoredSession(server.url("/").toString(), "refresh-1"), store.value)
+        }
+    }
+
+    @Test fun `signing out leaves the other accounts, without opening one`() = runBlocking {
+        loginTwice()
+        json("{}")
+        api.logout()
+        assertEquals("""{"refreshToken":"refresh-b1"}""", server.takeRequest().body.readUtf8())
+        assertFalse(api.signedIn)
+        assertEquals(listOf("refresh-a1"), tokens())
+        assertFalse(PlysApi(store).restore())
+        assertFalse(api.accounts.single().current)
+    }
+
+    @Test fun `signing out of another account leaves the one in use open`() = runBlocking {
+        loginTwice()
+        json("{}")
+        api.logout(api.accounts[0])
+        assertEquals("""{"refreshToken":"refresh-a1"}""", server.takeRequest().body.readUtf8())
+        assertTrue(api.signedIn)
+        assertEquals(listOf("refresh-b1"), tokens())
+        assertTrue(api.accounts.single().current)
+    }
+
+    @Test fun `signing in again to an account replaces its session`() = runBlocking {
+        loginTwice()
+        json("""{"needsSetup":false}""")
+        json(session("ana", "Ana", "a2"))
+        api.login(server.url("/").toString(), "ana", "password")
+        assertEquals(listOf("refresh-a2", "refresh-b1"), tokens())
+        assertEquals(listOf(true, false), api.accounts.map { it.current })
+    }
+
+    @Test fun `a session saved without its user becomes an account`() = runBlocking {
+        store.value = StoredSession(server.url("/").toString(), "refresh-a1")
+        json(session("ana", "Ana", "a2"))
+        assertTrue(api.restore())
+        assertEquals("Ana", api.accounts.single().name)
+        assertEquals("ana", store.accounts.sessions.single().user?.id)
     }
 
     @Test fun `a TMDB saga is listed by release with the preferred metadata language and normalized sources`() = runBlocking {
@@ -798,14 +910,18 @@ class PlysApiTest {
     }
 
     private class MemoryStore : SessionStore {
-        var value: StoredSession? = null
+        var accounts = SavedAccounts()
         var failWrites = false
-        override fun read() = value
+        /** The session in use, without its user, as a version that only kept one saved it. */
+        var value: StoredSession?
+            get() = accounts.currentSession?.copy(user = null)
+            set(session) { accounts = if (session == null) SavedAccounts() else SavedAccounts(listOf(session), 0) }
+        override fun read() = accounts
         override fun server() = value?.server ?: ""
-        override fun save(session: StoredSession) {
+        override fun save(accounts: SavedAccounts) {
             if (failWrites) throw ClientException(Failure.STORAGE)
-            value = session
+            this.accounts = accounts
         }
-        override fun clear() { value = null }
+        override fun clear() { accounts = SavedAccounts() }
     }
 }

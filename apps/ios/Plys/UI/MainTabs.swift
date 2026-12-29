@@ -52,7 +52,8 @@ struct MainTabs: View {
     }
 }
 
-/// The web header: the brand, the AirPlay button, and a menu holding sign out and the server and client versions.
+/// The web header: the brand, the AirPlay button, and the avatar of the user, which opens a menu holding sign out and the
+/// server and client versions.
 struct TopBar: ToolbarContent {
     @Environment(AppModel.self) private var model
 
@@ -68,7 +69,8 @@ struct TopBar: ToolbarContent {
                 }
                 Button(L("sign_out"), systemImage: "rectangle.portrait.and.arrow.right") { Task { await model.logout() } }
             } label: {
-                Image(systemName: "ellipsis.circle").foregroundStyle(Plys.text)
+                if let user = model.user { Avatar(user: user, size: 30) }
+                else { Image(systemName: "ellipsis.circle").foregroundStyle(Plys.text) }
             }
             .accessibilityLabel(L("menu"))
         }

@@ -91,6 +91,12 @@
     <string name="password">Mot de passe</string>
     <string name="sign_in">Connexion</string>
     <string name="sign_out">Déconnexion</string>
+    <string name="accounts">Comptes</string>
+    <string name="choose_account">Choisissez un compte</string>
+    <string name="add_account">Ajouter un compte</string>
+    <string name="sign_out_account">Déconnecter %1$s</string>
+    <string name="account_menu">%1$s, changer de compte</string>
+    <string name="account_current">Compte actuel</string>
     <string name="http_warning">HTTP non chiffré : réseau local sûr uniquement. Préférez HTTPS.</string>
     <string name="libraries">Bibliothèques</string>
     <string name="empty">Aucun contenu disponible.</string>

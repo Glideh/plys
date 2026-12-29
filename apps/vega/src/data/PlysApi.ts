@@ -2,7 +2,7 @@ import {version} from '../../package.json';
 import {ClientError} from './errors';
 import type {DeviceLogin, ServerRef, Session, TrackRules, User} from './models';
 import {serverOrigin} from './serverAddress';
-import type {SessionStore} from './sessionStore';
+import {NO_ACCOUNTS, withOpened, withoutToken, type SessionStore, type StoredSession} from './sessionStore';
 
 /** Sent with every API request; the server names the platform of playback sessions from it. */
 export const USER_AGENT = `Plys-Vega/${version}`;
@@ -25,12 +25,33 @@ interface OpenSession extends Session {
 
 type Json = Record<string, unknown>;
 
+/** An account as the screens show it. */
+export interface Account {
+  key: string;
+  server: string;
+  name: string;
+  avatar: string | null;
+  /** The account in use. */
+  current: boolean;
+}
+
+const keyOf = ({server, user}: StoredSession) => `${server} ${user?.id ?? ''}`;
+
+/** The avatar is public, like posters; its date changes the address when the user picks another one. */
+const avatarOf = ({server, user}: StoredSession) =>
+  user?.avatarUpdatedAt
+    ? `${server}/api/v1/images/avatars/${user.id}?v=${encodeURIComponent(user.avatarUpdatedAt)}`
+    : null;
+
 export class PlysApi {
   private session: OpenSession | null = null;
   private lastServer = '';
   /** Tokens for the paired servers, by server id. */
   private peerTokens = new Map<string, {token: string; expiresAt: number}>();
   private rotation: Promise<void> | null = null;
+  /** The accounts of this device, the source of what `store` keeps. */
+  private saved = NO_ACCOUNTS;
+  private writing: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly store: SessionStore,
@@ -46,9 +67,21 @@ export class PlysApi {
     return this.lastServer;
   }
 
-  /** Reopens the saved session; false without one. A network failure keeps it for another try. */
+  /** The accounts signed in on this device, in the order they were added. */
+  get accounts(): Account[] {
+    return this.saved.sessions.map((stored, index) => ({
+      key: keyOf(stored),
+      server: stored.server,
+      name: stored.user?.name ?? stored.server.replace(/^https?:\/\//, ''),
+      avatar: avatarOf(stored),
+      current: !!this.session && index === this.saved.current,
+    }));
+  }
+
+  /** Reopens the session in use; false without one. A network failure keeps it for another try. */
   async restore(): Promise<boolean> {
-    const stored = await this.storage(() => this.store.read());
+    this.saved = await this.storage(() => this.store.read());
+    const stored = this.storedInUse;
     if (!stored) {
       return false;
     }
@@ -56,6 +89,22 @@ export class PlysApi {
     this.lastServer = server;
     await this.open(server, await this.refresh(server, stored.refreshToken));
     return true;
+  }
+
+  /** Uses another account of this device. The one in use stays open when the other one cannot be. */
+  async switchAccount({key}: Account): Promise<void> {
+    // The token of the account may be the one being renewed, when the user has just left it.
+    await this.rotation?.catch(() => {});
+    const stored = this.saved.sessions.find((session) => keyOf(session) === key);
+    if (!stored) {
+      throw new ClientError('session');
+    }
+    const session = await this.refresh(stored.server, stored.refreshToken);
+    await this.open(stored.server, session);
+  }
+
+  private get storedInUse(): StoredSession | undefined {
+    return this.saved.current === null ? undefined : this.saved.sessions[this.saved.current];
   }
 
   async login(server: string, username: string, password: string): Promise<void> {
@@ -121,17 +170,31 @@ export class PlysApi {
     return true;
   }
 
-  /** Forgets the session on this device, even when the server cannot be told to revoke it. */
-  async logout(): Promise<void> {
+  /**
+   * Forgets the session of `account`, or of the one in use, even when the server cannot be told to revoke it. The other
+   * accounts stay signed in, and none of them is opened.
+   */
+  async logout(account?: Account): Promise<void> {
     // A rotation under way would leave a newer token alive on the server.
     await this.rotation?.catch(() => {});
-    const session = this.session;
-    this.session = null;
+    const inUse = this.storedInUse;
+    const stored = account ? this.saved.sessions.find((session) => keyOf(session) === account.key) : inUse;
+    const open = !!this.session && stored === inUse;
+    if (!account || stored === inUse) {
+      this.session = null;
+    }
     try {
-      await this.storage(() => this.store.clear());
+      if (stored) {
+        this.saved = withoutToken(this.saved, stored.refreshToken);
+      }
+      await this.write();
     } finally {
-      if (session) {
-        await this.revoke(session.server, session.refreshToken).catch(() => {});
+      if (stored) {
+        const revoked = this.revoke(stored.server, stored.refreshToken).catch(() => {});
+        // The server of a session that is not open may be gone: do not make the user wait for it.
+        if (open) {
+          await revoked;
+        }
       }
     }
   }
@@ -178,7 +241,7 @@ export class PlysApi {
       reply = await send(after.accessToken);
       if (reply.status === 401) {
         if (this.session === after) {
-          await this.forget();
+          await this.forget(after.refreshToken);
         }
         throw new ClientError('session', 401);
       }
@@ -232,10 +295,19 @@ export class PlysApi {
       throw new ClientError('session');
     }
     const next = await this.refresh(current.server, current.refreshToken);
-    // Signed in elsewhere meanwhile: the new session must not be replaced by the old one.
-    if (this.session === current) {
+    // Not compared as objects: learning track rules replaces the session.
+    if (this.session?.refreshToken === current.refreshToken) {
       await this.open(current.server, next);
+      return;
     }
+    // Another account was opened meanwhile: it stays in use, but this one must not keep a token already used.
+    this.saved = {
+      ...this.saved,
+      sessions: this.saved.sessions.map((stored) =>
+        stored.refreshToken === current.refreshToken ? {...stored, refreshToken: next.refreshToken} : stored,
+      ),
+    };
+    await this.write();
   }
 
   private async refresh(server: string, refreshToken: string): Promise<Session> {
@@ -243,7 +315,7 @@ export class PlysApi {
       return asSession(await this.publicRequest(server, 'auth/refresh', {refreshToken}));
     } catch (error) {
       if (error instanceof ClientError && error.status === 401) {
-        await this.forget();
+        await this.forget(refreshToken);
         throw new ClientError('session', 401);
       }
       throw error;
@@ -254,19 +326,38 @@ export class PlysApi {
     if (this.session?.user.id !== session.user.id || this.session.server !== server) {
       this.peerTokens.clear();
     }
+    const {id, displayName, username, avatarUpdatedAt} = session.user;
     this.session = {...session, server};
     this.lastServer = server;
+    this.saved = withOpened(this.saved, {
+      server,
+      refreshToken: session.refreshToken,
+      user: {id, name: displayName || username, avatarUpdatedAt},
+    });
     try {
-      await this.storage(() => this.store.save({server, refreshToken: session.refreshToken}));
+      await this.write();
     } catch (error) {
-      await this.forget();
+      await this.forget(session.refreshToken);
       throw error;
     }
   }
 
-  private async forget(): Promise<void> {
-    this.session = null;
-    await this.storage(() => this.store.clear());
+  /** Drops the account that holds a token no longer valid, and closes it when it is in use. */
+  private async forget(refreshToken: string): Promise<void> {
+    if (this.session?.refreshToken === refreshToken) {
+      this.session = null;
+    }
+    this.saved = withoutToken(this.saved, refreshToken);
+    await this.write();
+  }
+
+  /** Writes the accounts one after the other: an older list must not replace a newer one. */
+  private write(): Promise<void> {
+    const result = this.writing.then(() =>
+      this.storage(() => (this.saved.sessions.length ? this.store.save(this.saved) : this.store.clear())),
+    );
+    this.writing = result.catch(() => {});
+    return result;
   }
 
   private async storage<T>(action: () => Promise<T>): Promise<T> {

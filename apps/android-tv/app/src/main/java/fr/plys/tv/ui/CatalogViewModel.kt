@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import fr.plys.tv.data.personCatalogQuery
 import fr.plys.tv.data.CastMember
 import fr.plys.tv.PlysApplication
+import fr.plys.tv.data.Account
 import fr.plys.tv.data.ClientException
 import fr.plys.tv.data.DeviceLogin
 import fr.plys.tv.data.Failure
@@ -39,6 +40,8 @@ sealed interface Screen {
     /** Shown at launch while a stored session is restored, so a signed-in user never sees the sign-in form. */
     data object Splash : Screen
     data object Login : Screen
+    /** The accounts of this device: to switch between them, sign out of one or add another. */
+    data object Accounts : Screen
     data object Libraries : Screen
     data class Home(val data: HomeResponse, val navigation: HomeNavigation = HomeNavigation()) : Screen
     data class Watchlist(val data: WatchlistResponse) : Screen
@@ -98,13 +101,17 @@ data class CatalogState(
     val search: SearchState = SearchState(),
     /** The search entry of the rail was selected: the search page focuses its field and opens the keyboard. */
     val searchFocusRequested: Boolean = false,
-    /** Searches validated on the search page, most recent first, kept on this device between sessions. */
+    /** Searches validated by the account in use, most recent first, kept on this device between sessions. */
     val searchHistory: List<String> = emptyList(),
     /** Version of the signed-in server, empty until it answered. */
     val serverVersion: String = "",
     /** A sign-in waiting for a phone to approve it: the sign-in screen shows its code and QR code. */
     val phoneLogin: DeviceLogin? = null,
-)
+    /** The accounts signed in on this device, the one in use included. */
+    val accounts: List<Account> = emptyList(),
+) {
+    val account: Account? get() = accounts.find { it.current }
+}
 
 private const val RECENT_ITEMS = 20
 private const val SEARCH_DEBOUNCE_MS = 350L
@@ -114,7 +121,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
     val updater = (application as PlysApplication).updater
     private val watchNext = (application as PlysApplication).watchNext
     private val searchHistoryStore = SearchHistoryStore(application)
-    private val mutableState = MutableStateFlow(CatalogState(searchHistory = searchHistoryStore.read()))
+    private val mutableState = MutableStateFlow(CatalogState())
     val state = mutableState.asStateFlow()
     private val history = mutableListOf<Screen>()
     private var retryAction: suspend () -> Unit = { restore() }
@@ -155,7 +162,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
 
     private suspend fun restore() {
         if (!api.signedIn && !api.restore()) {
-            mutableState.value = mutableState.value.copy(screen = Screen.Login)
+            showSignedOut()
             return
         }
         loadHome()
@@ -180,16 +187,15 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
     fun login(server: String, username: String, password: String) = perform(retryable = false) {
         savedState["loginServer"] = server
         cancelPhoneLogin()
-        resetForSignIn()
+        val previous = mutableState.value.account
         api.login(server, username, password)
-        loadHome()
+        enterAccount(previous)
     }
 
     /** Shows a code and a QR code, then waits for a signed-in phone to approve the sign-in. */
     fun loginWithPhone(server: String) = perform(retryable = false) {
         savedState["loginServer"] = server
         cancelPhoneLogin()
-        resetForSignIn()
         val login = api.startDeviceLogin(server)
         mutableState.value = mutableState.value.copy(phoneLogin = login)
         phoneLoginJob = viewModelScope.launch { waitForPhone(login) }
@@ -219,21 +225,64 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
             return
         }
         phoneLoginJob = null
+        val previous = mutableState.value.account
         mutableState.value = mutableState.value.copy(phoneLogin = null)
-        perform(retryable = false) { loadHome() }
+        perform(retryable = false) { enterAccount(previous) }
     }
 
-    private fun resetForSignIn() {
+    /** Opens the home of the account just signed in to, without anything of the [previous] one. */
+    private suspend fun enterAccount(previous: Account?) {
+        if (previous != null) watchNext.clear()
         countsJob?.cancel()
         clearSearch()
-        mutableState.value = mutableState.value.copy(libraries = emptyList(), catalogCounts = emptyMap(), recent = emptyMap(), serverVersion = "")
         clearCatalogState()
+        history.clear()
+        // From here on the account is open: a failure is one of its home, which can be tried again.
+        retryAction = { loadHome() }
+        mutableState.value = mutableState.value.withAccounts().copy(screen = Screen.Home(HomeResponse()), canRetry = true,
+            libraries = emptyList(), catalogCounts = emptyMap(), recent = emptyMap(), serverVersion = "")
+        loadHome()
+    }
+
+    /** Without an account in use: the other accounts of this device if any, the sign-in form otherwise. */
+    private fun showSignedOut() {
+        history.clear()
+        val state = mutableState.value.withAccounts()
+        mutableState.value = state.copy(screen = if (state.accounts.isEmpty()) Screen.Login else Screen.Accounts)
+    }
+
+    /** The accounts as they are now, always with the search history of the one in use: nobody sees that of another. */
+    private fun CatalogState.withAccounts(): CatalogState {
+        val state = copy(accounts = api.accounts)
+        return state.copy(searchHistory = state.account?.let(searchHistoryStore::read).orEmpty())
+    }
+
+    fun openAccounts() {
+        if (mutableState.value.loading || mutableState.value.screen == Screen.Accounts) return
+        navigate(Screen.Accounts)
+        mutableState.value = mutableState.value.copy(error = null)
+    }
+
+    /** The sign-in form for one more account; back returns to the accounts, and the one in use stays open meanwhile. */
+    fun addAccount() {
+        if (mutableState.value.loading) return
+        navigate(Screen.Login)
+        mutableState.value = mutableState.value.copy(error = null)
+    }
+
+    fun switchAccount(account: Account) {
+        if (account.current) return home()
+        perform(retryable = false) {
+            val previous = mutableState.value.account
+            api.switchAccount(account)
+            enterAccount(previous)
+        }
     }
 
     private suspend fun loadHome(previous: Screen.Home? = null) {
         countsJob?.cancel()
         refreshLibraries()
-        if (previous == null) mutableState.value = mutableState.value.copy(screen = Screen.Home(HomeResponse()))
+        if (previous == null) mutableState.value = mutableState.value.withAccounts().copy(screen = Screen.Home(HomeResponse()))
         try {
             val data = api.home()
             watchNext.publish(data)
@@ -317,8 +366,8 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
                 mutableState.value = mutableState.value.copy(search = mutableState.value.search.copy(result = result, loading = false))
             } catch (error: ClientException) {
                 if (!api.signedIn) {
-                    history.clear()
-                    mutableState.value = mutableState.value.copy(screen = Screen.Login, error = error, search = SearchState())
+                    showSignedOut()
+                    mutableState.value = mutableState.value.copy(error = error, search = SearchState())
                 } else {
                     mutableState.value = mutableState.value.copy(search = mutableState.value.search.copy(error = error, loading = false))
                 }
@@ -342,7 +391,8 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
     fun removeSearch(term: String) = saveSearchHistory(withoutSearch(mutableState.value.searchHistory, term))
 
     private fun saveSearchHistory(history: List<String>) {
-        searchHistoryStore.save(history)
+        val account = mutableState.value.account ?: return
+        searchHistoryStore.save(account, history)
         mutableState.value = mutableState.value.copy(searchHistory = history)
     }
 
@@ -394,15 +444,20 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
 
     fun playWatchlistItem(item: WatchlistItem) = playItem(item.source.itemId.ifBlank { item.id }, item.source)
 
-    fun logout() = perform {
+    /** Signs out of [account], or of the one in use, without opening another one. */
+    fun logout(account: Account? = null) = perform(retryable = false) {
+        if (account != null && !account.current) {
+            api.logout(account)
+            if (!api.signedIn) showSignedOut()
+            return@perform
+        }
         countsJob?.cancel()
         clearSearch()
         mutableState.value = mutableState.value.copy(catalogCounts = emptyMap(), recent = emptyMap())
         api.logout()
         watchNext.clear()
         clearCatalogState()
-        history.clear()
-        mutableState.value = mutableState.value.copy(screen = Screen.Login)
+        showSignedOut()
     }
 
     fun openLibrary(library: Library) = perform {
@@ -625,7 +680,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
         mutableState.value = mutableState.value.copy(screen = screen, error = null)
         perform {
             val refreshed = when (screen) {
-                Screen.Splash, Screen.Login, Screen.Search -> screen
+                Screen.Splash, Screen.Login, Screen.Accounts, Screen.Search -> screen
                 is Screen.Home -> { loadHome(screen); mutableState.value.screen }
                 Screen.Libraries -> { refreshLibraries(); screen }
                 is Screen.Watchlist -> Screen.Watchlist(api.watchlist())
@@ -684,16 +739,18 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
                 action()
             } catch (error: ClientException) {
                 if (!api.signedIn) {
-                    history.clear()
-                    watchNext.clear()
-                    mutableState.value = mutableState.value.copy(screen = Screen.Login)
-                } else if (mutableState.value.screen == Screen.Login || mutableState.value.screen == Screen.Splash) {
+                    // A sign-in that failed stays on its form, from which back returns to the accounts.
+                    if (mutableState.value.screen != Screen.Login) {
+                        watchNext.clear()
+                        showSignedOut()
+                    }
+                } else if (mutableState.value.screen == Screen.Splash) {
                     retryAction = { restore() }
                     mutableState.value = mutableState.value.copy(screen = Screen.Home(HomeResponse()), canRetry = true)
                 }
                 mutableState.value = mutableState.value.copy(error = error)
             } finally {
-                if (generation == current) mutableState.value = mutableState.value.copy(loading = false)
+                if (generation == current) mutableState.value = mutableState.value.withAccounts().copy(loading = false)
             }
         }
     }

@@ -21,6 +21,35 @@ struct Poster: View {
     }
 }
 
+/// The web's `UserAvatar`: the picture of the user, or their initial without one and until it is loaded.
+struct Avatar: View {
+    let user: User
+    let size: CGFloat
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        ZStack {
+            Plys.surface700
+            if let path = user.avatarPath, let url = model.api.posterUrl(path) {
+                AsyncImage(url: url) { phase in
+                    // Original: a menu's label would otherwise tint the picture like a symbol.
+                    if let image = phase.image { image.renderingMode(.original).resizable().aspectRatio(contentMode: .fill) } else { initial }
+                }
+            } else {
+                initial
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+    }
+
+    private var initial: some View {
+        Text(user.name.trimmingCharacters(in: .whitespaces).prefix(1).uppercased())
+            .font(.system(size: size * 0.45, weight: .semibold))
+            .foregroundStyle(Plys.textStrong)
+    }
+}
+
 /// A poster (2:3) or a thumbnail (16:9) with its title, mirroring the web's `PosterCard`: rounded artwork, a watched
 /// check or the count of episodes left, and a resume bar. A long press offers to play it without opening it.
 struct PosterTile: View {

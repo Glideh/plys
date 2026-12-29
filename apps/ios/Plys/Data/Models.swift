@@ -18,13 +18,23 @@ struct User: Codable, Equatable {
     var autoplayNext: Bool
     /// Track rules learnt from the user's choices, on any device.
     var trackPreferences: TrackPreferences
+    var displayName: String
+    /// Only set when the user has an avatar; changes with it.
+    var avatarUpdatedAt: String?
 
-    init(id: String, username: String, locale: String = "en", autoplayNext: Bool = false, trackPreferences: TrackPreferences = TrackPreferences()) {
+    var name: String { displayName.isEmpty ? username : displayName }
+    /// The date changes the address, so that a new avatar replaces the one in cache.
+    var avatarPath: String? { avatarUpdatedAt.map { "/api/v1/images/avatars/\(id)?v=\($0)" } }
+
+    init(id: String, username: String, locale: String = "en", autoplayNext: Bool = false, trackPreferences: TrackPreferences = TrackPreferences(),
+         displayName: String = "", avatarUpdatedAt: String? = nil) {
         self.id = id
         self.username = username
         self.locale = locale
         self.autoplayNext = autoplayNext
         self.trackPreferences = trackPreferences
+        self.displayName = displayName
+        self.avatarUpdatedAt = avatarUpdatedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -34,6 +44,8 @@ struct User: Codable, Equatable {
         locale = try c.value(.locale, "")
         autoplayNext = try c.value(.autoplayNext, false)
         trackPreferences = try c.value(.trackPreferences, TrackPreferences())
+        displayName = try c.value(.displayName, "")
+        avatarUpdatedAt = try c.decodeIfPresent(String.self, forKey: .avatarUpdatedAt)
     }
 }
 

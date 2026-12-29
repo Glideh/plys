@@ -27,6 +27,8 @@ final class AppModel {
     var error: ClientError?
     var busy = false
     var serverVersion = ""
+    /// The signed-in user, whose avatar opens the menu.
+    var user: User?
     var libraries: [Library] = []
     var catalogCounts: [CatalogKind: CatalogCount] = [:]
     /// Latest additions of each kind, shown on the home screen.
@@ -96,6 +98,7 @@ final class AppModel {
         catalogCounts = [:]
         recent = [:]
         serverVersion = ""
+        user = nil
         paths = [:]
         tab = .home
         playback = nil
@@ -103,6 +106,7 @@ final class AppModel {
 
     /// The libraries, the counts and latest additions of each kind, and the server version.
     func refreshShared() async {
+        user = api.user
         do { libraries = try await api.libraries() } catch { handle(error, quiet: true) }
         refreshCatalogCounts()
         if let info = try? await api.serverInfo() { serverVersion = info.version }

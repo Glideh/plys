@@ -7,6 +7,12 @@ interface Messages {
   password: string;
   signIn: string;
   signOut: string;
+  signOutOf: string;
+  accounts: string;
+  accountMenu: string;
+  addAccount: string;
+  chooseAccount: string;
+  currentAccount: string;
   retry: string;
   loading: string;
   tagline: string;
@@ -119,6 +125,12 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     password: 'Password',
     signIn: 'Sign in',
     signOut: 'Sign out',
+    signOutOf: 'Sign out {name}',
+    accounts: 'Accounts',
+    accountMenu: '{name}, switch account',
+    addAccount: 'Add an account',
+    chooseAccount: 'Choose an account',
+    currentAccount: 'Current account',
     retry: 'Retry',
     loading: 'Loading…',
     tagline: 'Your videos, simply',
@@ -243,6 +255,12 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     password: 'Mot de passe',
     signIn: 'Connexion',
     signOut: 'Déconnexion',
+    signOutOf: 'Déconnecter {name}',
+    accounts: 'Comptes',
+    accountMenu: '{name}, changer de compte',
+    addAccount: 'Ajouter un compte',
+    chooseAccount: 'Choisissez un compte',
+    currentAccount: 'Compte actuel',
     retry: 'Réessayer',
     loading: 'Chargement…',
     tagline: 'Vos vidéos, simplement',
@@ -367,6 +385,12 @@ const messages: Record<'en' | 'fr' | 'pt-BR', Messages> = {
     password: 'Senha',
     signIn: 'Entrar',
     signOut: 'Sair',
+    signOutOf: 'Desconectar {name}',
+    accounts: 'Contas',
+    accountMenu: '{name}, trocar de conta',
+    addAccount: 'Adicionar uma conta',
+    chooseAccount: 'Escolha uma conta',
+    currentAccount: 'Conta atual',
     retry: 'Tentar novamente',
     loading: 'Carregando…',
     tagline: 'Seus vídeos, simplesmente',

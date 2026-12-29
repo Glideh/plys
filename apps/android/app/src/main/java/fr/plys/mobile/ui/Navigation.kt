@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -36,16 +38,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import fr.plys.mobile.BuildConfig
 import fr.plys.mobile.R
 import fr.plys.mobile.cast.CastManager
 import fr.plys.mobile.data.CatalogKind
+import fr.plys.mobile.data.PlysApi
+import fr.plys.mobile.data.User
 import fr.plys.mobile.update.UpdateFailure
 import fr.plys.mobile.update.UpdateState
 
@@ -98,11 +108,14 @@ private fun androidx.compose.foundation.layout.RowScope.NavItem(icon: ImageVecto
 }
 
 /**
- * The web header: the brand, the cast button, and a menu holding what the TV's rail kept at its bottom (an available update, sign out
+ * The web header: the brand, the cast button, and the avatar of the user, which opens a menu holding what the TV's rail kept at its bottom (an available update, sign out
  * and the server and client versions).
  */
 @Composable
-fun TopBar(serverVersion: String, update: UpdateState, cast: CastManager, installUpdate: () -> Unit, signOut: () -> Unit, modifier: Modifier = Modifier) {
+fun TopBar(
+    user: User?, api: PlysApi, serverVersion: String, update: UpdateState, cast: CastManager, installUpdate: () -> Unit, signOut: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(modifier.fillMaxWidth().background(Plys.Surface950).statusBarsPadding().height(56.dp).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Brand(Modifier.weight(1f), markSize = 30.dp)
@@ -113,8 +126,9 @@ fun TopBar(serverVersion: String, update: UpdateState, cast: CastManager, instal
                 // A badge keeps an available update noticeable while the menu is closed, and screen readers announce it.
                 val pending = update != UpdateState.None
                 BadgedBox(badge = { if (pending) Badge(containerColor = Plys.Accent400) }) {
-                    Icon(Icons.Outlined.MoreVert, tint = Plys.Text,
-                        contentDescription = stringResource(if (pending) R.string.menu_update_available else R.string.menu))
+                    val description = stringResource(if (pending) R.string.menu_update_available else R.string.menu)
+                    if (user == null) Icon(Icons.Outlined.MoreVert, tint = Plys.Text, contentDescription = description)
+                    else Avatar(user, api, 32.dp, Modifier.semantics { contentDescription = description })
                 }
             }
             DropdownMenu(open, onDismissRequest = { open = false }, containerColor = Plys.Surface800) {
@@ -143,6 +157,20 @@ fun TopBar(serverVersion: String, update: UpdateState, cast: CastManager, instal
                 )
             }
         }
+    }
+}
+
+/** The web's `UserAvatar`: the picture of the user, or their initial without one and until it is loaded. */
+@Composable
+private fun Avatar(user: User, api: PlysApi, size: Dp, modifier: Modifier = Modifier) {
+    val url = remember(user.avatarPath) { user.avatarPath?.let { runCatching { api.mediaUrl(it) }.getOrNull() } }
+    var loaded by remember(url) { mutableStateOf(false) }
+    Box(modifier.size(size).clip(CircleShape).background(Plys.Surface700), contentAlignment = Alignment.Center) {
+        // The menu button already names itself: the initial is a picture, not a text to read out.
+        if (!loaded) Text(user.name.trim().take(1).uppercase().ifEmpty { "?" }, style = MaterialTheme.typography.titleSmall,
+            color = Plys.TextStrong, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
+        if (url != null) AsyncImage(url, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+            onSuccess = { loaded = true })
     }
 }
 

@@ -124,7 +124,7 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
     val edgeToEdge = detail || state.screen is Screen.Catalog || state.screen is Screen.Home || state.screen == Screen.Search
     val update by model.updater.state.collectAsStateWithLifecycle()
     Column(modifier) {
-        if (!detail) TopBar(state.serverVersion, update, model.cast, model.updater::install, model::logout)
+        if (!detail) TopBar(state.user, model.api, state.serverVersion, update, model.cast, model.updater::install, model::logout)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize().padding(horizontal = if (edgeToEdge) 0.dp else FocusGutter)) {
                 state.error?.let {

@@ -25,7 +25,7 @@ Plys Android TV app (`../android-tv/`) and offers the same features, laid out fo
 The app stays in portrait for now; the player rotates freely. The orientation is decided in one place
 (`app/src/main/java/fr/plys/mobile/ui/Orientation.kt`) and the layouts adapt to their width, so landscape can be
 enabled later. Navigation uses a bottom bar (home, search, movies, series, watchlist); "Other" videos are opened
-from the home's library tiles. Sign out, the versions and an available update are in the top bar's menu.
+from the home's library tiles. Sign out, the versions and an available update are in the menu opened by the user's avatar, in the top bar.
 
 Requires Android 8.0 (API 26) or newer and a running Plys server. Initialize the server and create an account
 through the web client first, then sign in with the server's root URL. HTTP should only be used on a trusted local

@@ -4,6 +4,8 @@ export interface User {
   id: string;
   username: string;
   displayName: string;
+  /** Only set when the user has an avatar; changes with it. */
+  avatarUpdatedAt?: string;
   locale: string;
   trackPreferences?: TrackPreferences;
   /** Start the next episode when one ends. */

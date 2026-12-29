@@ -86,13 +86,19 @@ reached with the remote must use it. From the content, Left always enters the me
 
 ## Session
 
-`modules/vault/` is a native module (C++ TurboModule) that keeps one secret, the server address and the refresh token:
+Several accounts can stay signed in, on the same server or on different ones. The entry with the avatar, above "Sign out" in
+the menu, opens their list (`AccountList`), to switch, add one or sign out of any of them. It is also shown after signing out
+when other accounts remain. `PlysApi` holds the accounts and writes them after each change. The server revokes a session whose
+refresh token is used twice: a token renewed for an account that the user has just left is saved too.
+
+`modules/vault/` is a native module (C++ TurboModule) that keeps one secret, the server address and the refresh token of each
+account, with the name shown in the list:
 
 - an AES-256-GCM key, not exportable, is generated in the KeyVault of the device;
 - the encrypted secret is in the private storage of the app, `/data/session.bin`, replaced atomically;
-- signing out deletes the file, then the key.
+- signing out of the last account deletes the file, then the key.
 
-When the KeyVault fails, `VaultSessionStore` keeps the session in memory until the app closes, and logs `The session is not
+When the KeyVault fails, `VaultSessionStore` keeps the accounts in memory until the app closes, and logs `The session is not
 saved` with the step that failed. The token is never written unencrypted.
 
 **The KeyVault itself has never run.** In the simulator of SDK 2.0.15159, Amazon's `libcrypto_component_keyvault.so` cannot be

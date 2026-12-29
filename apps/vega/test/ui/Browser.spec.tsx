@@ -36,7 +36,15 @@ async function open(extra: Record<string, Handler> = {}) {
   const api = new PlysApi(new MemorySessionStore(), server.http);
   await api.login(SERVER, 'ana', 'secret');
   const onSessionLost = jest.fn();
-  render(<Browser api={api} onSessionLost={onSessionLost} onSignOut={jest.fn()} />);
+  render(
+    <Browser
+      api={api}
+      onAccountsChanged={jest.fn()}
+      onAddAccount={jest.fn()}
+      onSessionLost={onSessionLost}
+      onSignOut={jest.fn()}
+    />,
+  );
   await act(async () => {});
   return {...server, onSessionLost};
 }

@@ -5,6 +5,7 @@ import {Text, type StyleProp, type TextStyle} from 'react-native';
 const ICONS = {
   back: 0xe5c4,
   check: 0xe5ca,
+  chevronRight: 0xe5cc,
   close: 0xe5cd,
   done: 0xe876,
   down: 0xe313,
@@ -17,6 +18,7 @@ const ICONS = {
   movie: 0xe02c,
   password: 0xf042,
   pause: 0xe034,
+  personAdd: 0xe7fe,
   play: 0xe037,
   qrCode: 0xe00a,
   refresh: 0xe5d5,

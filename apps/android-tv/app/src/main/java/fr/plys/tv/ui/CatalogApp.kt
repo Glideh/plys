@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -91,6 +92,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
@@ -126,6 +128,18 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
     if (state.screen == Screen.Login) {
         Box(modifier) {
             state.phoneLogin?.let { PhoneLogin(model, it) } ?: Login(model, state)
+            if (state.loading) BusyIndicator(Modifier.align(Alignment.TopEnd))
+        }
+        return
+    }
+    // Without an account in use there is nothing to navigate to: no rail, like the sign-in form.
+    if (state.screen == Screen.Accounts && state.account == null) {
+        Box(modifier) {
+            SignInCard(560.dp) {
+                Text(stringResource(R.string.choose_account), style = MaterialTheme.typography.bodyLarge, color = Plys.Muted)
+                state.error?.let { Text(LocalContext.current.errorMessage(it), color = Plys.Error, style = MaterialTheme.typography.bodyMedium) }
+                AccountList(state.accounts, model)
+            }
             if (state.loading) BusyIndicator(Modifier.align(Alignment.TopEnd))
         }
         return
@@ -190,6 +204,12 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
                                 }
                             }
                         }
+                        Screen.Accounts -> key("accounts") {
+                            Column(Modifier.width(620.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(stringResource(R.string.accounts), style = MaterialTheme.typography.headlineMedium)
+                                AccountList(state.accounts, model)
+                            }
+                        }
                         is Screen.Watchlist -> key("watchlist") { WatchlistScreen(screen, model) }
                         is Screen.Catalog -> key(screen.query.kind, screen.query.libraryId) { CatalogScreen(screen, model, state.libraries) }
                         is Screen.Detail -> key(screen.source?.serverId, screen.item.id) { DetailScreen(screen, model) }
@@ -199,7 +219,8 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
         }
         val update by model.updater.state.collectAsStateWithLifecycle()
         SideRail(section, state.serverVersion, focusMemory::restore, Modifier.align(Alignment.CenterStart), content, home = model::home, search = model::openSearch,
-            watchlist = model::openWatchlist, openKind = model::openKind, signOut = model::logout, update = update, installUpdate = model.updater::install)
+            watchlist = model::openWatchlist, openKind = model::openKind, signOut = { model.logout() }, update = update, installUpdate = model.updater::install,
+            account = state.account, accounts = model::openAccounts)
         if (state.loading) BusyIndicator(Modifier.align(Alignment.TopEnd).zIndex(2f))
     }
 }
@@ -231,6 +252,29 @@ fun EmptyState(message: String, modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth().border(1.dp, Plys.Surface600, Plys.Card).padding(32.dp))
 }
 
+@Composable
+private fun SignInBackground(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(
+        listOf(Plys.Accent600.copy(alpha = 0.18f), Plys.Surface950), radius = 1400f)), contentAlignment = Alignment.Center) {
+        content()
+    }
+}
+
+/** A panel of the signed-out app, under the brand. */
+@Composable
+private fun SignInCard(width: Dp, content: @Composable ColumnScope.() -> Unit) {
+    SignInBackground {
+        Column(
+            Modifier.padding(vertical = 20.dp).width(width).background(Plys.Surface900.copy(alpha = 0.85f), Plys.Large).border(1.dp, Plys.Hairline, Plys.Large)
+                .padding(horizontal = 40.dp, vertical = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Brand()
+            content()
+        }
+    }
+}
+
 /** The web's sign-in card, centred on the brand: one column of fields, the remote moves down through them. */
 @Composable
 private fun Login(model: CatalogViewModel, state: CatalogState) {
@@ -243,8 +287,7 @@ private fun Login(model: CatalogViewModel, state: CatalogState) {
     var username by rememberSaveable { mutableStateOf("") }
     // Do not put credentials into saved instance state.
     var password by remember { mutableStateOf("") }
-    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(
-        listOf(Plys.Accent600.copy(alpha = 0.18f), Plys.Surface950), radius = 1400f)), contentAlignment = Alignment.Center) {
+    SignInBackground {
         Column(
             Modifier.width(560.dp).background(Plys.Surface900.copy(alpha = 0.85f), Plys.Large).border(1.dp, Plys.Hairline, Plys.Large)
                 .verticalScroll(rememberScrollState()).padding(horizontal = 40.dp, vertical = 32.dp),
@@ -352,8 +395,7 @@ private fun LoginField(
 @Composable
 private fun PhoneLogin(model: CatalogViewModel, login: DeviceLogin) {
     BackHandler { model.cancelPhoneLogin() }
-    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(
-        listOf(Plys.Accent600.copy(alpha = 0.18f), Plys.Surface950), radius = 1400f)), contentAlignment = Alignment.Center) {
+    SignInBackground {
         Column(
             Modifier.width(820.dp).background(Plys.Surface900.copy(alpha = 0.85f), Plys.Large).border(1.dp, Plys.Hairline, Plys.Large)
                 .padding(horizontal = 40.dp, vertical = 32.dp),

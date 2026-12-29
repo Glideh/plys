@@ -88,6 +88,7 @@ final class PlysApi {
     private var filterCache: [String: (Date, FilterOptions)] = [:]
 
     var signedIn: Bool { session != nil }
+    var user: User? { session?.user }
     var savedServer: String { store.server }
     /// The signed-in user's preference, as the server last returned it.
     var autoplayNext: Bool { session?.user.autoplayNext ?? false }

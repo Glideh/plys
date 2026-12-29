@@ -3,6 +3,8 @@ import {BackHandler, StyleSheet, View} from 'react-native';
 import {Catalog} from '../data/Catalog';
 import type {ClientError} from '../data/errors';
 import type {PlysApi} from '../data/PlysApi';
+import {t} from '../i18n';
+import {AccountList} from './AccountList';
 import {CatalogScreen} from './CatalogScreen';
 import {DetailScreen} from './DetailScreen';
 import {FilterPickerScreen} from './FilterPickerScreen';
@@ -14,7 +16,8 @@ import {PlayerScreen} from './PlayerScreen';
 import {SearchScreen} from './SearchScreen';
 import {NavigationContext, type Screen} from './navigation';
 import {WatchlistScreen} from './WatchlistScreen';
-import {color} from './theme';
+import {Text} from './Text';
+import {color, GUTTER} from './theme';
 
 interface Entry {
   key: number;
@@ -23,16 +26,23 @@ interface Entry {
 
 /** The menu entry of a screen; a title opened from Home stays in Home. */
 const sectionOf = (screen: Screen) =>
-  screen.name === 'catalog' ? screen.kind : ['search', 'watchlist'].includes(screen.name) ? screen.name : 'home';
+  screen.name === 'catalog'
+    ? screen.kind
+    : ['search', 'watchlist', 'accounts'].includes(screen.name)
+    ? screen.name
+    : 'home';
 
 interface Props {
   api: PlysApi;
   onSignOut: () => void;
+  onAddAccount: () => void;
+  /** The accounts of the device, or the one in use, may have changed. */
+  onAccountsChanged: () => void;
   onSessionLost: (error: ClientError) => void;
 }
 
 /** The signed-in app: a menu, and a stack of screens that Back goes down. Home is always at its bottom. */
-export const Browser = ({api, onSignOut, onSessionLost}: Props) => {
+export const Browser = ({api, onSignOut, onAddAccount, onAccountsChanged, onSessionLost}: Props) => {
   const catalog = useMemo(() => new Catalog(api), [api]);
   const nextKey = useRef(1);
   const [stack, setStack] = useState<Entry[]>([{key: 0, screen: {name: 'home'}}]);
@@ -106,6 +116,19 @@ export const Browser = ({api, onSignOut, onSessionLost}: Props) => {
               )}
               {screen.name === 'search' && <SearchScreen />}
               {screen.name === 'watchlist' && <WatchlistScreen />}
+              {screen.name === 'accounts' && (
+                <View style={styles.accounts}>
+                  <Text accessibilityRole="header" style={styles.title}>
+                    {t.accounts}
+                  </Text>
+                  <AccountList
+                    api={api}
+                    onAdd={onAddAccount}
+                    onChanged={onAccountsChanged}
+                    onCurrent={() => openSection({name: 'home'})}
+                  />
+                </View>
+              )}
               {screen.name === 'detail' && <DetailScreen item={screen.item} />}
               {screen.name === 'player' && (
                 <PlayerScreen
@@ -120,7 +143,14 @@ export const Browser = ({api, onSignOut, onSessionLost}: Props) => {
         </View>
         {/* Last, to unfold over the screens. */}
         {!playing && (
-          <Menu onClose={closeMenu} onOpen={openSection} onSignOut={onSignOut} ref={menu} section={section} />
+          <Menu
+            account={api.accounts.find(({current}) => current)}
+            onClose={closeMenu}
+            onOpen={openSection}
+            onSignOut={onSignOut}
+            ref={menu}
+            section={section}
+          />
         )}
       </View>
     </NavigationContext.Provider>
@@ -131,4 +161,6 @@ const styles = StyleSheet.create({
   browser: {flex: 1, backgroundColor: color.surface950},
   screens: {flex: 1, marginLeft: MENU_WIDTH},
   full: {marginLeft: 0},
+  accounts: {width: 620, gap: 14, paddingHorizontal: GUTTER, paddingTop: 20},
+  title: {color: color.textStrong, fontSize: 24, fontWeight: '700'},
 });

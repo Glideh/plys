@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Home
@@ -58,7 +60,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.tv.material3.LocalContentColor
@@ -66,6 +71,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import fr.plys.tv.BuildConfig
 import fr.plys.tv.R
+import fr.plys.tv.data.Account
 import fr.plys.tv.data.CatalogKind
 import fr.plys.tv.update.UpdateFailure
 import fr.plys.tv.update.UpdateState
@@ -74,7 +80,7 @@ import fr.plys.tv.update.UpdateState
 val RailWidth = 52.dp
 private val ExpandedRailWidth = 228.dp
 
-enum class Section { HOME, SEARCH, WATCHLIST, MOVIES, SERIES, OTHER, NONE }
+enum class Section { HOME, SEARCH, WATCHLIST, MOVIES, SERIES, OTHER, ACCOUNTS, NONE }
 
 /** The rail entry of a screen. */
 fun sectionOf(screen: Screen): Section = when (screen) {
@@ -82,6 +88,7 @@ fun sectionOf(screen: Screen): Section = when (screen) {
     Screen.Search -> Section.SEARCH
     is Screen.Watchlist -> Section.WATCHLIST
     is Screen.Catalog -> sectionOf(screen.query.kind)
+    Screen.Accounts -> Section.ACCOUNTS
     else -> Section.NONE
 }
 
@@ -103,7 +110,7 @@ fun sectionOf(kind: CatalogKind) = when (kind) {
 fun SideRail(
     current: Section, serverVersion: String, restoreFocus: () -> Boolean, modifier: Modifier = Modifier, content: FocusRequester? = null,
     home: () -> Unit, search: () -> Unit, watchlist: () -> Unit, openKind: (CatalogKind) -> Unit, signOut: () -> Unit,
-    update: UpdateState = UpdateState.None, installUpdate: () -> Unit = {},
+    update: UpdateState = UpdateState.None, installUpdate: () -> Unit = {}, account: Account? = null, accounts: () -> Unit = {},
 ) {
     var expanded by remember { mutableStateOf(false) }
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
@@ -163,6 +170,13 @@ fun SideRail(
             val versions = if (serverVersion.isEmpty()) client else "${stringResource(R.string.server_version, serverVersion)} · $client"
             Text(versions, style = MaterialTheme.typography.labelSmall, color = Plys.Subtle, maxLines = 1, softWrap = false,
                 modifier = Modifier.alpha(if (expanded) 1f else 0f).padding(start = 12.dp))
+            if (account != null) {
+                val selected = current == Section.ACCOUNTS
+                RailItem(account.name, stringResource(R.string.account_menu, account.name), selected, expanded,
+                    requesters.getValue(Section.ACCOUNTS), restoreFocus, opensMenu = true, onClick = accounts) {
+                    Avatar(account, 26.dp, Modifier.testTag("rail-avatar"), selected = selected)
+                }
+            }
             RailItem(Icons.AutoMirrored.Outlined.Logout, R.string.sign_out, false, expanded, requesters.getValue(Section.NONE), restoreFocus, signOut)
         }
     }
@@ -211,7 +225,17 @@ private fun RailItem(icon: ImageVector, label: Int, selected: Boolean, expanded:
 
 @Composable
 private fun RailItem(icon: ImageVector, text: String, selected: Boolean, expanded: Boolean, requester: FocusRequester, restoreFocus: () -> Boolean,
-    badge: Boolean = false, onClick: () -> Unit) {
+    badge: Boolean = false, onClick: () -> Unit) = RailItem(text, text, selected, expanded, requester, restoreFocus, onClick = onClick) { focused ->
+    Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp).testTag("rail-icon-${icon.name}"),
+        tint = if (!selected) LocalContentColor.current else if (focused) Plys.Accent600 else Plys.Accent400)
+    // A dot keeps the entry noticeable while the rail is folded to its icons.
+    if (badge) Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(Plys.Accent400, CircleShape))
+}
+
+/** [description] names the entry while the rail is folded; [opensMenu] draws the arrow of an entry that leads to more choices. */
+@Composable
+private fun RailItem(text: String, description: String, selected: Boolean, expanded: Boolean, requester: FocusRequester, restoreFocus: () -> Boolean,
+    opensMenu: Boolean = false, onClick: () -> Unit, image: @Composable BoxScope.(focused: Boolean) -> Unit) {
     PlysButton(
         onClick = onClick, transparent = true, shape = RoundedCornerShape(10.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
@@ -224,17 +248,13 @@ private fun RailItem(icon: ImageVector, text: String, selected: Boolean, expande
         // Resting content is light and focused content dark: the current section keeps an accent that reads on both.
         val focused = LocalContentColor.current != Plys.Text
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.requiredSize(20.dp)) {
-                Icon(icon, contentDescription = text.takeIf { !expanded },
-                    modifier = Modifier.size(20.dp).testTag("rail-icon-${icon.name}"),
-                    tint = if (!selected) LocalContentColor.current else if (focused) Plys.Accent600 else Plys.Accent400)
-                // A dot keeps the entry noticeable while the rail is folded to its icons.
-                if (badge) Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(Plys.Accent400, CircleShape))
-            }
+            Box(Modifier.requiredSize(20.dp).semantics { if (!expanded) contentDescription = description }) { image(focused) }
             if (expanded) {
                 Spacer(Modifier.width(12.dp))
                 Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                    maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (opensMenu) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(20.dp),
+                    tint = LocalContentColor.current)
             }
         }
     }

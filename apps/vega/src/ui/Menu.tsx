@@ -1,7 +1,9 @@
 import {useTVEventHandler, type HWEvent} from '@amazon-devices/react-native-kepler';
 import React, {useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
 import {Animated, BackHandler, StyleSheet, View} from 'react-native';
-import {t} from '../i18n';
+import type {Account} from '../data/PlysApi';
+import {fill, t} from '../i18n';
+import {Avatar} from './Avatar';
 import {Brand} from './Brand';
 import {Focusable, type Target} from './focus';
 import {Icon, type IconName} from './Icon';
@@ -35,6 +37,8 @@ interface Props {
   ref: React.Ref<MenuHandle>;
   /** Id of the current section. */
   section: string;
+  /** The account in use. */
+  account?: Account;
   onOpen: (screen: Screen) => void;
   onSignOut: () => void;
   /** Gives the focus back to the screen. */
@@ -45,7 +49,7 @@ interface Props {
  * A column of icons that unfolds over the screen, with its labels, while the user is in it. It is not mounted during
  * playback.
  */
-export const Menu = ({ref, section, onOpen, onSignOut, onClose}: Props) => {
+export const Menu = ({ref, section, account, onOpen, onSignOut, onClose}: Props) => {
   const inside = useRef(false);
   const lastKey = useRef(0);
   const [unfolded, setUnfolded] = useState(false);
@@ -133,6 +137,26 @@ export const Menu = ({ref, section, onOpen, onSignOut, onClose}: Props) => {
           />
         ))}
         <View style={styles.spacer} />
+        {account && (
+          <MenuItem
+            accessibilityLabel={fill(t.accountMenu, {name: account.name})}
+            current={section === 'accounts'}
+            id="menu-accounts"
+            image={
+              <Avatar
+                account={account}
+                size={26}
+                style={[styles.avatar, section === 'accounts' && styles.avatarCurrent]}
+              />
+            }
+            label={account.name}
+            onFocus={enter}
+            onPress={() => choose({name: 'accounts'})}
+            opensMenu
+            targetRef={section === 'accounts' ? currentItem : undefined}
+            unfolded={unfolded}
+          />
+        )}
         <MenuItem
           icon="logout"
           id="sign-out"
@@ -148,8 +172,14 @@ export const Menu = ({ref, section, onOpen, onSignOut, onClose}: Props) => {
 
 interface MenuItemProps {
   id: string;
-  icon: IconName;
+  icon?: IconName;
+  /** In place of the icon. */
+  image?: React.ReactElement;
   label: string;
+  /** The label unless told otherwise. */
+  accessibilityLabel?: string;
+  /** Draws an arrow: the entry leads to more choices. */
+  opensMenu?: boolean;
   unfolded: boolean;
   onPress: () => void;
   onFocus: () => void;
@@ -158,9 +188,21 @@ interface MenuItemProps {
 }
 
 /** It keeps the width of the folded menu, and draws over it: the remote finds the screen on its right either way. */
-const MenuItem = ({id, icon, label, unfolded, onPress, onFocus, current, targetRef}: MenuItemProps) => (
+const MenuItem = ({
+  id,
+  icon,
+  image,
+  label,
+  accessibilityLabel = label,
+  opensMenu,
+  unfolded,
+  onPress,
+  onFocus,
+  current,
+  targetRef,
+}: MenuItemProps) => (
   <Focusable
-    accessibilityLabel={label}
+    accessibilityLabel={accessibilityLabel}
     accessibilityRole="menuitem"
     accessibilityState={{selected: !!current}}
     onFocus={onFocus}
@@ -170,7 +212,8 @@ const MenuItem = ({id, icon, label, unfolded, onPress, onFocus, current, targetR
     testID={id}>
     {(focused) => (
       <View style={[styles.face, unfolded && styles.faceUnfolded, focused && styles.faceFocused]}>
-        <Icon color={focused ? color.surface950 : current ? color.accent400 : color.text} name={icon} />
+        {image}
+        {icon && <Icon color={focused ? color.surface950 : current ? color.accent400 : color.text} name={icon} />}
         {unfolded && (
           <Text
             numberOfLines={1}
@@ -178,6 +221,7 @@ const MenuItem = ({id, icon, label, unfolded, onPress, onFocus, current, targetR
             {label}
           </Text>
         )}
+        {unfolded && opensMenu && <Icon color={focused ? color.surface950 : color.text} name="chevronRight" />}
       </View>
     )}
   </Focusable>
@@ -207,6 +251,9 @@ const styles = StyleSheet.create({
   },
   brand: {width: UNFOLDED_WIDTH, marginBottom: 14, paddingLeft: 4},
   spacer: {flex: 1},
+  /** Wider than an icon, it keeps its place. */
+  avatar: {margin: -3},
+  avatarCurrent: {borderWidth: 2, borderColor: color.accent400},
   item: {width: ITEM_WIDTH, height: ITEM_WIDTH},
   face: {
     flexDirection: 'row',

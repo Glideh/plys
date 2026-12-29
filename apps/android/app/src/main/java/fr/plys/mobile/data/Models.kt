@@ -15,7 +15,14 @@ data class User(
     val autoplayNext: Boolean = false,
     /** Track rules learnt from the user's choices, on any device. */
     val trackPreferences: TrackPreferences = TrackPreferences(),
-)
+    val displayName: String = "",
+    /** Only set when the user has an avatar; changes with it. */
+    val avatarUpdatedAt: String? = null,
+) {
+    val name: String get() = displayName.ifBlank { username }
+    /** The date changes the address, so that a new avatar replaces the one in cache. */
+    val avatarPath: String? get() = avatarUpdatedAt?.let { "/api/v1/images/avatars/$id?v=$it" }
+}
 
 /**
  * Audio by original language of the title ("original" or a language) and subtitles by language of the audio played

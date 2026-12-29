@@ -9,6 +9,7 @@ export type Screen =
   | {name: 'home'}
   | {name: 'search'}
   | {name: 'watchlist'}
+  | {name: 'accounts'}
   /** `query`: only the titles that contain it. */
   | {name: 'catalog'; kind: CatalogKind; query?: string}
   | {name: 'filters'; kind: CatalogKind; filters: CatalogFilters; onApply: (filters: CatalogFilters) => void}

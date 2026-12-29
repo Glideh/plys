@@ -21,6 +21,7 @@ import fr.plys.mobile.data.WatchlistResponse
 import fr.plys.mobile.data.ItemCard
 import fr.plys.mobile.data.ServerRef
 import fr.plys.mobile.data.TitleCopy
+import fr.plys.mobile.data.User
 import fr.plys.mobile.data.VersionChoice
 import fr.plys.mobile.data.MIN_SEARCH_LENGTH
 import fr.plys.mobile.data.SearchResult
@@ -98,6 +99,8 @@ data class CatalogState(
     val searchFocusRequested: Boolean = false,
     /** Version of the signed-in server, empty until it answered. */
     val serverVersion: String = "",
+    /** The signed-in user, whose avatar opens the menu. */
+    val user: User? = null,
 )
 
 private const val RECENT_ITEMS = 20
@@ -150,12 +153,13 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
     private fun resetForSignIn() {
         countsJob?.cancel()
         clearSearch()
-        mutableState.value = mutableState.value.copy(libraries = emptyList(), catalogCounts = emptyMap(), recent = emptyMap(), serverVersion = "")
+        mutableState.value = mutableState.value.copy(libraries = emptyList(), catalogCounts = emptyMap(), recent = emptyMap(), serverVersion = "", user = null)
         clearCatalogState()
     }
 
     private suspend fun loadHome(previous: Screen.Home? = null) {
         countsJob?.cancel()
+        mutableState.value = mutableState.value.copy(user = api.user)
         refreshLibraries()
         if (previous == null) mutableState.value = mutableState.value.copy(screen = Screen.Home(HomeResponse()))
         try {

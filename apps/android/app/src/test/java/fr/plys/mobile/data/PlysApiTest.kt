@@ -74,6 +74,18 @@ class PlysApiTest {
         }
     }
 
+    @Test fun `the signed-in user has a name and an avatar on their own server`() = runBlocking {
+        json("""{"needsSetup":false}""")
+        json("""{"accessToken":"a","refreshToken":"r","user":{"id":"u","username":"viewer","displayName":"Ana","locale":"fr","avatarUpdatedAt":"2026-12-01T10:00:00Z"}}""")
+        api.login(server.url("/").toString(), "viewer", "password")
+        val user = api.user!!
+        assertEquals("Ana", user.name)
+        assertEquals(server.url("/api/v1/images/avatars/u?v=2026-12-01T10:00:00Z").toString(), api.mediaUrl(user.avatarPath!!))
+        val plain = user.copy(displayName = "", avatarUpdatedAt = null)
+        assertEquals("viewer", plain.name)
+        assertNull(plain.avatarPath)
+    }
+
     @Test fun `login persists only server and refresh token`() = runBlocking {
         login()
         assertTrue(api.signedIn)

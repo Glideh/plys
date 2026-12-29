@@ -1,3 +1,5 @@
+import type {SavedAccounts, SessionStore} from '../src/data/sessionStore';
+
 export interface Call {
   method: string;
   url: string;
@@ -15,6 +17,15 @@ export const session = (n: number, id = 'u1') => ({
   refreshToken: `refresh-${n}`,
   user: {id, username: 'ana', displayName: 'Ana', locale: 'fr'},
 });
+
+/** What a version that only kept one session has saved. */
+export const oneSession = (refreshToken: string, server = SERVER): SavedAccounts => ({
+  sessions: [{server, refreshToken}],
+  current: 0,
+});
+
+export const savedTokens = async (store: SessionStore) =>
+  (await store.read()).sessions.map((saved) => saved.refreshToken);
 
 /** A `fetch` answered by `routes`, keyed by `METHOD path`; anything else fails like a dropped connection. */
 export function fakeServer(routes: Record<string, Handler>) {

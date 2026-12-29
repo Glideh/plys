@@ -6,7 +6,7 @@ import fr.plys.tv.data.ItemPage
 import fr.plys.tv.data.Library
 import fr.plys.tv.data.PlysApi
 import fr.plys.tv.data.SessionStore
-import fr.plys.tv.data.StoredSession
+import fr.plys.tv.data.SavedAccounts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,9 +20,9 @@ import org.junit.Test
 class CatalogListTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val api = PlysApi(object : SessionStore {
-        override fun read(): StoredSession? = null
+        override fun read() = SavedAccounts()
         override fun server() = ""
-        override fun save(session: StoredSession) {}
+        override fun save(accounts: SavedAccounts) {}
         override fun clear() {}
     })
     private val page = ItemPage(emptyList(), total = 0, offset = 0, limit = 40)

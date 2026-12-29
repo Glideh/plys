@@ -47,12 +47,11 @@ private data class HttpReply(val status: Int, val body: String, val headers: Hea
     fun header(name: String): String? = headers[name]
 }
 
-data class StoredSession(val server: String, val refreshToken: String)
-
 interface SessionStore {
-    fun read(): StoredSession?
-    fun save(session: StoredSession)
+    fun read(): SavedAccounts
+    fun save(accounts: SavedAccounts)
     fun clear()
+    /** The server last signed in to, kept once signed out. */
     fun server(): String
 }
 
@@ -96,12 +95,21 @@ class PlysApi(
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> })
     private var base: HttpUrl? = null
     private var session: Session? = null
+    /** The accounts of the store, once read. */
+    private var saved: SavedAccounts? = null
     private var localServerId: String? = null
     private val peerTokens = mutableMapOf<String, FederatedToken>()
     private val filterLabels = mutableMapOf<String, String>()
     private val filterCache = mutableMapOf<String, Pair<Long, FilterOptions>>()
     val signedIn: Boolean get() = session != null
     val savedServer: String get() = store.server()
+    /** The accounts signed in on this device, in the order they were added. */
+    val accounts: List<Account> get() = saved?.let { all ->
+        all.sessions.mapIndexed { index, stored ->
+            Account(stored.server, stored.user?.id, stored.user?.name ?: stored.server.toHttpUrlOrNull()?.host ?: stored.server,
+                avatarUrl(stored), signedIn && index == all.current)
+        }
+    }.orEmpty()
     /** The signed-in user's preference, as the server last returned it. */
     val autoplayNext: Boolean get() = session?.user?.autoplayNext ?: false
     /** The track rules of the signed-in user, with those learnt on this device not yet saved. */
@@ -113,37 +121,52 @@ class PlysApi(
     }
 
     suspend fun restore(): Boolean = locked {
-        val stored = store.read() ?: return@locked false
-        base = serverUrl(stored.server)
-        rotate(stored.refreshToken)
+        val stored = store.read().also { saved = it }.currentSession ?: return@locked false
+        reopen(stored)
         true
     }
 
+    /** Signs in to one more account; the one in use stays open until this one is. */
     suspend fun login(server: String, username: String, password: String) = locked {
-        connect(server)
-        apply(decode<Session>(request(
-            "auth/login", "POST", json.encodeToString(LoginRequest(username, password)), false,
+        val origin = connect(server)
+        open(origin, decode<Session>(request(
+            "auth/login", "POST", json.encodeToString(LoginRequest(username, password)), false, origin = origin,
         )))
     }
 
-    /** Points the client at [server], forgetting what belonged to the previous one, and checks it is set up. */
-    private suspend fun connect(server: String) {
-        peerTokens.clear()
-        filterLabels.clear()
-        synchronized(filterCache) { filterCache.clear() }
-        localServerId = null
-        base = serverUrl(server)
-        val setup = probe()
-        if (setup.needsSetup) throw ClientException(Failure.SETUP)
+    /** Uses another account of this device. The one in use stays open when the server of [account] cannot be reached. */
+    suspend fun switchAccount(account: Account) = locked {
+        reopen(find(account) ?: throw ClientException(Failure.SESSION))
+    }
+
+    private fun savedAccounts(): SavedAccounts =
+        saved ?: (try { store.read() } catch (_: ClientException) { SavedAccounts() }).also { saved = it }
+
+    private fun find(account: Account): StoredSession? =
+        savedAccounts().sessions.find { it.server == account.server && it.user?.id == account.userId }
+
+    /** The avatar is public, like posters; its date changes the address when the user picks another one. */
+    private fun avatarUrl(stored: StoredSession): String? {
+        val user = stored.user ?: return null
+        val version = user.avatarUpdatedAt ?: return null
+        return stored.server.toHttpUrlOrNull()?.newBuilder()?.addPathSegments("api/v1/images/avatars")
+            ?.addPathSegment(user.id)?.addQueryParameter("v", version)?.build()?.toString()
+    }
+
+    /** Checks that a Plys server, already set up, answers at [server], before any credential is sent to it. */
+    private suspend fun connect(server: String): HttpUrl {
+        val origin = serverUrl(server)
+        if (probe(origin).needsSetup) throw ClientException(Failure.SETUP)
+        return origin
     }
 
     /**
      * Reads the setup status of a server not yet known to answer: a silent address is a network failure,
      * and anything that does not answer like Plys (another site, a redirect, a missing API) is [Failure.NOT_PLYS].
      */
-    private suspend fun probe(): SetupStatus {
+    private suspend fun probe(origin: HttpUrl): SetupStatus {
         val text = try {
-            withTimeoutOrNull(probeTimeoutMillis) { request("setup/status", authenticated = false) }
+            withTimeoutOrNull(probeTimeoutMillis) { request("setup/status", authenticated = false, origin = origin) }
                 ?: throw ClientException(Failure.NETWORK)
         } catch (error: ClientException) {
             throw when {
@@ -162,9 +185,8 @@ class PlysApi(
 
     /** Starts a sign-in approved from a phone; [pollDeviceLogin] then waits for the approval. */
     suspend fun startDeviceLogin(server: String): DeviceLogin = locked {
-        connect(server)
-        val start = decode<DeviceLoginStart>(request("auth/device", "POST", json.encodeToString(DeviceLoginRequest()), false))
-        val origin = checkNotNull(base)
+        val origin = connect(server)
+        val start = decode<DeviceLoginStart>(request("auth/device", "POST", json.encodeToString(DeviceLoginRequest()), false, origin = origin))
         // Without a public URL the phone opens the address the TV uses, which reaches the same server.
         val verification = start.verificationUrl.takeIf { it.isNotBlank() }?.toHttpUrlOrNull()
             ?: origin.newBuilder().addPathSegment("link").addQueryParameter("code", start.userCode).build()
@@ -174,6 +196,7 @@ class PlysApi(
             verificationUrl = verification.toString(),
             manualUrl = verification.newBuilder().query(null).build().toString(),
             intervalMillis = start.interval.coerceIn(1, 60) * 1000L,
+            server = origin.toString(),
         )
     }
 
@@ -183,8 +206,9 @@ class PlysApi(
      * TV's own clock, often wrong, never decides.
      */
     suspend fun pollDeviceLogin(login: DeviceLogin): Boolean = locked {
+        val origin = serverUrl(login.server)
         val body = try {
-            request("auth/device/token", "POST", json.encodeToString(DeviceTokenRequest(login.deviceCode)), false)
+            request("auth/device/token", "POST", json.encodeToString(DeviceTokenRequest(login.deviceCode)), false, origin = origin)
         } catch (error: ClientException) {
             when (error.status) {
                 409 -> return@locked false
@@ -192,20 +216,29 @@ class PlysApi(
                 else -> throw error
             }
         }
-        apply(decode<Session>(body))
+        open(origin, decode<Session>(body))
         true
     }
 
-    suspend fun logout() = locked {
-        val token = session?.refreshToken ?: store.read()?.refreshToken
+    /** Signs out of [account], or of the one in use; the other accounts stay signed in, and none of them is opened. */
+    suspend fun logout(account: Account? = null) = locked {
+        val current = savedAccounts().currentSession
+        val target = if (account == null) current else find(account)
         // Signing out always succeeds on the device, even when the server cannot be told.
-        if (token != null) withTimeoutOrNull(logoutTimeoutMillis) {
+        if (target != null) withTimeoutOrNull(logoutTimeoutMillis) {
             try {
-                request("auth/logout", "POST", json.encodeToString(RefreshRequest(token)), false)
+                request("auth/logout", "POST", json.encodeToString(RefreshRequest(target.refreshToken)), false, origin = serverUrl(target.server))
             } catch (_: ClientException) {}
         }
-        store.clear()
-        session = null
+        if (account == null || target != null && target == current) {
+            session = null
+            forgetServer()
+        }
+        keep(if (target == null) savedAccounts() else savedAccounts().without(target))
+    }
+
+    /** Forgets what was read for the account in use, before another one is. */
+    private fun forgetServer() {
         peerTokens.clear()
         filterLabels.clear()
         synchronized(filterCache) { filterCache.clear() }
@@ -225,10 +258,13 @@ class PlysApi(
      */
     fun learnTrackRules(patch: TrackRulesPatch) {
         val current = session ?: return
+        val origin = base
         session = current.copy(user = current.user.copy(trackPreferences = current.user.trackPreferences.merge(patch)))
         background.launch {
             try {
                 locked {
+                    // Another account may have been opened meanwhile: the rules are not its own.
+                    if (session?.user?.id != current.user.id || base != origin) return@locked
                     val user = decode<User>(request("me", "PATCH", json.encodeToString(TrackPreferencesRequest(patch))))
                     session = session?.copy(user = user)
                 }
@@ -469,29 +505,57 @@ class PlysApi(
         throw ClientException(Failure.RESPONSE, cause = error)
     }
 
-    private fun apply(value: Session) {
+    /** Makes [value] the session in use, on the server at [origin], and keeps it on the device. */
+    private fun open(origin: HttpUrl, value: Session) {
         if (value.refreshToken.isBlank() || value.accessToken.isBlank()) throw ClientException(Failure.RESPONSE)
+        val user = value.user
+        val stored = StoredSession(origin.toString(), value.refreshToken,
+            AccountUser(user.id, user.displayName.ifBlank { user.username }, user.avatarUpdatedAt))
         try {
-            store.save(StoredSession(checkNotNull(base).toString(), value.refreshToken))
+            keep(savedAccounts().opened(stored))
         } catch (error: ClientException) {
-            session = null
-            store.clear()
+            // The token kept on the device is no longer valid.
+            forget(stored)
             throw error
         }
+        if (base != origin || session?.user?.id != user.id) forgetServer()
+        base = origin
         session = value
     }
 
-    private suspend fun rotate(token: String) {
+    private fun keep(accounts: SavedAccounts) {
+        if (accounts.sessions.isEmpty()) store.clear() else store.save(accounts)
+        saved = accounts
+    }
+
+    /** Drops an account whose session is over, and closes it when it is the one in use. */
+    private fun forget(stored: StoredSession) {
+        val all = savedAccounts()
+        if (all.currentSession?.isSameAccount(stored) != false) session = null
+        val left = all.without(stored)
         try {
-            apply(decode(request("auth/refresh", "POST", json.encodeToString(RefreshRequest(token)), false)))
-        } catch (error: ClientException) {
-            if (error.status == 401) {
-                session = null
-                store.clear()
-                throw ClientException(Failure.SESSION)
-            }
-            throw error
+            keep(left)
+        } catch (_: ClientException) {
+            // A store that cannot be written must not keep a token already used.
+            store.clear()
+            saved = left
         }
+    }
+
+    /**
+     * Opens a saved session with a new token. The server revokes a session whose token is used twice: the new one is
+     * saved at once, and an account whose token is refused is dropped.
+     */
+    private suspend fun reopen(stored: StoredSession) {
+        val origin = serverUrl(stored.server)
+        val body = try {
+            request("auth/refresh", "POST", json.encodeToString(RefreshRequest(stored.refreshToken)), false, origin = origin)
+        } catch (error: ClientException) {
+            if (error.status != 401) throw error
+            forget(stored)
+            throw ClientException(Failure.SESSION)
+        }
+        open(origin, decode(body))
     }
 
     private suspend fun request(
@@ -500,8 +564,9 @@ class PlysApi(
         body: String? = null,
         authenticated: Boolean = true,
         retried: Boolean = false,
+        // Only a request without the session's token may go to another server than that of the session.
+        origin: HttpUrl = base ?: throw ClientException(Failure.SESSION),
     ): String {
-        val origin = base ?: throw ClientException(Failure.SESSION)
         val url = origin.resolve("api/v1/$path") ?: throw ClientException(Failure.URL)
         val builder = Request.Builder().url(url).header("Accept", "application/json")
         if (authenticated) {
@@ -516,7 +581,7 @@ class PlysApi(
         val response = execute(builder.build())
         val (status, text) = response
         if (status == 401 && authenticated && !retried) {
-            rotate(session?.refreshToken ?: throw ClientException(Failure.SESSION))
+            reopen(savedAccounts().currentSession ?: throw ClientException(Failure.SESSION))
             return request(path, method, body, true, true)
         }
         if (status !in 200..299) {
@@ -527,10 +592,7 @@ class PlysApi(
                 503 -> Failure.BUSY
                 else -> Failure.SERVER
             }
-            if (failure == Failure.SESSION) {
-                session = null
-                store.clear()
-            }
+            if (failure == Failure.SESSION) savedAccounts().currentSession?.let(::forget)
             throw ClientException(failure, status)
         }
         return text

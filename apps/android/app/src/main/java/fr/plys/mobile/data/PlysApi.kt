@@ -99,6 +99,7 @@ class PlysApi(
     private val filterLabels = mutableMapOf<String, String>()
     private val filterCache = mutableMapOf<String, Pair<Long, FilterOptions>>()
     val signedIn: Boolean get() = session != null
+    val user: User? get() = session?.user
     val savedServer: String get() = store.server()
     /** The signed-in user's preference, as the server last returned it. */
     val autoplayNext: Boolean get() = session?.user?.autoplayNext ?: false

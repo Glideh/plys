@@ -9,6 +9,9 @@ data class User(
     val id: String,
     val username: String,
     val locale: String,
+    val displayName: String = "",
+    /** Only set when the user has an avatar; changes with it. */
+    val avatarUpdatedAt: String? = null,
     /** Starts the next episode when one ends; shared with the web player. */
     val autoplayNext: Boolean = false,
     /** Track rules learnt from the user's choices, on any device. */
@@ -420,6 +423,8 @@ data class DeviceLogin(
     /** Address shown under the QR code, for a phone that types it: the verification URL without its code. */
     val manualUrl: String,
     val intervalMillis: Long,
+    /** The server that waits for the approval. */
+    val server: String,
 )
 
 @Serializable

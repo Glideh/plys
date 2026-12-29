@@ -1,6 +1,6 @@
 import {PlysApi} from '../../src/data/PlysApi';
 import {MemorySessionStore} from '../../src/data/sessionStore';
-import {fakeServer, SERVER, session, type Handler} from '../fakeServer';
+import {fakeServer, oneSession, savedTokens, SERVER, session, type Handler} from '../fakeServer';
 
 function setup(routes: Record<string, Handler> = {}, store = new MemorySessionStore()) {
   const server = fakeServer(routes);
@@ -30,7 +30,10 @@ describe('login', () => {
     const {api, store, calls} = setup();
     await api.login(`${SERVER}/`, 'ana', 'secret');
     expect(api.user?.displayName).toBe('Ana');
-    expect(await store.read()).toEqual({server: SERVER, refreshToken: 'refresh-1'});
+    expect(await store.read()).toEqual({
+      sessions: [{server: SERVER, refreshToken: 'refresh-1', user: {id: 'u1', name: 'Ana'}}],
+      current: 0,
+    });
     expect(calls[1].body).toMatchObject({username: 'ana', password: 'secret', tokenDelivery: 'body'});
     expect(calls[1].headers['User-Agent']).toMatch(/^Plys-Vega\/\d/);
     expect(calls[1].headers.Authorization).toBeUndefined();
@@ -94,7 +97,7 @@ describe('refresh', () => {
     const results = await Promise.all([api.request('items'), api.request('items'), api.request('items')]);
     expect(results).toEqual([{ok: true}, {ok: true}, {ok: true}]);
     expect(count('auth/refresh')).toBe(1);
-    expect(await store.read()).toEqual({server: SERVER, refreshToken: 'refresh-2'});
+    expect(await savedTokens(store)).toEqual(['refresh-2']);
   });
 
   it('is not repeated for a 401 that arrives after it', async () => {
@@ -124,7 +127,7 @@ describe('refresh', () => {
     await api.login(SERVER, 'ana', 'secret');
     await expect(api.request('items')).rejects.toEqual(failure('session', 401));
     expect(api.user).toBeNull();
-    expect(await store.read()).toBeNull();
+    expect(await savedTokens(store)).toEqual([]);
   });
 
   it('keeps the session when the server is unreachable', async () => {
@@ -137,7 +140,7 @@ describe('refresh', () => {
     await api.login(SERVER, 'ana', 'secret');
     await expect(api.request('items')).rejects.toEqual(failure('network'));
     expect(api.user).not.toBeNull();
-    expect(await store.read()).not.toBeNull();
+    expect(await savedTokens(store)).toHaveLength(1);
   });
 
   it('never sends the token of a new server to the previous one', async () => {
@@ -164,16 +167,106 @@ describe('restore', () => {
   it('reopens a saved session with a new token', async () => {
     const {api, store} = setup(expired());
     expect(await api.restore()).toBe(false);
-    await store.save({server: SERVER, refreshToken: 'refresh-1'});
+    await store.save(oneSession('refresh-1'));
     expect(await api.restore()).toBe(true);
-    expect(await store.read()).toEqual({server: SERVER, refreshToken: 'refresh-2'});
+    expect(await savedTokens(store)).toEqual(['refresh-2']);
   });
 
   it('keeps the saved session when the server is unreachable', async () => {
     const {api, store} = setup();
-    await store.save({server: SERVER, refreshToken: 'refresh-1'});
+    await store.save(oneSession('refresh-1'));
     await expect(api.restore()).rejects.toEqual(failure('network'));
-    expect(await store.read()).not.toBeNull();
+    expect(await savedTokens(store)).toHaveLength(1);
+  });
+});
+
+describe('accounts', () => {
+  /** Ana then Bob signed in, Bob in use. `renew` answers for the tokens that a test renews. */
+  async function two(routes: Record<string, Handler> = {}) {
+    const logins = [session(1, 'ana'), session(2, 'bob')];
+    const context = setup({'POST auth/login': () => ({json: logins.shift()}), ...routes});
+    await context.api.login(SERVER, 'ana', 'secret');
+    await context.api.login(SERVER, 'bob', 'secret');
+    return context;
+  }
+
+  it('are kept side by side, and switched with their own token', async () => {
+    const {api, store, calls} = await two({'POST auth/refresh': () => ({json: session(3, 'ana')})});
+    expect(api.accounts.map(({current}) => current)).toEqual([false, true]);
+    await api.switchAccount(api.accounts[0]);
+    expect(calls[calls.length - 1].body).toEqual({refreshToken: 'refresh-1'});
+    expect(api.user?.id).toBe('ana');
+    expect(await savedTokens(store)).toEqual(['refresh-3', 'refresh-2']);
+    expect((await store.read()).current).toBe(0);
+  });
+
+  it('stay as they are when another one cannot be reached', async () => {
+    const {api, store} = await two();
+    await expect(api.switchAccount(api.accounts[0])).rejects.toEqual(failure('network'));
+    expect(api.user?.id).toBe('bob');
+    expect(await savedTokens(store)).toEqual(['refresh-1', 'refresh-2']);
+  });
+
+  it('leave the list once their session is over', async () => {
+    const {api, store} = await two({'POST auth/refresh': () => ({status: 401, text: ''})});
+    await expect(api.switchAccount(api.accounts[0])).rejects.toEqual(failure('session', 401));
+    expect(api.user?.id).toBe('bob');
+    expect(api.accounts.map(({current}) => current)).toEqual([true]);
+    expect(await savedTokens(store)).toEqual(['refresh-2']);
+  });
+
+  it('keep the token of a refresh that ends after the switch', async () => {
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => (release = resolve));
+    const {api, store} = await two({
+      'GET items': () => ({status: 401, text: ''}),
+      'POST auth/refresh': async ({body}) => {
+        if (body.refreshToken === 'refresh-1') {
+          return {json: session(3, 'ana')};
+        }
+        await slow;
+        return {json: session(4, 'bob')};
+      },
+    });
+    const switched = api.switchAccount(api.accounts[0]);
+    const late = expect(api.request('items')).rejects.toEqual(failure('session', 401));
+    await switched;
+    release();
+    await late;
+    expect(api.user?.id).toBe('ana');
+    // Bob's old token, used again, would end his session.
+    expect(await savedTokens(store)).toEqual(['refresh-3', 'refresh-4']);
+    expect((await store.read()).current).toBe(0);
+  });
+
+  it('sign out one by one', async () => {
+    const {api, store, calls} = await two();
+    await api.logout(api.accounts[0]);
+    expect(calls[calls.length - 1].body).toEqual({refreshToken: 'refresh-1'});
+    expect(api.user?.id).toBe('bob');
+    expect(api.accounts.map(({current}) => current)).toEqual([true]);
+    await api.logout();
+    expect(calls[calls.length - 1].body).toEqual({refreshToken: 'refresh-2'});
+    expect(api.user).toBeNull();
+    expect(await savedTokens(store)).toEqual([]);
+  });
+
+  it('open none after signing out of the one in use', async () => {
+    const {api, store, http} = await two();
+    await api.logout();
+    expect(api.user).toBeNull();
+    expect(await savedTokens(store)).toEqual(['refresh-1']);
+    expect(await new PlysApi(store, http).restore()).toBe(false);
+  });
+
+  it('are not duplicated by a new sign-in', async () => {
+    const logins = [session(1, 'ana'), session(2, 'bob'), session(3, 'ana')];
+    const {api, store} = setup({'POST auth/login': () => ({json: logins.shift()})});
+    for (const name of ['ana', 'bob', 'ana']) {
+      await api.login(SERVER, name, 'secret');
+    }
+    expect(await savedTokens(store)).toEqual(['refresh-3', 'refresh-2']);
+    expect((await store.read()).current).toBe(0);
   });
 });
 
@@ -187,7 +280,7 @@ describe('logout', () => {
     await api.login(SERVER, 'ana', 'secret');
     await api.logout();
     expect(api.user).toBeNull();
-    expect(await store.read()).toBeNull();
+    expect(await savedTokens(store)).toEqual([]);
   });
 
   it('revokes the token of a refresh under way', async () => {
