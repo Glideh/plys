@@ -39,8 +39,8 @@ fun WatchlistScreen(screen: Screen.Watchlist, model: CatalogViewModel) {
             contentPadding = PaddingValues(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             itemsIndexed(items, key = { _, item -> "${item.source.serverId}/${item.id}" }) { _, item ->
+                // Videos are cropped like posters: the list mixes them with movies and series.
                 PosterTile(title = item.title, image = item.posterUrl, api = model.api, source = item.source,
-                    landscape = item.kind == "video",
                     subtitle = listOfNotNull(item.year?.toString(), item.source.serverName.takeIf { item.source.serverUrl != null && it.isNotBlank() })
                         .joinToString(" · "), onPlay = { model.playWatchlistItem(item) }) { model.openWatchlistItem(item) }
             }

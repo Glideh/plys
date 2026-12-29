@@ -40,6 +40,7 @@ import fr.plys.tv.update.UpdateState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import java.io.File
 
 @OptIn(ExperimentalTestApi::class)
@@ -101,6 +102,24 @@ class SideRailTest {
                     openKind = {}, signOut = {})
             }
         }
+    }
+
+    @Test fun sectionsFollowTheOrderOfTheOtherClients() {
+        rule.setContent { Rail(540.dp, UpdateState.None) }
+        val sections = listOf(R.string.home, R.string.search, R.string.movies, R.string.series, R.string.other, R.string.watchlist).map(::text)
+        val shown = sections.sortedBy { rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.top }
+        assertEquals(sections, shown)
+    }
+
+    @Test fun versionsSitBetweenTheUpdateAndSignOut() {
+        rule.setContent { Rail(540.dp, UpdateState.Available(release)) }
+        openRail()
+        rule.waitForIdle()
+        fun bounds(matcher: SemanticsMatcher) = rule.onNode(matcher).fetchSemanticsNode().boundsInRoot
+        val update = bounds(hasText(release.version, substring = true))
+        val versions = bounds(hasText("1.0.0 ·", substring = true))
+        val signOut = bounds(hasText(text(R.string.sign_out)))
+        assertTrue(update.bottom <= versions.top && versions.bottom <= signOut.top)
     }
 
     @Test fun leavingTheRailReturnsToTheElementLeft() {

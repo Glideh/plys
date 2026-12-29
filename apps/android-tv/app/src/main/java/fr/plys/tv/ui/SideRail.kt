@@ -143,11 +143,11 @@ fun SideRail(
             Brand(expanded, Modifier.padding(start = 4.dp, bottom = 16.dp), markSize = 32.dp)
             RailItem(Icons.Outlined.Home, R.string.home, current == Section.HOME, expanded, requesters.getValue(Section.HOME), restoreFocus, home)
             RailItem(Icons.Outlined.Search, R.string.search, current == Section.SEARCH, expanded, requesters.getValue(Section.SEARCH), restoreFocus, search)
-            RailItem(Icons.Outlined.FavoriteBorder, R.string.watchlist, current == Section.WATCHLIST, expanded, requesters.getValue(Section.WATCHLIST), restoreFocus, watchlist)
             CatalogKind.entries.forEach { kind ->
                 val section = sectionOf(kind)
                 RailItem(kindIcon(kind), kindLabel(kind), current == section, expanded, requesters.getValue(section), restoreFocus) { openKind(kind) }
             }
+            RailItem(Icons.Outlined.FavoriteBorder, R.string.watchlist, current == Section.WATCHLIST, expanded, requesters.getValue(Section.WATCHLIST), restoreFocus, watchlist)
             Spacer(Modifier.weight(1f))
             if (update != UpdateState.None) {
                 RailItem(Icons.Outlined.SystemUpdate, updateLabel(update), false, expanded, updateRequester, restoreFocus, badge = true, onClick = installUpdate)
@@ -158,12 +158,12 @@ fun SideRail(
                             .alpha(if (expanded) 1f else 0f).padding(start = 12.dp, end = 4.dp, bottom = 4.dp))
                 }
             }
-            RailItem(Icons.AutoMirrored.Outlined.Logout, R.string.sign_out, false, expanded, requesters.getValue(Section.NONE), restoreFocus, signOut)
             // The web's footer: the server and client versions, readable once the rail unfolds.
             val client = stringResource(R.string.client_version, BuildConfig.VERSION_NAME)
             val versions = if (serverVersion.isEmpty()) client else "${stringResource(R.string.server_version, serverVersion)} · $client"
             Text(versions, style = MaterialTheme.typography.labelSmall, color = Plys.Subtle, maxLines = 1, softWrap = false,
                 modifier = Modifier.alpha(if (expanded) 1f else 0f).padding(start = 12.dp))
+            RailItem(Icons.AutoMirrored.Outlined.Logout, R.string.sign_out, false, expanded, requesters.getValue(Section.NONE), restoreFocus, signOut)
         }
     }
 }

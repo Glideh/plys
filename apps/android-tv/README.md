@@ -25,7 +25,7 @@ The debug APK installs as **Plys TV Test** (`fr.plys.tv.debug`), separately from
 the release application (`fr.plys.tv`). It has its own local data and does not
 check for app updates. Its launcher banner and icon carry an orange **DEV** badge
 (resources overridden in `app/src/debug/res`) and its version name ends with `-dev`,
-shown after the server version at the bottom of the side menu. Playback and watch history remain shared when both apps
+shown after the server version above "Sign out" in the side menu. Playback and watch history remain shared when both apps
 use the same server account.
 
 The image includes JDK 17, Gradle 8.11.1 and SDK 35. Build files use the host
@@ -168,7 +168,7 @@ The server must provide the video's color transfer for local tone mapping to be 
 
 The app reads the latest GitHub release at launch and then once a day while it
 runs (with the release's ETag, so an unchanged release costs nothing). A newer
-version shows an entry above "Sign out" in the side rail: selecting it downloads
+version shows an entry above the versions in the side rail: selecting it downloads
 the release's `plys-tv.apk` (the same release also holds the phone app's
 `plys-mobile.apk`) and opens the system installer. Android asks once to allow Plys to
 install unknown apps.

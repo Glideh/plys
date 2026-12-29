@@ -61,12 +61,12 @@ struct TopBar: ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) { AirPlayButton().frame(width: 36, height: 36).accessibilityLabel(L("cast")) }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
-                Button(L("sign_out"), systemImage: "rectangle.portrait.and.arrow.right") { Task { await model.logout() } }
                 Section {
                     // The web's footer: the server and client versions.
                     Text(model.serverVersion.isEmpty ? L("client_version", appVersion)
                          : "\(L("server_version", model.serverVersion)) · \(L("client_version", appVersion))")
                 }
+                Button(L("sign_out"), systemImage: "rectangle.portrait.and.arrow.right") { Task { await model.logout() } }
             } label: {
                 Image(systemName: "ellipsis.circle").foregroundStyle(Plys.text)
             }
@@ -124,10 +124,11 @@ struct WatchlistView: View {
                     if let data, data.items.isEmpty { EmptyState(message: L("watchlist_empty")) }
                     LazyVGrid(columns: columns, spacing: 14) {
                         ForEach(data?.items ?? [], id: \.gridId) { item in
+                            // Videos are cropped like posters: the list mixes them with movies and series.
                             PosterTile(title: item.title, image: item.posterUrl,
                                        subtitle: [item.year.map(String.init), item.source.remoteUrl != nil && !item.source.serverName.isEmpty ? item.source.serverName : nil]
                                            .compactMap { $0 }.joined(separator: " · "),
-                                       source: item.source, landscape: item.kind == "video",
+                                       source: item.source,
                                        onPlay: { model.play(id: item.itemId, source: item.source) }) {
                                 model.open(id: item.itemId, source: item.source)
                             }

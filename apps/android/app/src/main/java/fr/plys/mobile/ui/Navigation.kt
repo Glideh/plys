@@ -130,17 +130,17 @@ fun TopBar(serverVersion: String, update: UpdateState, cast: CastManager, instal
                         onClick = { open = false; installUpdate() },
                     )
                 }
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.sign_out)) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null) },
-                    onClick = { open = false; signOut() },
-                )
-                HorizontalDivider(color = Plys.Hairline)
                 // The web's footer: the server and client versions.
                 val client = stringResource(R.string.client_version, BuildConfig.VERSION_NAME)
                 val versions = if (serverVersion.isEmpty()) client else "${stringResource(R.string.server_version, serverVersion)} · $client"
                 Text(versions, style = MaterialTheme.typography.labelSmall, color = Plys.Subtle,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+                HorizontalDivider(color = Plys.Hairline)
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.sign_out)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null) },
+                    onClick = { open = false; signOut() },
+                )
             }
         }
     }
