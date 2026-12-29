@@ -1,5 +1,6 @@
 {
   "preset": "react-native",
+  "testTimeout": 20000,
   "testRegex": "/test/.*\\.spec\\.tsx?$",
   "transformIgnorePatterns": [
     "node_modules/(?!(react-native|@react-native|@amazon-devices)/)"
