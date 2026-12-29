@@ -541,6 +541,90 @@ class CatalogJourneyTest {
         }
     }
 
+    @Test fun watchlistKeepsScrollAndFocusOnReturn() {
+        val removed = AtomicReference<String?>(null)
+        val watchlistCalls = AtomicInteger()
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val path = request.requestUrl!!.encodedPath
+                    val body = when {
+                        path == "/api/v1/setup/status" -> """{"needsSetup":false}"""
+                        path == "/api/v1/auth/login" -> """{"accessToken":"scroll-fixture","refreshToken":"scroll-refresh","user":{"id":"viewer","username":"Viewer","locale":"en"}}"""
+                        path == "/api/v1/auth/logout" -> "{}"
+                        path == "/api/v1/server" -> """{"id":"local"}"""
+                        path == "/api/v1/libraries" -> """{"items":[]}"""
+                        path == "/api/v1/me/home" -> """{"continueWatching":[],"nextUp":[]}"""
+                        path.startsWith("/api/v1/kinds/") -> """{"items":[],"total":0,"offset":0,"limit":1}"""
+                        path == "/api/v1/me/watchlist" -> {
+                            watchlistCalls.incrementAndGet()
+                            (0 until 40).map { "film-$it" }.filter { it != removed.get() }.joinToString(",", """{"items":[""", """],"unavailableServers":0}""") {
+                                """{"id":"$it","kind":"movie","title":"Title $it","year":1979,"posterUrl":null,"tmdbId":null,"addedAt":"2026-01-01T00:00:00Z","source":{"serverId":"local","serverName":"Home","itemId":"$it"}}"""
+                            }
+                        }
+                        path.endsWith("/watchlist") -> {
+                            removed.set(path.split("/")[4])
+                            return MockResponse().setResponseCode(204)
+                        }
+                        path.startsWith("/api/v1/items/film-") -> path.substringAfterLast("/").let {
+                            """{"id":"$it","kind":"movie","title":"Title $it","year":1979,"inWatchlist":${it != removed.get()},"resumeSelection":null,"directorCredits":[],"originalLanguage":null,"imdbRating":null,"logoUrl":null,"tmdbCollectionId":null,"collection":[],"versions":[],"children":[]}"""
+                        }
+                        else -> return MockResponse().setResponseCode(404)
+                    }
+                    return MockResponse().setHeader("Content-Type", "application/json").setBody(body)
+                }
+            }
+            server.start()
+            val serverAddress = server.url("/").toString()
+            val model = ViewModelProvider(rule.activity)[CatalogViewModel::class.java]
+            rule.waitUntil(10000) { !model.state.value.loading }
+            rule.runOnIdle { model.login(serverAddress, "viewer", "fixture-password") }
+            rule.waitUntil(10000) { model.state.value.screen is Screen.Home && !model.state.value.loading }
+            rule.runOnIdle { model.openWatchlist() }
+            rule.waitUntil(10000) { model.state.value.screen is Screen.Watchlist && !model.state.value.loading }
+            fun grid() = (model.state.value.screen as Screen.Watchlist).navigation.grid
+            fun back() {
+                val calls = watchlistCalls.get()
+                rule.runOnIdle { model.back() }
+                rule.waitUntil(10000) { watchlistCalls.get() > calls && !model.state.value.loading }
+            }
+
+            rule.onNodeWithText("Title film-0").assertIsFocused()
+            repeat(3) { rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) } }
+            rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
+            rule.waitForIdle()
+            val index = (0 until 40).single { rule.onAllNodes(isFocused() and hasText("Title film-$it")).fetchSemanticsNodes().isNotEmpty() }
+            val row = grid().firstVisibleItemIndex
+            val offset = grid().firstVisibleItemScrollOffset
+            assertTrue(row > 0)
+
+            rule.onNodeWithText("Title film-$index").activate()
+            rule.waitUntil(10000) { model.state.value.screen is Screen.Detail && !model.state.value.loading }
+            back()
+            rule.onNodeWithText("Title film-$index").assertIsFocused().assertIsDisplayed()
+            assertEquals(row, grid().firstVisibleItemIndex)
+            assertEquals(offset, grid().firstVisibleItemScrollOffset)
+
+            // Removed from its page, the title leaves its place, and the focus, to the next one.
+            rule.onNodeWithText("Title film-$index").activate()
+            rule.waitUntil(10000) { model.state.value.screen is Screen.Detail && !model.state.value.loading }
+            rule.onNodeWithContentDescription(text(R.string.remove_from_watchlist)).activate()
+            rule.waitUntil(10000) { removed.get() == "film-$index" && !model.state.value.loading }
+            back()
+            rule.onNodeWithText("Title film-$index").assertDoesNotExist()
+            rule.onNodeWithText("Title film-${index + 1}").assertIsFocused().assertIsDisplayed()
+            assertEquals(row, grid().firstVisibleItemIndex)
+
+            // Opened again from the menu, the list starts at the top.
+            rule.runOnIdle { model.openWatchlist() }
+            rule.waitUntil(10000) { !model.state.value.loading }
+            rule.onNodeWithText("Title film-0").assertIsFocused()
+            assertEquals(0, grid().firstVisibleItemIndex)
+            rule.runOnIdle { model.logout() }
+            rule.waitUntil(10000) { rule.onAllNodesWithText(text(R.string.sign_in)).fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
     @Test fun tmdbSagaScrollsHorizontallyAndOnlyLoadsForMoviesInASaga() {
         MockWebServer().use { server ->
             val sagaCalls = AtomicInteger()

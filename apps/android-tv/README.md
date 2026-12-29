@@ -80,6 +80,8 @@ background/foreground transitions on the target device.
 Returning from a detail page with the remote's Back button restores the home
 screen's vertical scroll, each row's horizontal scroll and the focused card.
 Refreshing the home data on return does not reset this navigation state.
+The watchlist does the same with its scroll and focused card; if that title was
+removed from its page, its neighbour gets the focus.
 
 ## Run on a TV
 

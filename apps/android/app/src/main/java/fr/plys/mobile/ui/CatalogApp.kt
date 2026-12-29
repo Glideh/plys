@@ -137,7 +137,7 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
                     is Screen.Home -> key(screen.navigation) { HomeScreen(screen.data, model, state.catalogCounts, state.recent, state.search, screen.navigation, state.libraries) }
                     Screen.Search -> key("search") { SearchScreen(state.search, model, state.searchFocusRequested) }
                     Screen.Libraries -> key("libraries") { LibrariesScreen(model, state) }
-                    is Screen.Watchlist -> key("watchlist") { WatchlistScreen(screen, model) }
+                    is Screen.Watchlist -> key(screen.grid) { WatchlistScreen(screen, model) }
                     is Screen.Catalog -> key(screen.query.kind, screen.query.libraryId) { CatalogScreen(screen, model, state.libraries) }
                     is Screen.Detail -> key(screen.source?.serverId, screen.item.id) { DetailScreen(screen, model) }
                 }

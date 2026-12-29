@@ -1,6 +1,7 @@
 package fr.plys.mobile.ui
 
 import android.app.Application
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -40,7 +41,8 @@ sealed interface Screen {
     data object Login : Screen
     data object Libraries : Screen
     data class Home(val data: HomeResponse, val navigation: HomeNavigation = HomeNavigation()) : Screen
-    data class Watchlist(val data: WatchlistResponse) : Screen
+    /** [grid] keeps the scroll while the screen stays in the history, including while its data is refreshed. */
+    data class Watchlist(val data: WatchlistResponse, val grid: LazyGridState = LazyGridState()) : Screen
     /** The global search, opened from the rail: empty at first, back returns to where it was opened from. */
     data object Search : Screen
     /** [list] holds the titles loaded for [query]: each catalog screen keeps its own while it stays in the history. */
@@ -529,7 +531,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
                 Screen.Splash, Screen.Login, Screen.Search -> screen
                 is Screen.Home -> { loadHome(screen); mutableState.value.screen }
                 Screen.Libraries -> { refreshLibraries(); screen }
-                is Screen.Watchlist -> Screen.Watchlist(api.watchlist())
+                is Screen.Watchlist -> screen.copy(data = api.watchlist())
                 is Screen.Catalog -> screen
                 is Screen.Detail -> refreshed(screen)
             }

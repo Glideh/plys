@@ -35,7 +35,7 @@ fun WatchlistScreen(screen: Screen.Watchlist, model: CatalogViewModel) {
         }
         if (items.isEmpty()) EmptyState(stringResource(R.string.watchlist_empty), Modifier.padding(top = 12.dp))
         LazyVerticalGrid(
-            columns = GridCells.Fixed(catalogColumns(LocalConfiguration.current.screenWidthDp.dp)), modifier = Modifier.weight(1f).fillMaxWidth(),
+            columns = GridCells.Fixed(catalogColumns(LocalConfiguration.current.screenWidthDp.dp)), state = screen.grid, modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             itemsIndexed(items, key = { _, item -> "${item.source.serverId}/${item.id}" }) { _, item ->
