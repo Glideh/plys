@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,7 +57,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -65,6 +69,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -136,6 +141,17 @@ internal fun playbackControlsVisible(
     seekInProgress: Boolean,
     autoAdvancing: Boolean = false,
 ): Boolean = !autoAdvancing && (requested || (loading && !seekInProgress))
+
+/**
+ * What left or right moves by: the same while the controls are hidden and on the focused timeline. Null when the key
+ * moves the focus between the buttons instead, 0 when there is nothing left to move to.
+ */
+internal fun dpadSeek(keyCode: Int, controlsVisible: Boolean, timelineFocused: Boolean, ended: Boolean): Double? = when {
+    controlsVisible && !timelineFocused -> null
+    keyCode == KeyEvent.KEYCODE_DPAD_LEFT -> -DPAD_SEEK_SECONDS
+    ended -> 0.0
+    else -> DPAD_SEEK_SECONDS
+}
 
 @Composable
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -210,8 +226,8 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
     LaunchedEffect(state.loading, state.ended, state.error) {
         if ((!state.loading && !state.ended) || state.error != null) autoAdvancing = false
     }
-    // Every seek press (left and right while the controls are hidden, the remote's seek keys, the rewind and forward
-    // buttons) adds to one offset, applied once the presses stop: one server session is opened, not one per press.
+    // Every seek press (left and right on the timeline or while the controls are hidden, the remote's seek keys, the
+    // rewind and forward buttons) adds to one offset, applied once the presses stop: one server session is opened, not one per press.
     var pendingSeek by remember { mutableDoubleStateOf(0.0) }
     var seekPresses by remember { mutableIntStateOf(0) }
     var seekPreview by remember { mutableStateOf<SeekPreview?>(null) }
@@ -227,6 +243,7 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
     }
     val rootFocus = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
+    var timelineFocused by remember { mutableStateOf(false) }
     val visible = playbackControlsVisible(
         controlsRequested, state.loading, seekInProgress,
         autoAdvancing = (upNext || autoAdvancing) && state.error == null,
@@ -258,7 +275,10 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
     // keeps the focus on the button that was pressed, so it can be pressed again.
     LaunchedEffect(visible, state.ended, state.error != null, upNext) {
         androidx.compose.runtime.withFrameNanos { }
-        if (visible) playFocus.requestFocus() else rootFocus.requestFocus()
+        if (visible) playFocus.requestFocus() else {
+            rootFocus.requestFocus()
+            timelineFocused = false
+        }
     }
     BackHandler {
         if (visible && !state.paused && !state.loading && state.error == null && !state.ended) {
@@ -277,12 +297,11 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
                     // The remote's seek keys move by a minute, whether the controls are shown or not: they move no focus.
                     KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { queueSeek(-SKIP_SEEK_SECONDS); true }
                     KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_NEXT -> { queueSeek(SKIP_SEEK_SECONDS); true }
-                    // Hidden controls: left and right move through the video instead of opening the controls.
+                    // Hidden controls or focused timeline: left and right move through the video, in the same way.
                     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        if (visible) false else {
-                            queueSeek(if (event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -DPAD_SEEK_SECONDS else DPAD_SEEK_SECONDS)
-                            true
-                        }
+                        val delta = dpadSeek(event.nativeKeyEvent.keyCode, visible, timelineFocused, state.ended)
+                        if (delta != null && delta != 0.0) queueSeek(delta)
+                        delta != null
                     }
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                         val wasHidden = !visible
@@ -379,6 +398,10 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
                 showCursor = seekPreview != null,
                 streamInfo = streamInfo,
                 seekOffset = seekPreview?.let { seekOffset(it.offset) },
+                focused = timelineFocused,
+                // Down always returns to the first button, whatever is level with the middle of the timeline.
+                timelineModifier = Modifier.testTag("player-timeline").focusProperties { down = playFocus }
+                    .onFocusChanged { timelineFocused = it.isFocused }.focusable(),
             )
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (state.ended && !upNext) Text(stringResource(R.string.ended), color = Plys.Muted)
@@ -573,6 +596,8 @@ private fun Progress(
     showCursor: Boolean = false,
     streamInfo: AnnotatedString = AnnotatedString(""),
     seekOffset: String? = null,
+    focused: Boolean = false,
+    timelineModifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -585,7 +610,7 @@ private fun Progress(
                 color = Plys.Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (seekOffset != null) Text(seekOffset, style = MaterialTheme.typography.titleMedium, color = Color.White)
         }
-        PlaybackTimeline(position, duration, showCursor)
+        PlaybackTimeline(position, duration, showCursor, focused, timelineModifier)
         val remaining = (duration - position).coerceAtLeast(0.0)
         Row(Modifier.fillMaxWidth()) {
             Text("${clock(position)} / ${clock(duration)}", style = MaterialTheme.typography.bodyMedium, color = Color.White, modifier = Modifier.weight(1f))
@@ -597,18 +622,21 @@ private fun Progress(
 }
 
 @Composable
-private fun PlaybackTimeline(position: Double, duration: Double, showCursor: Boolean = false) {
+private fun PlaybackTimeline(position: Double, duration: Double, showCursor: Boolean = false, focused: Boolean = false, modifier: Modifier = Modifier) {
     if (duration <= 0) return
     val progress = (position / duration).toFloat().coerceIn(0f, 1f)
     BoxWithConstraints(
-        Modifier.fillMaxWidth().height(10.dp),
+        modifier.fillMaxWidth().height(10.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(Modifier.fillMaxWidth().height(6.dp).background(Color.White.copy(alpha = 0.2f), RoundedCornerShape(3.dp)))
         Box(Modifier.fillMaxWidth(progress).height(6.dp).background(Plys.Accent400, RoundedCornerShape(3.dp)))
-        if (showCursor) Box(
-            Modifier.offset(x = (maxWidth - 10.dp) * progress).size(10.dp)
-                .background(Color.White, androidx.compose.foundation.shape.CircleShape),
+        // The focused cursor is larger, with the ring of the focused buttons; it overflows without moving anything.
+        val cursor = if (focused) 20.dp else 10.dp
+        if (showCursor || focused) Box(
+            Modifier.offset(x = (maxWidth - cursor) * progress).requiredSize(cursor)
+                .background(Color.White, androidx.compose.foundation.shape.CircleShape)
+                .then(if (focused) Modifier.border(FocusRingWidth, Plys.Accent300, androidx.compose.foundation.shape.CircleShape) else Modifier),
         )
     }
 }
