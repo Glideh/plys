@@ -1,6 +1,6 @@
 package fr.plys.tv.ui
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
@@ -95,18 +95,18 @@ fun sectionOf(kind: CatalogKind) = when (kind) {
  * Navigation always one press away, the Google TV pattern: a column of icons on the left that unfolds over the
  * screen, with labels, while it holds the focus. Pressing left from the first column of any screen reaches it, and
  * entering it lands on the current section rather than on whatever item is level with the focus. Right goes back to
- * the element of the screen that held the focus before. Only left opens it: any other focus that would enter it goes
+ * the element of the screen that held the focus before, and so does back. Only left opens it: any other focus that would enter it goes
  * to [content].
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun SideRail(
-    current: Section, serverVersion: String, restoreFocus: () -> Unit, modifier: Modifier = Modifier, content: FocusRequester? = null,
+    current: Section, serverVersion: String, restoreFocus: () -> Boolean, modifier: Modifier = Modifier, content: FocusRequester? = null,
     home: () -> Unit, search: () -> Unit, watchlist: () -> Unit, openKind: (CatalogKind) -> Unit, signOut: () -> Unit,
     update: UpdateState = UpdateState.None, installUpdate: () -> Unit = {},
 ) {
     var expanded by remember { mutableStateOf(false) }
-    BackHandler(enabled = expanded) { expanded = false }
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val width by animateDpAsState(if (expanded) ExpandedRailWidth else RailWidth, label = "railWidth")
     val requesters = remember { Section.entries.associateWith { FocusRequester() } }
     val updateRequester = remember { FocusRequester() }
@@ -117,6 +117,14 @@ fun SideRail(
             Modifier.width(width).verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
                 .padding(vertical = 16.dp, horizontal = 6.dp)
                 .onFocusChanged { expanded = it.hasFocus }
+                // Read as a key rather than with a BackHandler: the screens' own handlers, registered later, would go first.
+                // Without anything to focus on the screen, back applies to the screen.
+                .onPreviewKeyEvent {
+                    if (it.key != Key.Back) false else {
+                        if (it.type == KeyEventType.KeyUp && !restoreFocus()) backDispatcher?.onBackPressed()
+                        true
+                    }
+                }
                 // On a group of its own, entering the rail lands on the current section: without it, the property
                 // went to each entry, and the focus took the entry level with the element left.
                 // Only left enters it. While a screen is replaced or still loading it has nothing to focus, and the
@@ -198,11 +206,11 @@ private fun updateHint(state: UpdateState): Int? = when (state) {
 }
 
 @Composable
-private fun RailItem(icon: ImageVector, label: Int, selected: Boolean, expanded: Boolean, requester: FocusRequester, restoreFocus: () -> Unit, onClick: () -> Unit) =
+private fun RailItem(icon: ImageVector, label: Int, selected: Boolean, expanded: Boolean, requester: FocusRequester, restoreFocus: () -> Boolean, onClick: () -> Unit) =
     RailItem(icon, stringResource(label), selected, expanded, requester, restoreFocus, onClick = onClick)
 
 @Composable
-private fun RailItem(icon: ImageVector, text: String, selected: Boolean, expanded: Boolean, requester: FocusRequester, restoreFocus: () -> Unit,
+private fun RailItem(icon: ImageVector, text: String, selected: Boolean, expanded: Boolean, requester: FocusRequester, restoreFocus: () -> Boolean,
     badge: Boolean = false, onClick: () -> Unit) {
     PlysButton(
         onClick = onClick, transparent = true, shape = RoundedCornerShape(10.dp),

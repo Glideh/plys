@@ -1,6 +1,8 @@
 package fr.plys.tv
 
 import android.graphics.Bitmap
+import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -109,6 +111,57 @@ class SideRailTest {
         rule.onNodeWithText(text(R.string.movies)).assertIsFocused()
         rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
         rule.onNodeWithTag("card-0").assertIsFocused()
+    }
+
+    @Test fun backFoldsTheRailBeforeReachingTheScreen() {
+        var backs = 0
+        val handled = mutableStateOf(false)
+        rule.setContent {
+            RailBesideNestedContent()
+            // Registered after the rail, like the handler of a screen opened later.
+            if (handled.value) BackHandler { backs++ }
+        }
+        rule.runOnIdle { handled.value = true }
+        rule.onNodeWithTag("card-1").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        rule.onNodeWithTag("card-1").performKeyInput { pressKey(Key.DirectionLeft) }
+        rule.onNodeWithTag("card-0").performKeyInput { pressKey(Key.DirectionLeft) }
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.movies)).assertIsFocused()
+        back()
+        rule.onNodeWithTag("card-0").assertIsFocused()
+        rule.onAllNodesWithText(text(R.string.sign_out)).assertCountEquals(0)
+        rule.runOnIdle { assertEquals(0, backs) }
+        back()
+        rule.runOnIdle { assertEquals(1, backs) }
+    }
+
+    @Test fun backReachesAScreenWithNothingToFocus() {
+        var backs = 0
+        val content = mutableStateOf(true)
+        rule.setContent {
+            val requester = remember { FocusRequester() }
+            PlysTheme {
+                BackHandler { backs++ }
+                Box(Modifier.size(width = 960.dp, height = 540.dp)) {
+                    Box(Modifier.align(Alignment.CenterEnd).focusRequester(requester).focusGroup()) {
+                        if (content.value) PlysButton({}, Modifier.testTag("rail-test-content")) { androidx.tv.material3.Text("Content") }
+                    }
+                    SideRail(Section.HOME, "1.0.0", { requester.requestFocus() }, home = {}, search = {}, watchlist = {},
+                        openKind = {}, signOut = {})
+                }
+            }
+        }
+        openRail()
+        rule.onNodeWithText(text(R.string.home)).assertIsFocused()
+        rule.runOnIdle { content.value = false }
+        back()
+        rule.runOnIdle { assertEquals(1, backs) }
+    }
+
+    private fun back() {
+        rule.waitForIdle()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        rule.waitForIdle()
     }
 
     @Test fun onlyLeftOpensTheRail() {

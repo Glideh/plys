@@ -27,9 +27,8 @@ class FocusMemory(private val view: View, private val fallback: FocusRequester) 
         if (last === requester) last = null
     }
 
-    fun restore() {
-        if (last?.requestFocus() != true) fallback.requestFocus()
-    }
+    /** False when the screen has nothing to focus. */
+    fun restore(): Boolean = last?.requestFocus() == true || fallback.requestFocus()
 }
 
 val LocalFocusMemory = staticCompositionLocalOf<FocusMemory?> { null }
