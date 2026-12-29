@@ -54,6 +54,7 @@ import fr.plys.tv.ui.CatalogViewModel
 import fr.plys.tv.ui.CatalogState
 import fr.plys.tv.ui.HomeScreen
 import fr.plys.tv.ui.Screen
+import fr.plys.tv.ui.SubtitleCueView
 import fr.plys.tv.ui.PlysTheme
 import fr.plys.tv.ui.Plys
 import java.io.ByteArrayOutputStream
@@ -213,7 +214,11 @@ class CatalogJourneyTest {
                 val state = model.state.value
                 !state.loading && matches(state.screen)
             }
-            fun back() = InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            fun back() {
+                // The state changes before the screen: the key must not reach the previous one.
+                rule.waitForIdle()
+                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            }
 
             awaitScreen { it is Screen.Home }
             val all = rule.onNodeWithText(text(R.string.all_libraries))
@@ -338,6 +343,8 @@ class CatalogJourneyTest {
             assertTrue(screens.none { it == Screen.Login })
             rule.onAllNodesWithText(text(R.string.sign_in)).assertCountEquals(0)
             rule.runOnIdle { model.logout() }
+            // Signing out calls the server: closing it earlier would leave the session to the next test.
+            rule.waitUntil(10000) { model.state.value.screen == Screen.Login && !model.state.value.loading }
         }
     }
 
@@ -498,7 +505,7 @@ class CatalogJourneyTest {
                         path == "/api/v1/me/home" -> """{"continueWatching":[],"nextUp":[]}"""
                         path.startsWith("/api/v1/kinds/") -> """{"items":[],"total":0,"offset":0,"limit":1}"""
                         path == "/api/v1/me/watchlist" -> if (listed.get()) {
-                            """{"items":[{"id":"film","kind":"movie","title":"Alien","year":1979,"addedAt":"2026-01-01T00:00:00Z","source":{"serverId":"local","serverName":"Home","itemId":"film"}}],"unavailableServers":0}"""
+                            """{"items":[{"id":"film","kind":"movie","title":"Alien","year":1979,"posterUrl":null,"tmdbId":null,"addedAt":"2026-01-01T00:00:00Z","source":{"serverId":"local","serverName":"Home","itemId":"film"}}],"unavailableServers":0}"""
                         } else """{"items":[],"unavailableServers":0}"""
                         path == "/api/v1/items/film" -> """{"id":"film","kind":"movie","title":"Alien","year":1979,"inWatchlist":${listed.get()},"resumeSelection":null,"directorCredits":[],"originalLanguage":null,"imdbRating":null,"logoUrl":null,"tmdbCollectionId":null,"collection":[],"versions":[],"children":[]}"""
                         path == "/api/v1/items/film/watchlist" -> {
@@ -708,6 +715,8 @@ class CatalogJourneyTest {
             rule.runOnIdle { model.login(serverAddress, "viewer", "fixture-password") }
             rule.waitUntil(10000) { model.state.value.screen is Screen.Home && !model.state.value.loading }
             fun open(id: String, play: String) {
+                // Navigation is ignored while the previous screen reloads.
+                rule.waitUntil(10000) { !model.state.value.loading }
                 rule.runOnIdle { model.openItem(id) }
                 rule.waitUntil(10000) { rule.onAllNodesWithText(play).fetchSemanticsNodes().isNotEmpty() }
             }
@@ -813,6 +822,10 @@ class CatalogJourneyTest {
                     rule.onNodeWithText("$query movie 1").assertIsDisplayed()
                     rule.onNodeWithText("$query series").assertExists()
                     input.performImeAction()
+                    // Validating the search focuses its first match, once the results are laid out.
+                    val first = hasText("$query movie 1") and isFocused()
+                    rule.waitUntil(5000) { rule.onAllNodes(first).fetchSemanticsNodes().isNotEmpty() }
+                    rule.onNode(first).performKeyInput { pressKey(Key.DirectionUp) }
                     field.assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
                     rule.onNode(hasText("$query movie 1").or(hasText("$query movie 2")) and isFocused()).assertExists()
                     if (rule.onAllNodes(hasText("$query movie 1") and isFocused()).fetchSemanticsNodes().isNotEmpty()) {
@@ -943,7 +956,7 @@ class CatalogJourneyTest {
                         "/api/v1/kinds/series/items" -> """{"items":[],"total":0,"offset":0,"limit":1}"""
                         "/api/v1/kinds/other/items" -> """{"items":[],"total":2,"offset":0,"limit":1,"unavailableServers":1}"""
                         "/api/v1/kinds/movies/filters" -> """{"options":{"genres":[{"id":"878","label":"Science-fiction"},{"id":"18","label":"Drama"}]}}"""
-                        "/api/v1/items/film" -> """{"id":"film","kind":"movie","title":"Alien","posterUrl":"/poster.png","overview":"A crew encounters an unknown life form.","year":1979,"cast":[{"name":"Sigourney Weaver","character":"Ripley"},{"name":"Tom Skerritt","character":"Dallas"}],"directors":["Ridley Scott"],"resumeSelection":null,"directorCredits":[],"originalLanguage":null,"imdbRating":null,"logoUrl":null,"inWatchlist":false,"tmdbCollectionId":null,"collection":[],"versions":[{"id":"version","label":"1080p","externalSubtitles":[],"audio":[{"index":1,"language":"en","codec":"aac","channels":2,"default":true},{"index":2,"language":"fr","codec":"aac","channels":2}],"subtitles":[{"index":5,"language":"fr","codec":"subrip"}]},{"id":"alt","label":"720p","externalSubtitles":[],"audio":[{"index":4,"language":"en","codec":"aac","channels":2,"default":true},{"index":7,"language":"fr","codec":"aac","channels":2}],"subtitles":[{"index":9,"language":"fr","codec":"subrip"},{"index":10,"language":"fr","codec":"hdmv_pgs_subtitle","imageBased":true}]}],"children":[]}"""
+                        "/api/v1/items/film" -> """{"id":"film","kind":"movie","title":"Alien","posterUrl":"/poster.png","overview":"A crew encounters an unknown life form.","year":1979,"cast":[{"name":"Sigourney Weaver","character":"Ripley"},{"name":"Tom Skerritt","character":"Dallas"}],"directors":["Ridley Scott"],"resumeSelection":null,"directorCredits":[{"name":"Ridley Scott","photoUrl":null}],"originalLanguage":null,"imdbRating":null,"logoUrl":null,"inWatchlist":false,"tmdbCollectionId":null,"collection":[],"versions":[{"id":"version","label":"1080p","externalSubtitles":[],"audio":[{"index":1,"language":"en","codec":"aac","channels":2,"default":true},{"index":2,"language":"fr","codec":"aac","channels":2}],"subtitles":[{"index":5,"language":"fr","codec":"subrip"}]},{"id":"alt","label":"720p","externalSubtitles":[],"audio":[{"index":4,"language":"en","codec":"aac","channels":2,"default":true},{"index":7,"language":"fr","codec":"aac","channels":2}],"subtitles":[{"index":9,"language":"fr","codec":"subrip"},{"index":10,"language":"fr","codec":"hdmv_pgs_subtitle","imageBased":true}]}],"children":[]}"""
                         "/api/v1/playback/sessions" -> {
                             playbackRequest.set(JSONObject(request.body.readUtf8()))
                             """{"id":"session","playlistUrl":"/api/v1/stream/session/index.m3u8","start":0,"duration":8,"subtitleUrl":"/api/v1/stream/session/subtitles/9.vtt","burnedSubtitle":false}"""
@@ -1123,32 +1136,17 @@ class CatalogJourneyTest {
             assertEquals("alt", playbackRequest.get()!!.getString("versionId"))
             assertEquals(7, playbackRequest.get()!!.getInt("audioIndex"))
             assertEquals(9, playbackRequest.get()!!.getInt("subtitleIndex"))
-            var cueVisible = false
-            var ready = false
-            runCatching {
-                rule.waitUntil(5000) {
-                    rule.runOnIdle {
-                        val player = findPlayer(rule.activity.window.decorView)?.player
-                        ready = player?.playbackState == androidx.media3.common.Player.STATE_READY
-                        cueVisible = player?.currentCues?.cues?.any { it.text.toString().contains("Subtitle fixture") } == true
-                    }
-                    ready
-                }
-            }
-            if (ready) rule.runOnIdle { findPlayer(rule.activity.window.decorView)?.player?.pause() }
-            rule.waitUntil(5000) { rule.onAllNodesWithContentDescription(text(R.string.forward)).fetchSemanticsNodes().isNotEmpty() }
-            if (ready) {
-                var receivedChannels = 0
-                rule.runOnIdle { receivedChannels = (findPlayer(rule.activity.window.decorView)?.player as? androidx.media3.exoplayer.ExoPlayer)?.audioFormat?.channelCount ?: 0 }
-                assertTrue(receivedChannels > 0)
-                val controlsTop = rule.onNodeWithContentDescription(text(R.string.forward)).fetchSemanticsNode().boundsInWindow.top
-                if (cueVisible) rule.runOnIdle {
-                    val canvas = findPlayer(rule.activity.window.decorView)?.subtitleView?.getChildAt(0)
-                    val position = IntArray(2)
-                    canvas?.getLocationInWindow(position)
-                    assertTrue(canvas != null && position[1] + canvas.height <= controlsTop)
-                }
-            }
+            // The fixture really plays: assets/hls is an 8 s test pattern with a stereo tone, made with FFmpeg.
+            fun player() = findView<PlayerView>(rule.activity.window.decorView)?.player as? androidx.media3.exoplayer.ExoPlayer
+            rule.waitUntil(20000) { rule.runOnIdle { player()?.playbackState == androidx.media3.common.Player.STATE_READY } }
+            rule.runOnIdle { player()!!.pause() }
+            rule.runOnIdle { assertEquals(2, player()!!.audioFormat?.channelCount) }
+            // The subtitle is drawn, and stays above the controls.
+            rule.waitUntil(5000) { rule.onAllNodesWithTag("player-timeline").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(5000) { rule.runOnIdle { subtitleBottom() != null } }
+            val subtitleBottom = rule.runOnIdle { subtitleBottom()!! }
+            val controlsTop = rule.onNodeWithTag("player-timeline").fetchSemanticsNode().boundsInWindow.top
+            assertTrue("Subtitle ends at $subtitleBottom, controls start at $controlsTop", subtitleBottom <= controlsTop)
             screenshot("player-states/controls")
             rule.onNodeWithContentDescription(text(R.string.forward)).activate()
             rule.waitUntil(1000) { rule.onAllNodesWithText(rule.activity.getString(R.string.seek_by, "+10"), substring = true).fetchSemanticsNodes().isNotEmpty() }
@@ -1166,9 +1164,27 @@ class CatalogJourneyTest {
         }
     }
 
-    private fun findPlayer(view: View): PlayerView? {
-        if (view is PlayerView) return view
-        if (view is ViewGroup) for (index in 0 until view.childCount) findPlayer(view.getChildAt(index))?.let { return it }
+    private inline fun <reified T : View> findView(root: View): T? {
+        val views = ArrayDeque(listOf(root))
+        while (views.isNotEmpty()) {
+            val view = views.removeFirst()
+            if (view is T) return view
+            if (view is ViewGroup) for (index in 0 until view.childCount) views.add(view.getChildAt(index))
+        }
         return null
+    }
+
+    /** Bottom, in the window, of the subtitle text actually drawn; null while there is none. */
+    private fun subtitleBottom(): Int? {
+        val view = findView<SubtitleCueView>(rule.activity.window.decorView)?.takeIf { it.width > 0 && it.height > 0 } ?: return null
+        val drawn = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(android.graphics.Canvas(drawn))
+        val pixels = IntArray(view.width * view.height)
+        drawn.getPixels(pixels, 0, view.width, 0, 0, view.width, view.height)
+        val last = pixels.indexOfLast { it != 0 }
+        if (last < 0) return null
+        val position = IntArray(2)
+        view.getLocationInWindow(position)
+        return position[1] + last / view.width + 1
     }
 }

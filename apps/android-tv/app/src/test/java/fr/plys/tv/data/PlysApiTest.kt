@@ -81,6 +81,27 @@ class PlysApiTest {
         assertEquals(StoredSession(server.url("/").toString(), "refresh-1"), store.value)
     }
 
+    @Test fun `signing out succeeds on the device when the server cannot be told`() = runBlocking {
+        for (response in listOf(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST), MockResponse().setResponseCode(500))) {
+            login()
+            server.enqueue(response)
+            api.logout()
+            assertEquals("/api/v1/auth/logout", server.takeRequest().path)
+            assertFalse(api.signedIn)
+            assertNull(store.value)
+        }
+    }
+
+    @Test fun `signing out does not wait for a server that never answers`() = runBlocking {
+        api = PlysApi(store, logoutTimeoutMillis = 300)
+        login()
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        withTimeout(5_000) { api.logout() }
+        assertFalse(api.signedIn)
+        assertNull(store.value)
+        assertEquals("/api/v1/auth/logout", server.takeRequest().path)
+    }
+
     @Test fun `a TMDB saga is listed by release with the preferred metadata language and normalized sources`() = runBlocking {
         login()
         json("""{"id":"local","name":"Local"}""")

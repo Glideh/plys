@@ -63,7 +63,8 @@ fun CatalogScreen(screen: Screen.Catalog, model: CatalogViewModel, libraries: Li
     val scope = rememberCoroutineScope()
     // Back from a scrolled grid returns to the top on the search, without editing it; back again leaves the catalog.
     val search = remember { FocusRequester() }
-    var focusSearch by remember { mutableStateOf(false) }
+    // Opened empty, the catalog has no card to take the focus, which would go to the side rail: the search takes it.
+    var focusSearch by remember { mutableStateOf(screen.page.items.isEmpty()) }
     var searchFocused by remember { mutableStateOf(false) }
     // A list replaced while typing in the search field leaves the focus there: its first card taking it would end the editing and close the keyboard.
     val cardsTakeFocus = remember(screen.list) { !searchFocused }

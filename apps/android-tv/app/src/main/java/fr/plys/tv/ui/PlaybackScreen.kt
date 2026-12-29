@@ -280,14 +280,21 @@ fun PlaybackScreen(item: ItemDetail, initialPosition: Double, api: PlysApi, onCl
             timelineFocused = false
         }
     }
-    BackHandler {
+    fun back() {
         if (visible && !state.paused && !state.loading && state.error == null && !state.ended) {
             showControls = false
         } else model.close(onClosed)
     }
+    BackHandler { back() }
     Box(
         Modifier.fillMaxSize().background(Color.Black)
             .onPreviewKeyEvent { event ->
+                // Read as a key too: from a focused button, Compose would use the first press to move the focus to this
+                // box, and only the second one would reach the BackHandler.
+                if (event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_BACK) {
+                    if (event.type == KeyEventType.KeyUp) back()
+                    return@onPreviewKeyEvent true
+                }
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 interaction++
                 when (event.nativeKeyEvent.keyCode) {

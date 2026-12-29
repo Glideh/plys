@@ -82,6 +82,7 @@ class PlysApi(
         .connectionPool(ConnectionPool(5, 30, TimeUnit.SECONDS))
         .build(),
     private val clock: () -> Long = System::currentTimeMillis,
+    private val logoutTimeoutMillis: Long = 5_000,
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -172,7 +173,12 @@ class PlysApi(
 
     suspend fun logout() = locked {
         val token = session?.refreshToken ?: store.read()?.refreshToken
-        if (token != null) request("auth/logout", "POST", json.encodeToString(RefreshRequest(token)), false)
+        // Signing out always succeeds on the device, even when the server cannot be told.
+        if (token != null) withTimeoutOrNull(logoutTimeoutMillis) {
+            try {
+                request("auth/logout", "POST", json.encodeToString(RefreshRequest(token)), false)
+            } catch (_: ClientException) {}
+        }
         store.clear()
         session = null
         peerTokens.clear()

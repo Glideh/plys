@@ -84,6 +84,7 @@ class PlysApi(
     private val clock: () -> Long = System::currentTimeMillis,
     // Sign-in first checks the server: an address that never answers must fail quickly, not after every timeout.
     private val probeTimeoutMillis: Long = 10_000,
+    private val logoutTimeoutMillis: Long = 5_000,
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -197,7 +198,12 @@ class PlysApi(
 
     suspend fun logout() = locked {
         val token = session?.refreshToken ?: store.read()?.refreshToken
-        if (token != null) request("auth/logout", "POST", json.encodeToString(RefreshRequest(token)), false)
+        // Signing out always succeeds on the device, even when the server cannot be told.
+        if (token != null) withTimeoutOrNull(logoutTimeoutMillis) {
+            try {
+                request("auth/logout", "POST", json.encodeToString(RefreshRequest(token)), false)
+            } catch (_: ClientException) {}
+        }
         store.clear()
         session = null
         peerTokens.clear()
