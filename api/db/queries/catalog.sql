@@ -106,6 +106,7 @@ LEFT JOIN last_seen ls ON ls.root_id = i.id
 LEFT JOIN durations d ON d.root_id = i.id
 WHERE i.library_id = @library_id AND i.parent_id IS NULL
   AND (@query::text = '' OR search_fold(i.title) ILIKE search_fold(@query) OR search_fold(i.original_title) ILIKE search_fold(@query))
+  AND ((@filters::jsonb->>'unidentified') IS NULL OR i.match_status = 'unmatched')
   AND ((@filters::jsonb->>'yearMin') IS NULL OR i.year >= (@filters::jsonb->>'yearMin')::integer)
   AND ((@filters::jsonb->>'yearMax') IS NULL OR i.year <= (@filters::jsonb->>'yearMax')::integer)
   AND ((@filters::jsonb->>'ratingMin') IS NULL OR i.rating >= (@filters::jsonb->>'ratingMin')::real)
@@ -209,6 +210,7 @@ LEFT JOIN last_seen ls ON ls.root_id = i.id
 LEFT JOIN durations d ON d.root_id = i.id
 WHERE i.parent_id IS NULL
   AND (@query::text = '' OR search_fold(i.title) ILIKE search_fold(@query) OR search_fold(i.original_title) ILIKE search_fold(@query))
+  AND ((@filters::jsonb->>'unidentified') IS NULL OR i.match_status = 'unmatched')
   AND ((@filters::jsonb->>'yearMin') IS NULL OR i.year >= (@filters::jsonb->>'yearMin')::integer)
   AND ((@filters::jsonb->>'yearMax') IS NULL OR i.year <= (@filters::jsonb->>'yearMax')::integer)
   AND ((@filters::jsonb->>'ratingMin') IS NULL OR i.rating >= (@filters::jsonb->>'ratingMin')::real)

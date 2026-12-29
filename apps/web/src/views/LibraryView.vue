@@ -19,7 +19,7 @@ const errorMessage = useErrorMessage()
 const library = ref<Library | null>(null)
 const libraries = ref<Library[]>([])
 
-const { items, total, loading, error, query, sort, reverse, filters, reload } = useCatalogList((req, signal) => catalogApi.list(props.id, req, signal))
+const { items, total, loading, error, query, sort, reverse, filters, reload, refresh } = useCatalogList((req, signal) => catalogApi.list(props.id, req, signal))
 
 onMounted(async () => {
   try {
@@ -60,7 +60,7 @@ onMounted(async () => {
       {{ query || Object.keys(filters).length ? t('catalog.noResults') : t('catalog.empty') }}
     </p>
 
-    <CatalogGrid :items="items" :loading="loading" :kind="library?.kind ?? null" />
+    <CatalogGrid :items="items" :loading="loading" :kind="library?.kind ?? null" :fix-match="filters.unidentified" @match-closed="refresh" />
     <div ref="sentinel" class="h-px" aria-hidden="true" />
   </main>
 </template>

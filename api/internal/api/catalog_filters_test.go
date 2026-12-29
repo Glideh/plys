@@ -10,7 +10,7 @@ import (
 )
 
 func TestParseCatalogFilters(t *testing.T) {
-	for _, raw := range []string{`null`, `[]`, `{"genres":[0]}`, `{"genres":[1],"excludeGenres":[1]}`, `{"resolution":"4k"}`, `{"audio":"dolby"}`, `{"resolution":2160}`, `{"yearMin":2020,"yearMax":2000}`, `{"ratingMin":11}`, `{"runtimeMin":90,"runtimeMax":80}`, `{"languages":["eng"]}`, `{"votesMin":-1}`, `{"unknown":true}`, `{} {}`} {
+	for _, raw := range []string{`null`, `[]`, `{"genres":[0]}`, `{"genres":[1],"excludeGenres":[1]}`, `{"resolution":"4k"}`, `{"audio":"dolby"}`, `{"resolution":2160}`, `{"yearMin":2020,"yearMax":2000}`, `{"ratingMin":11}`, `{"runtimeMin":90,"runtimeMax":80}`, `{"languages":["eng"]}`, `{"votesMin":-1}`, `{"unknown":true}`, `{"unidentified":"yes"}`, `{} {}`} {
 		if _, err := parseCatalogFilters(raw); err == nil {
 			t.Errorf("accepted invalid filters: %s", raw)
 		}
@@ -20,6 +20,9 @@ func TestParseCatalogFilters(t *testing.T) {
 	}
 	if got, err := parseCatalogFilters(`{"genres":[27],"resolution":"1080p","audio":"atmos"}`); err != nil || string(got) != `{"genres":[27],"resolution":"1080p","audio":"atmos"}` {
 		t.Fatalf("technical filters: %s %v", got, err)
+	}
+	if got, err := parseCatalogFilters(`{"unidentified":false}`); err != nil || string(got) != `{}` {
+		t.Fatalf("unidentified off: %s %v", got, err)
 	}
 	if _, err := parseCatalogFilters(`{"genreMode":"any"}`); err == nil {
 		t.Fatal("accepted the removed genreMode")
@@ -33,6 +36,9 @@ func TestAdvancedCatalogFilters(t *testing.T) {
 	library := env.createScannedLibrary(t, admin, "Films", "movies", "films", nil)
 	_, err := env.srv.Pool.Exec(context.Background(), `UPDATE items SET genre_ids = '{27,878}', actor_ids = '{10205}', creator_ids = '{578}', keyword_ids = '{123}', original_language = 'en', countries = '{GB,US}', vote_count = 5000, rating = 8.2, runtime_minutes = 117, tmdb_collection_id = 8091 WHERE library_id = $1 AND title = 'Alien'`, library)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.srv.Pool.Exec(context.Background(), `UPDATE items SET match_status = CASE title WHEN 'Alien' THEN 'matched' ELSE 'unmatched' END WHERE library_id = $1`, library); err != nil {
 		t.Fatal(err)
 	}
 	// Alien: UHD cropped to 3840x1600 with TrueHD Atmos and an AC-3 track; Blade Runner: 1920x800 with DTS-HD MA.
@@ -57,6 +63,7 @@ func TestAdvancedCatalogFilters(t *testing.T) {
 		{`{"ratingMin":8,"votesMin":5001}`, 0}, {`{"runtimeMin":117,"runtimeMax":117}`, 1},
 		{`{"actors":[10205],"creators":[578],"keywords":[123],"languages":["en"],"countries":["GB"]}`, 1},
 		{`{"languages":["fr"]}`, 0},
+		{`{"unidentified":true}`, 1}, {`{"unidentified":false}`, 2}, {`{"unidentified":true,"genres":[27]}`, 0},
 		{`{"tmdbCollections":[8091]}`, 1}, {`{"tmdbCollections":[1]}`, 0},
 	} {
 		for _, endpoint := range []string{"/api/v1/libraries/" + library + "/items", "/api/v1/kinds/movies/items"} {

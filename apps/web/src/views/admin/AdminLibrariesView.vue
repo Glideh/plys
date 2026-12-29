@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { serializeFilters } from '@/api/catalogFilters'
 import { librariesApi, type Library, type ScanStatus } from '@/api/libraries'
 import { metadataLanguageNames } from '@/api/settings'
 import ActionMenu from '@/components/ActionMenu.vue'
@@ -85,6 +86,11 @@ function scanResult(s: ScanStatus): string {
     .filter((k) => s[k] > 0)
     .map((k) => t(`libraries.result.${k}`, s[k]))
   return parts.length ? parts.join(' · ') : t('libraries.upToDate')
+}
+
+/** The library's list narrowed to its unidentified titles, where picking one opens the match dialog. */
+function unidentifiedRoute(lib: Library) {
+  return { name: 'library', params: { id: lib.id }, query: { filters: serializeFilters({ unidentified: true }) } }
 }
 
 function openForm(lib: Library | null) {
@@ -184,7 +190,9 @@ onUnmounted(() => clearTimeout(pollTimer))
               </p>
             </template>
             <p v-if="lib.matchCounts?.unmatched" class="mt-1 text-amber-300">
-              {{ t('libraries.unmatchedItems', lib.matchCounts.unmatched) }}
+              <RouterLink :to="unidentifiedRoute(lib)" class="underline underline-offset-2 hover:text-amber-200">
+                {{ t('libraries.unmatchedItems', lib.matchCounts.unmatched) }}
+              </RouterLink>
             </p>
             <p v-if="lib.matchCounts?.pending && lib.kind !== 'other'" class="mt-1 text-slate-400">
               {{ t('libraries.pendingItems', { n: lib.matchCounts.pending }) }}

@@ -165,7 +165,7 @@ func (s *Server) listKindItems(w http.ResponseWriter, r *http.Request) {
 	}
 	unavailable := []string{}
 	// A library filter names a local library, so peers are not asked.
-	if libraryID == nil {
+	if libraryID == nil && !localOnlyFilters(params.filters) {
 		raw := strings.TrimSpace(r.URL.Query().Get("query"))
 		peerCards, failed, err := s.peerKindCards(ctx, p.UserID, kind, raw, params.sort, params.filters)
 		if err != nil {

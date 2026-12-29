@@ -96,6 +96,17 @@ describe('useCatalogList', () => {
     expect(fetchPage.mock.calls[0][0]).toMatchObject({ offset: 0, limit: 1, filters: {} })
   })
 
+  it('refreshes the pages shown on demand, dropping the titles that left the list', async () => {
+    route.current.query = { filters: serializeFilters({ unidentified: true }) }
+    const list = setup()
+    list.items.value = [{ id: '1' }, { id: '2' }] as never
+    fetchPage.mockResolvedValue({ ...page, items: [{ id: '2' } as never], total: 1 })
+    await list.refresh()
+    expect(fetchPage.mock.calls[0][0]).toMatchObject({ offset: 0, limit: 2, filters: { unidentified: true } })
+    expect(list.items.value).toEqual([{ id: '2' }])
+    expect(list.total.value).toBe(1)
+  })
+
   it('follows the URL at once while shown (back and forward)', async () => {
     const list = setup()
     route.current.query = { q: 'alien', sort: 'year' }

@@ -65,7 +65,7 @@ watch(open, (isOpen) => {
   results.value = null
   error.value = ''
   search()
-})
+}, { immediate: true }) // the catalog mounts the dialog already open
 </script>
 
 <template>

@@ -17,6 +17,12 @@ describe('catalog filters', () => {
     expect(parseFilters('{"genres":[0,-1,"27",27,27],"countries":["FR","France"],"ratingMin":"7","other":true,"resolution":"4k","audio":"dolby"}'))
       .toEqual({ genres: [27], countries: ['FR'] })
   })
+  it('keeps the unidentified criterion only when it is on', () => {
+    expect(serializeFilters({ unidentified: true })).toBe('{"unidentified":true}')
+    expect(parseFilters('{"unidentified":true}')).toEqual({ unidentified: true })
+    expect(filterCount({ unidentified: true })).toBe(1)
+    for (const raw of ['{"unidentified":false}', '{"unidentified":"true"}']) expect(parseFilters(raw)).toEqual({})
+  })
   it('uses a stable serialization and preserves zero bounds', () => {
     expect(serializeFilters({ genres: [878, 27, 878], votesMin: 0, audio: 'ac3' })).toBe(serializeFilters({ audio: 'ac3', votesMin: 0, genres: [27, 878] }))
   })

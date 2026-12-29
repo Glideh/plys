@@ -39,6 +39,9 @@ type catalogFilters struct {
 	RuntimeMax      *int     `json:"runtimeMax,omitempty"`
 	Resolution      string   `json:"resolution,omitempty"`
 	Audio           string   `json:"audio,omitempty"`
+	// Unidentified keeps the titles no metadata was found for. Their match is fixed on the server holding them,
+	// so kind listings do not ask the peers.
+	Unidentified bool `json:"unidentified,omitempty"`
 }
 
 // Values of the technical filters, as computed by media_resolution and media_audio_formats (migration 00017).
@@ -217,6 +220,12 @@ func (s *Server) peerFilterOptions(ctx context.Context, peer store.Peer, userID 
 	target := peer.Url + "/api/v1/federation/catalog/kinds/" + kind + "/filters?" + url.Values{"category": {category}, "query": {query}, "selected": {strings.Join(selected, ",")}, "locale": {locale}}.Encode()
 	err = s.getPeerCatalog(ctx, target, token, &response)
 	return response, err
+}
+
+// localOnlyFilters tells whether normalized filters select titles of this server only.
+func localOnlyFilters(raw json.RawMessage) bool {
+	var filters catalogFilters
+	return json.Unmarshal(raw, &filters) == nil && filters.Unidentified
 }
 
 func parseCatalogFilters(raw string) (json.RawMessage, error) {

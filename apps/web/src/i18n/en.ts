@@ -487,6 +487,7 @@ export default {
     apply: 'Apply',
     reset: 'Reset',
     remove: 'Remove {label}',
+    unidentified: 'Unidentified',
     searchIn: 'Search in {label}',
     includedGenres: 'Included',
     excludedGenres: 'Excluded',

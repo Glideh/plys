@@ -55,6 +55,11 @@ func TestFederatedCatalogForwardsFiltersAndSkipsIncompatiblePeers(t *testing.T) 
 	default:
 		t.Fatal("peer was not queried")
 	}
+	// A match is fixed on the server holding the title: unidentified titles are not asked to the peers.
+	result = do(t, env.h, http.MethodGet, "/api/v1/kinds/movies/items?filters="+url.QueryEscape(`{"unidentified":true}`), admin, nil)
+	if result.status != http.StatusOK || result.body["total"] != float64(0) || result.body["unavailableServers"] != float64(0) || len(received) != 0 {
+		t.Fatalf("unidentified titles: %d %v, %d peer requests", result.status, result.body, len(received))
+	}
 	peer.version = "1.0.0"
 	result = do(t, env.h, http.MethodGet, "/api/v1/kinds/movies/items", admin, nil)
 	if result.status != http.StatusOK || result.body["total"] != float64(0) || result.body["unavailableServers"] != float64(1) {

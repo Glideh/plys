@@ -2055,6 +2055,9 @@ components:
           type: string
           enum: [atmos, truehd, eac3, ac3, dtsHdMa, dts, flac, pcm, aac, opus, mp3]
           description: "Sound format of one of the audio streams of a file: atmos (Dolby Atmos, over TrueHD or E-AC-3), truehd (Dolby TrueHD), eac3 (Dolby Digital Plus), ac3 (Dolby Digital), dtsHdMa (DTS-HD Master Audio), dts (any DTS, HD included), pcm (uncompressed)"
+        unidentified:
+          type: boolean
+          description: "true keeps only the titles no metadata was found for (matchStatus `unmatched`); false is ignored. Kind listings then leave the peers out, since a match is fixed on the server holding the title"
     TMDBFilterIDs:
       type: array
       maxItems: 20

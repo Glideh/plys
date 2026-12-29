@@ -19,6 +19,8 @@ export interface CatalogFilters {
   runtimeMax?: number
   resolution?: Resolution
   audio?: AudioFormat
+  /** Titles of this server without metadata, whose match an administrator can fix. */
+  unidentified?: true
 }
 
 export const selectionKeys = ['genres', 'excludeGenres', 'actors', 'creators', 'languages', 'countries'] as const
@@ -55,6 +57,7 @@ export function parseFilters(raw: unknown): CatalogFilters {
     }
     if (resolutions.includes(source.resolution as Resolution)) filters.resolution = source.resolution as Resolution
     if (audioFormats.includes(source.audio as AudioFormat)) filters.audio = source.audio as AudioFormat
+    if (source.unidentified === true) filters.unidentified = true
     return filters
   } catch { return {} }
 }
@@ -70,12 +73,13 @@ export function serializeFilters(filters: CatalogFilters): string | undefined {
   for (const key of numberKeys) if (filters[key] !== undefined) result[key] = filters[key]
   if (filters.resolution) result.resolution = filters.resolution
   if (filters.audio) result.audio = filters.audio
+  if (filters.unidentified) result.unidentified = true
   return Object.keys(result).length ? JSON.stringify(result) : undefined
 }
 
 export function filterCount(filters: CatalogFilters): number {
   return selectionKeys.filter((key) => filters[key]?.length).length + numberKeys.filter((key) => filters[key] !== undefined).length
-    + choiceKeys.filter((key) => filters[key]).length
+    + choiceKeys.filter((key) => filters[key]).length + (filters.unidentified ? 1 : 0)
 }
 
 /** Catalog of a title's kind filtered on one person (TMDB ID), opened from the cast and crew of an item page. */

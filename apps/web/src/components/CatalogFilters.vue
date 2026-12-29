@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, Filter, X } from '@lucide/vue'
+import { Check, CircleQuestionMark, Filter, X } from '@lucide/vue'
 import { catalogApi } from '@/api/catalog'
 import { choiceKeys, choiceValues, filterCount, numberKeys, parseFilters, selectionKeys, serializeFilters, type CatalogFilters, type ChoiceKey, type FilterCategory, type FilterOption, type NumberKey, type SelectionKey } from '@/api/catalogFilters'
 import type { LibraryKind } from '@/api/libraries'
+import { useAuthStore } from '@/stores/auth'
 import BaseButton from './BaseButton.vue'
 import CatalogFilterPicker from './CatalogFilterPicker.vue'
 
 const props = defineProps<{ kind: LibraryKind; library?: string }>()
 const model = defineModel<CatalogFilters>({ required: true })
 const { t, locale } = useI18n()
+const auth = useAuthStore()
 const id = useId()
 const open = ref(false)
 const draft = ref<CatalogFilters>({})
@@ -54,14 +56,15 @@ const active = computed(() => [
   ...selectionKeys.flatMap((key) => (model.value[key] ?? []).map((value) => ({ key, value, text: `${fieldLabel(key)}: ${optionLabel(key, value)}` }))),
   ...numberKeys.filter((key) => model.value[key] !== undefined).map((key) => ({ key, value: undefined, text: `${fieldLabel(key)}: ${model.value[key]}` })),
   ...choiceKeys.filter((key) => model.value[key]).map((key) => ({ key, value: undefined, text: `${fieldLabel(key)}: ${choiceLabel(key, model.value[key]!)}` })),
+  ...(model.value.unidentified ? [{ key: 'unidentified' as const, value: undefined, text: t('filters.unidentified') }] : []),
 ])
 function choiceLabel(key: ChoiceKey, value: string) { return t(`filters.${key}Values.${value}`) }
-function remove(key: SelectionKey | NumberKey | ChoiceKey, value?: string | number) {
+function remove(key: SelectionKey | NumberKey | ChoiceKey | 'unidentified', value?: string | number) {
   const next = { ...model.value }
   if (selectionKeys.includes(key as SelectionKey)) {
     const selection = key as SelectionKey
     setModelSelection(next, selection, value)
-  } else delete next[key as NumberKey | ChoiceKey]
+  } else delete next[key as NumberKey | ChoiceKey | 'unidentified']
   model.value = next
 }
 function setModelSelection(next: CatalogFilters, key: SelectionKey, value?: string | number) {
@@ -79,6 +82,12 @@ function setNumber(key: NumberKey, event: Event) {
   const value = (event.target as HTMLInputElement).valueAsNumber
   if (Number.isFinite(value)) draft.value[key] = value
   else delete draft.value[key]
+}
+/** Shortcut applied at once, together with the other edits of the panel. */
+function toggleUnidentified() {
+  if (model.value.unidentified) delete draft.value.unidentified
+  else draft.value.unidentified = true
+  apply()
 }
 function apply() {
   for (const [minimum, maximum] of [['yearMin', 'yearMax'], ['runtimeMin', 'runtimeMax']] as const) {
@@ -166,6 +175,9 @@ watch(() => serializeFilters(model.value), restoreLabels)
         </div>
         <p v-if="validation" class="mt-4 text-sm text-red-300" role="alert">{{ validation }}</p>
         <footer class="mt-4 flex shrink-0 flex-wrap justify-end gap-2 border-t border-white/5 pt-4">
+          <BaseButton v-if="auth.isAdmin" class="mr-auto" :class="{ 'bg-accent-500/15! text-accent-300! ring-1 ring-accent-500': model.unidentified }" :aria-pressed="!!model.unidentified" @click="toggleUnidentified">
+            <CircleQuestionMark class="size-4" aria-hidden="true" />{{ t('filters.unidentified') }}
+          </BaseButton>
           <BaseButton @click="open = false">{{ t('common.cancel') }}</BaseButton>
           <BaseButton v-if="filterCount(draft)" @click="draft = {}; validation = ''"><X class="size-4" aria-hidden="true" />{{ t('filters.reset') }}</BaseButton>
           <BaseButton type="submit" variant="primary"><Check class="size-4" aria-hidden="true" />{{ t('filters.apply') }}</BaseButton>

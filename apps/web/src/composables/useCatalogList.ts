@@ -198,5 +198,5 @@ export function useCatalogList(fetchPage: (req: CatalogPageRequest, signal: Abor
     inFlight?.abort()
   })
 
-  return { items, total, loading, error, query, sort, reverse, filters, unavailableServers, unavailableServerNames, reload: () => load(true) }
+  return { items, total, loading, error, query, sort, reverse, filters, unavailableServers, unavailableServerNames, reload: () => load(true), refresh: refreshLoaded }
 }
