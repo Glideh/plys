@@ -34,6 +34,7 @@ export const router = createRouter({
           props: true,
           beforeEnter: (to) => (libraryKinds.includes(to.params.kind as LibraryKind) ? true : { name: 'home' }),
         },
+        { path: 'watchlist', name: 'watchlist', component: () => import('@/views/WatchlistView.vue') },
         { path: 'items/:id', name: 'item', component: () => import('@/views/ItemView.vue'), props: true },
         { path: 'profile', name: 'profile', component: () => import('@/views/ProfileView.vue') },
         {

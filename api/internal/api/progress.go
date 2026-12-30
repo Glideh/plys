@@ -321,13 +321,16 @@ func (s *Server) withProgress(r *http.Request, it store.Item, dto *itemDetailDTO
 }
 
 type homeItemDTO struct {
-	ID              uuid.UUID `json:"id"`
-	Kind            string    `json:"kind"`
-	Title           string    `json:"title"`
-	ShowTitle       string    `json:"showTitle,omitempty"`
-	SeasonNumber    *int32    `json:"seasonNumber,omitempty"`
-	EpisodeNumber   *int32    `json:"episodeNumber,omitempty"`
-	PosterURL       *string   `json:"posterUrl"`
+	ID            uuid.UUID `json:"id"`
+	Kind          string    `json:"kind"`
+	Title         string    `json:"title"`
+	ShowTitle     string    `json:"showTitle,omitempty"`
+	SeasonNumber  *int32    `json:"seasonNumber,omitempty"`
+	EpisodeNumber *int32    `json:"episodeNumber,omitempty"`
+	PosterURL     *string   `json:"posterUrl"`
+	// BackdropURL is a landscape image: the still of an episode or its series' backdrop, the backdrop of a movie, the
+	// thumbnail of a video. Servers that predate it leave it out of their federated home.
+	BackdropURL     *string   `json:"backdropUrl"`
 	PositionSeconds float64   `json:"positionSeconds"`
 	DurationSeconds float64   `json:"durationSeconds"`
 	UpdatedAt       time.Time `json:"updatedAt"`
@@ -360,7 +363,7 @@ func (s *Server) localContinueWatching(ctx context.Context, userID uuid.UUID, is
 		}
 		items = append(items, homeItemDTO{
 			ID: row.ID, Kind: row.Kind, Title: row.Title, ShowTitle: row.ShowTitle, SeasonNumber: row.SeasonNumber,
-			EpisodeNumber: row.EpisodeNumber, PosterURL: poster,
+			EpisodeNumber: row.EpisodeNumber, PosterURL: poster, BackdropURL: imageURL(row.LandscapePath, "w780"),
 			PositionSeconds: row.PositionSeconds, DurationSeconds: ptrValue(row.DurationSeconds), UpdatedAt: row.UpdatedAt,
 		})
 		if row.Kind == "episode" {
@@ -395,7 +398,8 @@ func (s *Server) localNextUp(ctx context.Context, userID uuid.UUID, isAdmin bool
 		}
 		items = append(items, homeItemDTO{
 			ID: row.ID, Kind: row.Kind, Title: row.Title, ShowTitle: row.ShowTitle, SeasonNumber: row.SeasonNumber,
-			EpisodeNumber: row.EpisodeNumber, PosterURL: poster, UpdatedAt: row.UpdatedAt, SeriesTMDBID: row.SeriesTmdbID,
+			EpisodeNumber: row.EpisodeNumber, PosterURL: poster, BackdropURL: imageURL(row.LandscapePath, "w780"),
+			UpdatedAt: row.UpdatedAt, SeriesTMDBID: row.SeriesTmdbID,
 		})
 	}
 	return items, nil

@@ -117,9 +117,11 @@ func (s *Server) fetchPeerHome(ctx context.Context, peer store.Peer, userID uuid
 		for index := range rail {
 			item := &rail[index]
 			item.Source = cardSourceDTO{ServerID: peer.ID, ServerName: peerDisplayName(peer), ServerURL: peer.Url, ItemID: item.ID}
-			if item.PosterURL != nil && strings.HasPrefix(*item.PosterURL, "/") {
-				absolute := peer.Url + *item.PosterURL
-				item.PosterURL = &absolute
+			for _, url := range []**string{&item.PosterURL, &item.BackdropURL} {
+				if *url != nil && strings.HasPrefix(**url, "/") {
+					absolute := peer.Url + **url
+					*url = &absolute
+				}
 			}
 		}
 	}

@@ -26,9 +26,9 @@ func TestHomeAggregatesSourcesAndSkipsIncompatiblePeers(t *testing.T) {
 			return
 		}
 		items := make([]sourcedHomeItem, 25)
-		poster := "/api/v1/images/tmdb/w342/film.jpg"
+		poster, backdrop := "/api/v1/images/tmdb/w342/film.jpg", "/api/v1/images/tmdb/w780/wide.jpg"
 		for index := range items {
-			items[index] = sourcedHomeItem{homeItemDTO: homeItemDTO{ID: uuid.New(), Kind: "movie", Title: "Remote", PosterURL: &poster, PositionSeconds: 90, UpdatedAt: time.Now().Add(-time.Hour - time.Duration(index)*time.Minute)}}
+			items[index] = sourcedHomeItem{homeItemDTO: homeItemDTO{ID: uuid.New(), Kind: "movie", Title: "Remote", PosterURL: &poster, BackdropURL: &backdrop, PositionSeconds: 90, UpdatedAt: time.Now().Add(-time.Hour - time.Duration(index)*time.Minute)}}
 		}
 		_ = json.NewEncoder(w).Encode(homeResponse{ContinueWatching: items, NextUp: []sourcedHomeItem{}})
 	}))
@@ -44,7 +44,7 @@ func TestHomeAggregatesSourcesAndSkipsIncompatiblePeers(t *testing.T) {
 	}
 	other := items[1].(map[string]any)
 	source := other["source"].(map[string]any)
-	if source["serverId"] != peer.id.String() || source["serverUrl"] != remote.URL || other["posterUrl"] != remote.URL+"/api/v1/images/tmdb/w342/film.jpg" {
+	if source["serverId"] != peer.id.String() || source["serverUrl"] != remote.URL || other["posterUrl"] != remote.URL+"/api/v1/images/tmdb/w342/film.jpg" || other["backdropUrl"] != remote.URL+"/api/v1/images/tmdb/w780/wide.jpg" {
 		t.Fatalf("source: %v", other)
 	}
 	if old := env.get(t, admin, "/api/v1/me/continue-watching")["items"].([]any); len(old) != 1 {

@@ -10,6 +10,8 @@ export interface HomeItem {
   seasonNumber?: number
   episodeNumber?: number
   posterUrl: string | null
+  /** Landscape image; missing from servers that predate it. */
+  backdropUrl?: string | null
   positionSeconds: number
   durationSeconds: number
   updatedAt: string

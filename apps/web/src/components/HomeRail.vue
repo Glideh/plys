@@ -5,7 +5,8 @@ import { formatClock } from '@/utils/player'
 import HorizontalRail from '@/components/HorizontalRail.vue'
 import PosterImage from '@/components/PosterImage.vue'
 
-defineProps<{ title: string; empty: string; items: HomeItem[]; loading: boolean; resume?: boolean }>()
+/** `resume` shows large landscape cards with the position reached, otherwise posters. */
+defineProps<{ title: string; items: HomeItem[]; resume?: boolean }>()
 const { t } = useI18n()
 
 function label(it: HomeItem): string {
@@ -14,6 +15,11 @@ function label(it: HomeItem): string {
     return [code, it.title].filter(Boolean).join(' · ')
   }
   return ''
+}
+
+/** Servers that predate landscape images only give a poster. */
+function image(it: HomeItem, resume: boolean): string | null {
+  return (resume && it.backdropUrl) || it.posterUrl
 }
 
 function subtitle(it: HomeItem, resume: boolean): string | null {
@@ -26,21 +32,16 @@ function subtitle(it: HomeItem, resume: boolean): string | null {
 <template>
   <section class="min-w-0">
     <h2 class="mb-4 text-lg font-semibold">{{ title }}</h2>
-    <div v-if="loading" class="flex gap-4 overflow-hidden">
-      <div v-for="i in 6" :key="i" class="aspect-[2/3] w-36 shrink-0 animate-pulse rounded-xl bg-surface-800/60" />
-    </div>
-    <p v-else-if="items.length === 0" class="rounded-xl border border-dashed border-white/10 px-6 py-10 text-center text-sm text-slate-500">
-      {{ empty }}
-    </p>
-    <HorizontalRail v-else :label="title" list-class="-mx-4 -mt-2 px-4 pt-2 pb-3 sm:-mx-8 sm:px-8">
-      <li v-for="it in items" :key="it.id" class="w-36 shrink-0 sm:w-40">
+    <HorizontalRail :label="title" list-class="-mx-4 -mt-2 px-4 pt-2 pb-3 sm:-mx-8 sm:px-8">
+      <li v-for="it in items" :key="it.id" :class="resume ? 'w-60 sm:w-88' : 'w-28 sm:w-40'" class="shrink-0">
         <div class="block">
           <RouterLink
             :to="{ name: 'watch', params: { id: it.id }, query: resume && it.positionSeconds ? { t: Math.floor(it.positionSeconds) } : {} }"
             :aria-label="t('catalog.playTitle', { title: [it.showTitle || it.title, label(it)].filter(Boolean).join(' · ') })"
-            class="group relative block aspect-[2/3] overflow-hidden rounded-xl bg-surface-800 shadow-lg shadow-black/30 ring-1 ring-white/5 focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:outline-none"
+            :class="resume ? 'aspect-video' : 'aspect-[2/3]'"
+            class="group relative block overflow-hidden rounded-xl bg-surface-800 shadow-lg shadow-black/30 ring-1 ring-white/5 focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:outline-none"
           >
-            <PosterImage v-if="it.posterUrl" :src="it.posterUrl" :alt="it.showTitle || it.title" />
+            <PosterImage v-if="image(it, resume)" :src="image(it, resume)!" :alt="it.showTitle || it.title" :landscape="resume" />
             <div
               v-else
               class="grid size-full place-items-center bg-gradient-to-br from-surface-700 to-surface-900 text-4xl font-black text-white/20"
@@ -48,7 +49,7 @@ function subtitle(it: HomeItem, resume: boolean): string | null {
             >
               {{ (it.showTitle || it.title).trim().charAt(0).toUpperCase() || '?' }}
             </div>
-            <span class="absolute inset-0 grid place-items-center transition group-hover:bg-black/40 group-focus-visible:bg-black/40" aria-hidden="true">
+            <span :class="resume ? 'place-items-end justify-start p-3 pb-5' : 'place-items-center'" class="absolute inset-0 grid transition group-hover:bg-black/40 group-focus-visible:bg-black/40" aria-hidden="true">
               <span class="grid size-10 place-items-center rounded-full bg-black/50 text-white transition group-hover:scale-115 group-hover:bg-accent-500 group-hover:text-surface-950 group-focus-visible:bg-accent-500 group-focus-visible:text-surface-950">
                 <svg viewBox="0 0 24 24" class="size-5" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
               </span>

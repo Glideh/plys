@@ -11,7 +11,7 @@ import { useGlobalSearch } from '@/composables/useGlobalSearch'
 import { useAuthStore } from '@/stores/auth'
 import { isCatalogRoute, routeScope, termIn, withTerm, type SearchScope } from '@/utils/searchScope'
 
-const cachedViews = ['KindView', 'LibraryView']
+const cachedViews = ['KindView', 'LibraryView', 'WatchlistView']
 const CATALOG_SEARCH_DEBOUNCE_MS = 300
 
 const { t } = useI18n()
@@ -156,10 +156,11 @@ onUnmounted(() => {
 <template>
   <div class="flex min-h-full flex-col">
     <header class="sticky top-0 z-30 border-b border-white/5 bg-surface-950/80 backdrop-blur">
-      <nav class="mx-auto flex h-16 max-w-screen-2xl items-center gap-4 px-4 sm:px-8 md:gap-8">
-        <RouterLink :to="{ name: 'home' }" :aria-label="t('app.name')" class="flex items-center gap-2.5">
+      <nav class="mx-auto flex h-16 max-w-screen-2xl items-center gap-4 px-4 sm:px-8 md:gap-6 lg:gap-8">
+        <RouterLink :to="{ name: 'home' }" :aria-label="t('app.name')" class="flex shrink-0 items-center gap-2.5">
           <img src="/brand-mark.svg" alt="" class="size-8 object-contain" />
-          <span class="text-lg font-extrabold tracking-tight" :class="{ 'hidden sm:inline': searchShown }">{{ t('app.name') }}</span>
+          <!-- The catalog links need its room when they first show up. -->
+          <span class="text-lg font-extrabold tracking-tight md:hidden lg:inline" :class="{ 'hidden sm:inline': searchShown }">{{ t('app.name') }}</span>
         </RouterLink>
 
         <div class="hidden items-center gap-6 text-sm font-medium md:flex">
@@ -172,11 +173,14 @@ onUnmounted(() => {
           >
             {{ t(`libraries.kinds.${kind}`) }}
           </RouterLink>
+          <RouterLink :to="{ name: 'watchlist' }" class="whitespace-nowrap text-slate-400 transition hover:text-slate-100" active-class="text-slate-100!">
+            {{ t('nav.watchlist') }}
+          </RouterLink>
         </div>
 
         <!-- The field stays in view from the small breakpoint up; below it, an icon opens it over
              the app name (on the home page it is always open). -->
-        <div class="ml-auto flex min-w-0 items-center justify-end" :class="{ 'flex-1 sm:flex-none': searchShown }">
+        <div class="ml-auto flex min-w-0 items-center justify-end" :class="{ 'flex-1 sm:flex-initial': searchShown }">
           <div class="relative w-full sm:w-56 lg:w-72" :class="searchShown ? 'block' : 'hidden sm:block'">
             <svg viewBox="0 0 24 24" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
@@ -248,6 +252,14 @@ onUnmounted(() => {
               active-class="text-slate-100!"
             >
               {{ t(`libraries.kinds.${kind}`) }}
+            </RouterLink>
+            <RouterLink
+              :to="{ name: 'watchlist' }"
+              role="menuitem"
+              class="block rounded-md px-3 py-2 text-sm text-slate-300 transition hover:bg-white/5 hover:text-slate-100 md:hidden"
+              active-class="text-slate-100!"
+            >
+              {{ t('nav.watchlist') }}
             </RouterLink>
             <div class="my-1 h-px bg-white/10 md:hidden" role="separator" />
             <RouterLink

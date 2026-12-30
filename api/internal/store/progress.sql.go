@@ -44,7 +44,8 @@ func (q *Queries) GetProgress(ctx context.Context, arg GetProgressParams) (GetPr
 const listContinueWatching = `-- name: ListContinueWatching :many
 SELECT i.id, i.kind, i.title, i.season_number, i.episode_number,
        COALESCE(gp.title, par.title, '')::text AS show_title, COALESCE(gp.poster_path, par.poster_path, i.poster_path) AS poster_path,
-       i.thumb_path, p.position_seconds, p.duration_seconds, p.updated_at,
+       i.thumb_path, COALESCE(i.backdrop_path, i.thumb_path, gp.backdrop_path, par.backdrop_path) AS landscape_path,
+       p.position_seconds, p.duration_seconds, p.updated_at,
        gp.tmdb_id AS series_tmdb_id
 FROM playback_progress p
 JOIN items i ON i.id = p.item_id
@@ -76,6 +77,7 @@ type ListContinueWatchingRow struct {
 	ShowTitle       string
 	PosterPath      *string
 	ThumbPath       *string
+	LandscapePath   *string
 	PositionSeconds float64
 	DurationSeconds *float64
 	UpdatedAt       time.Time
@@ -105,6 +107,7 @@ func (q *Queries) ListContinueWatching(ctx context.Context, arg ListContinueWatc
 			&i.ShowTitle,
 			&i.PosterPath,
 			&i.ThumbPath,
+			&i.LandscapePath,
 			&i.PositionSeconds,
 			&i.DurationSeconds,
 			&i.UpdatedAt,
@@ -146,6 +149,7 @@ upcoming AS (
 )
 SELECT i.id, i.kind, i.title, i.season_number, i.episode_number,
        s.title AS show_title, s.poster_path AS poster_path, i.thumb_path,
+       COALESCE(i.backdrop_path, i.thumb_path, s.backdrop_path) AS landscape_path,
        0::float8 AS position_seconds, 0::float8 AS duration_seconds, n.last_at::timestamptz AS updated_at,
        s.tmdb_id AS series_tmdb_id
 FROM upcoming n
@@ -172,6 +176,7 @@ type ListNextUpRow struct {
 	ShowTitle       string
 	PosterPath      *string
 	ThumbPath       *string
+	LandscapePath   *string
 	PositionSeconds float64
 	DurationSeconds float64
 	UpdatedAt       time.Time
@@ -203,6 +208,7 @@ func (q *Queries) ListNextUp(ctx context.Context, arg ListNextUpParams) ([]ListN
 			&i.ShowTitle,
 			&i.PosterPath,
 			&i.ThumbPath,
+			&i.LandscapePath,
 			&i.PositionSeconds,
 			&i.DurationSeconds,
 			&i.UpdatedAt,

@@ -2631,6 +2631,7 @@ components:
         seasonNumber: { type: integer }
         episodeNumber: { type: integer }
         posterUrl: { type: [string, "null"] }
+        backdropUrl: { type: [string, "null"], description: "Landscape image: the still of an episode or its series' backdrop, the backdrop of a movie, the thumbnail of a video. Missing from servers that predate it" }
         positionSeconds: { type: number }
         durationSeconds: { type: number }
         updatedAt: { type: string, format: date-time }
