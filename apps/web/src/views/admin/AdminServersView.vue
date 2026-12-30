@@ -12,7 +12,7 @@ import PairServerDialog from '@/components/PairServerDialog.vue'
 import PeerEditDialog from '@/components/PeerEditDialog.vue'
 import { useErrorMessage } from '@/composables/useErrorMessage'
 
-const { t, locale } = useI18n()
+const { t, d } = useI18n()
 const errorMessage = useErrorMessage()
 
 const peers = ref<Peer[]>([])
@@ -84,7 +84,7 @@ function statusClass(peer: Peer) {
 }
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+  return d(new Date(value), 'medium')
 }
 
 function openEdit(peer: Peer) {

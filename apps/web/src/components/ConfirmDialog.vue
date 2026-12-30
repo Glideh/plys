@@ -5,7 +5,10 @@ import BaseDialog from './BaseDialog.vue'
 import ErrorAlert from './ErrorAlert.vue'
 import { useErrorMessage } from '@/composables/useErrorMessage'
 
-const props = defineProps<{ title: string; message: string; confirmLabel: string; action: () => Promise<unknown> }>()
+const props = withDefaults(
+  defineProps<{ title: string; message: string; confirmLabel: string; variant?: 'primary' | 'danger'; action: () => Promise<unknown> }>(),
+  { variant: 'danger' },
+)
 const open = defineModel<boolean>('open', { required: true })
 const errorMessage = useErrorMessage()
 
@@ -32,7 +35,7 @@ async function confirm() {
     <ErrorAlert v-if="error" class="mt-4" :message="error" />
     <template #footer>
       <BaseButton @click="open = false">{{ $t('common.cancel') }}</BaseButton>
-      <BaseButton variant="danger" :loading="loading" @click="confirm">{{ confirmLabel }}</BaseButton>
+      <BaseButton :variant="variant" :loading="loading" @click="confirm">{{ confirmLabel }}</BaseButton>
     </template>
   </BaseDialog>
 </template>

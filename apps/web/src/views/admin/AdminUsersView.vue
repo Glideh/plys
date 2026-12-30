@@ -190,17 +190,18 @@ onUnmounted(() => clearTimeout(syncTimer))
             <span class="font-medium wrap-break-word">{{ user.displayName }}</span>
             <span v-if="user.id === auth.user?.id" class="text-xs text-slate-500">({{ t('users.you') }})</span>
           </p>
-          <p class="mt-0.5 flex flex-wrap gap-x-2 text-xs text-slate-500">
+          <p class="mt-0.5 flex flex-wrap gap-x-3 text-xs text-slate-500">
             <span v-if="user.alias">{{ t('aliases.original', { name: user.username }) }}</span>
             <span v-if="user.remote">{{ t('users.remoteFrom', { server: user.originServer }) }}</span>
-            <span>{{ t('users.createdOn', { date: d(new Date(user.createdAt)) }) }}</span>
+            <span>{{ t('users.createdOn', { date: d(new Date(user.createdAt), 'date') }) }}</span>
           </p>
         </div>
+        <!-- Most accounts are plain users: only administrators are told apart. -->
         <span
-          :class="user.role === 'admin' ? 'bg-accent-500/10 text-accent-300' : 'bg-white/5 text-slate-300'"
-          class="col-start-2 row-start-2 justify-self-start rounded-full px-2.5 py-1 text-xs font-medium sm:col-start-3 sm:row-start-1"
+          v-if="user.role === 'admin'"
+          class="col-start-2 row-start-2 justify-self-start rounded-full bg-accent-500/10 px-2.5 py-1 text-xs font-medium text-accent-300 sm:col-start-3 sm:row-start-1"
         >
-          <span class="sr-only">{{ t('users.role') }}: </span>{{ t(`users.roles.${user.role}`) }}
+          <span class="sr-only">{{ t('users.role') }}: </span>{{ t('users.roles.admin') }}
         </span>
         <ActionMenu
           class="col-start-3 row-start-1 sm:col-start-4"
@@ -214,7 +215,7 @@ onUnmounted(() => clearTimeout(syncTimer))
         <span class="grid size-9 shrink-0 place-items-center rounded-full border border-dashed border-white/20 text-slate-500" aria-hidden="true">?</span>
         <div class="min-w-0 flex-1">
           <p class="font-medium text-slate-400 italic">{{ t('invitations.pending') }}</p>
-          <p class="mt-0.5 text-xs text-slate-500">{{ t('invitations.expires', { date: d(new Date(invitation.expiresAt), 'long') }) }}</p>
+          <p class="mt-0.5 text-xs text-slate-500">{{ t('invitations.expires', { date: d(new Date(invitation.expiresAt), 'medium') }) }}</p>
         </div>
         <ActionMenu :items="[{ label: t('common.delete'), action: () => askRevoke(invitation), danger: true }]" />
       </li>

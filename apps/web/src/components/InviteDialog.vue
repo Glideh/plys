@@ -87,7 +87,7 @@ function selectAll(event: FocusEvent) {
         {{ t('invitations.channels') }}
       </p>
       <p class="text-xs text-slate-500">
-        {{ t('invitations.expires', { date: d(new Date(invitation.expiresAt), 'long') }) }}
+        {{ t('invitations.expires', { date: d(new Date(invitation.expiresAt), 'medium') }) }}
       </p>
     </div>
     <ErrorAlert v-if="error" class="mt-4" :message="error" />

@@ -22,6 +22,8 @@ function browserLocale(): Locale {
 
 const datetimeFormats = {
   long: { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' },
+  medium: { dateStyle: 'medium', timeStyle: 'short' },
+  date: { dateStyle: 'medium' },
 } as const
 
 export const i18n = createI18n({

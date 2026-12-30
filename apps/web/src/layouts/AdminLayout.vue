@@ -13,24 +13,26 @@ const tabs = [
 </script>
 
 <template>
-  <main class="mx-auto max-w-screen-xl px-4 py-10 sm:px-8">
-    <h1 class="text-2xl font-bold tracking-tight">{{ t('nav.admin') }}</h1>
-    <!-- Icons only on small viewports, so the five tabs share one row without wrapping or scrolling. -->
-    <nav class="mt-6 grid grid-cols-5 border-b border-white/5 md:flex md:gap-1">
-      <RouterLink
-        v-for="tab in tabs"
-        :key="tab.name"
-        :to="{ name: tab.name }"
-        :aria-label="t(tab.label)"
-        :title="t(tab.label)"
-        class="-mb-px flex items-center justify-center gap-2 border-b-2 border-transparent px-2 py-2.5 text-sm font-medium text-slate-400 transition hover:text-slate-100 md:px-4"
-        active-class="!border-accent-500 !text-slate-100"
-      >
-        <component :is="tab.icon" class="size-5 shrink-0 md:size-4" aria-hidden="true" />
-        <span class="hidden md:inline">{{ t(tab.label) }}</span>
-      </RouterLink>
-    </nav>
-    <div class="mt-8">
+  <main class="mx-auto max-w-screen-xl px-4 py-6 sm:px-8">
+    <div class="border-b border-white/5 xl:flex xl:items-center xl:justify-between xl:gap-8">
+      <h1 class="text-xl font-bold tracking-tight">{{ t('nav.admin') }}</h1>
+      <!-- Without room for five labels, only the active tab shows its own, so the row never wraps or scrolls. -->
+      <nav class="mt-2 flex lg:gap-1 xl:mt-0">
+        <RouterLink
+          v-for="tab in tabs"
+          :key="tab.name"
+          :to="{ name: tab.name }"
+          :aria-label="t(tab.label)"
+          :title="t(tab.label)"
+          class="group -mb-px flex min-w-8 flex-1 items-center justify-center gap-1.5 border-b-2 border-transparent px-1 py-2.5 text-xs font-medium text-slate-400 transition hover:text-slate-100 aria-[current=page]:min-w-0 aria-[current=page]:flex-auto sm:gap-2 sm:text-sm lg:flex-none lg:px-4 lg:aria-[current=page]:flex-none"
+          active-class="!border-accent-500 !text-slate-100"
+        >
+          <component :is="tab.icon" class="size-5 shrink-0 lg:size-4" aria-hidden="true" />
+          <span class="hidden truncate group-aria-[current=page]:inline lg:inline">{{ t(tab.label) }}</span>
+        </RouterLink>
+      </nav>
+    </div>
+    <div class="mt-6">
       <RouterView />
     </div>
   </main>

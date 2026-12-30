@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { Film, RefreshCw, Tv, Video } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { serializeFilters } from '@/api/catalogFilters'
-import { librariesApi, type Library, type ScanStatus } from '@/api/libraries'
+import { librariesApi, type Library, type LibraryKind, type ScanStatus } from '@/api/libraries'
 import { metadataLanguageNames } from '@/api/settings'
 import ActionMenu from '@/components/ActionMenu.vue'
 import AddButton from '@/components/AddButton.vue'
@@ -15,6 +16,7 @@ import { useErrorMessage } from '@/composables/useErrorMessage'
 import { useLibrarySummary } from '@/composables/useLibrarySummary'
 
 const SCAN_POLL_MS = 1500
+const KIND_ICONS: Record<LibraryKind, typeof Film> = { movies: Film, series: Tv, other: Video }
 
 const { t, d } = useI18n()
 const errorMessage = useErrorMessage()
@@ -63,11 +65,23 @@ async function refreshScans() {
 }
 
 async function startScan(lib: Library) {
+  error.value = ''
   try {
     scans.value[lib.id] = await librariesApi.scan(lib.id)
   } catch (err) {
     error.value = errorMessage(err)
   }
+  await refreshScans()
+}
+
+const idleLibraries = computed(() => libraries.value.filter((lib) => !isActive(scans.value[lib.id])))
+
+/** The server runs the queued scans; a library that cannot be queued does not stop the others. */
+async function scanAll() {
+  error.value = ''
+  const results = await Promise.allSettled(idleLibraries.value.map((lib) => librariesApi.scan(lib.id)))
+  const failed = results.find((r) => r.status === 'rejected')
+  if (failed) error.value = errorMessage(failed.reason)
   await refreshScans()
 }
 
@@ -119,56 +133,61 @@ onUnmounted(() => clearTimeout(pollTimer))
   <section>
     <AdminSectionHeader :title="t('admin.libraries')" :help="t('libraries.help')">
       <template #actions>
+        <BaseButton v-if="libraries.length > 1" :disabled="idleLibraries.length === 0" @click="scanAll">{{ t('libraries.scanAll') }}</BaseButton>
         <AddButton :label="t('libraries.new')" @click="openForm(null)" />
       </template>
     </AdminSectionHeader>
 
-    <ErrorAlert v-if="error" :message="error" />
+    <ErrorAlert v-if="error" class="mb-4" :message="error" />
 
-    <div v-else-if="loading" class="grid gap-4 md:grid-cols-2">
-      <div v-for="i in 2" :key="i" class="h-36 animate-pulse rounded-2xl bg-surface-800/60" />
-    </div>
+    <div v-if="loading" class="h-40 animate-pulse rounded-2xl bg-surface-800/60" />
 
-    <p v-else-if="libraries.length === 0" class="rounded-2xl border border-dashed border-white/10 px-6 py-14 text-center text-sm text-slate-400">
+    <p v-else-if="!error && libraries.length === 0" class="rounded-2xl border border-dashed border-white/10 px-6 py-14 text-center text-sm text-slate-400">
       {{ t('libraries.empty') }}
     </p>
 
-    <ul v-else class="grid gap-4 md:grid-cols-2">
+    <!-- Same rows as the users: on narrow screens the scan state moves under the name, and the scan
+         button shrinks to its icon under the menu. -->
+    <ul v-else-if="libraries.length" class="divide-y divide-white/5 rounded-2xl border border-white/5 bg-surface-900">
       <li
         v-for="lib in libraries"
         :key="lib.id"
-        class="flex flex-col rounded-2xl border border-white/5 bg-surface-900 p-5 transition hover:border-white/10"
+        data-testid="admin-library"
+        class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5 lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,18rem)_auto_auto]"
       >
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <h3 class="text-base font-semibold wrap-break-word">{{ lib.name }}</h3>
-            <p class="mt-0.5 text-sm text-slate-300">{{ summary(lib) }}</p>
-          </div>
-          <span class="shrink-0 rounded-full bg-accent-500/10 px-2.5 py-1 text-xs font-medium text-accent-300">
-            {{ t(`libraries.kinds.${lib.kind}`) }}
-          </span>
-        </div>
-        <p v-if="lib.restricted" class="mt-2 text-xs text-slate-400">{{ t('libraries.restrictedBadge') }} · {{ lib.userIds?.length ?? 0 }}</p>
-        <p v-if="lib.metadataLanguage && lib.kind !== 'other'" class="mt-2 text-xs text-slate-400">
-          {{ t('libraries.metadataLanguage') }} · {{ metadataLanguageNames[lib.metadataLanguage] ?? lib.metadataLanguage }}
-        </p>
-        <ul class="mt-4 flex-1 space-y-1">
-          <li v-for="p in lib.paths" :key="p" class="font-mono text-xs break-all text-slate-400">{{ p }}</li>
-        </ul>
+        <span
+          class="col-start-1 row-start-1 grid size-9 shrink-0 place-items-center rounded-lg bg-accent-500/10 text-accent-300"
+          :title="t(`libraries.kinds.${lib.kind}`)"
+        >
+          <component :is="KIND_ICONS[lib.kind]" class="size-4.5" aria-hidden="true" />
+          <span class="sr-only">{{ t('libraries.kind') }}: {{ t(`libraries.kinds.${lib.kind}`) }}</span>
+        </span>
 
-        <div class="mt-4 rounded-lg bg-surface-950/60 px-3.5 py-2.5 text-xs" aria-live="polite">
-          <template v-if="scans[lib.id]?.state === 'queued'">
-            <p class="text-slate-300">{{ t('libraries.scanQueued') }}</p>
-          </template>
+        <div class="col-start-2 row-start-1 min-w-0">
+          <h3 class="font-medium wrap-break-word">{{ lib.name }}</h3>
+          <p class="mt-0.5 flex flex-wrap gap-x-3 text-xs text-slate-400">
+            <span class="text-slate-300">{{ summary(lib) }}</span>
+            <span v-if="lib.restricted">{{ t('libraries.restrictedBadge') }} · {{ lib.userIds?.length ?? 0 }}</span>
+            <span v-if="lib.metadataLanguage && lib.kind !== 'other'">
+              {{ t('libraries.metadataLanguage') }} · {{ metadataLanguageNames[lib.metadataLanguage] ?? lib.metadataLanguage }}
+            </span>
+          </p>
+          <ul class="mt-0.5">
+            <li v-for="p in lib.paths" :key="p" class="font-mono text-xs break-all text-slate-500">{{ p }}</li>
+          </ul>
+        </div>
+
+        <div class="col-start-2 row-start-2 min-w-0 space-y-1 text-xs lg:col-start-3 lg:row-start-1" aria-live="polite">
+          <p v-if="scans[lib.id]?.state === 'queued'" class="text-slate-300">{{ t('libraries.scanQueued') }}</p>
           <template v-else-if="scans[lib.id]?.state === 'running'">
-            <p class="text-slate-300">
+            <p class="text-slate-300 tabular-nums">
               {{
                 scans[lib.id]!.stage === 'metadata'
                   ? t('libraries.metaRunning', { done: scans[lib.id]!.metaDone, total: scans[lib.id]!.metaTotal })
                   : t('libraries.scanRunning', { processed: scans[lib.id]!.processed, total: scans[lib.id]!.total })
               }}
             </p>
-            <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-white/5">
+            <div class="h-1.5 overflow-hidden rounded-full bg-white/5">
               <div
                 class="h-full rounded-full bg-accent-500 transition-[width] duration-500"
                 :style="{ width: `${progressPercent(scans[lib.id]!)}%` }"
@@ -176,39 +195,48 @@ onUnmounted(() => clearTimeout(pollTimer))
             </div>
           </template>
           <template v-else>
+            <RouterLink
+              v-if="lib.matchCounts?.unmatched"
+              :to="unidentifiedRoute(lib)"
+              class="inline-block rounded-full bg-amber-500/15 px-2.5 py-1 font-medium text-amber-300 transition hover:bg-amber-500/25"
+            >
+              {{ t('libraries.unmatchedItems', lib.matchCounts.unmatched) }}
+            </RouterLink>
             <p class="text-slate-500">
-              {{ lib.lastScannedAt ? t('libraries.lastScan', { date: d(new Date(lib.lastScannedAt), 'long') }) : t('libraries.neverScanned') }}
+              {{ lib.lastScannedAt ? t('libraries.lastScan', { date: d(new Date(lib.lastScannedAt), 'medium') }) : t('libraries.neverScanned') }}
             </p>
-            <p v-if="scans[lib.id]?.state === 'failed'" class="mt-1 text-red-300">
+            <p v-if="scans[lib.id]?.state === 'failed'" class="wrap-break-word text-red-300">
               {{ t('libraries.scanFailed', { error: scans[lib.id]!.error ?? '' }) }}
             </p>
             <template v-else-if="scans[lib.id]?.state === 'done'">
-              <p class="mt-1 text-slate-300">{{ scanResult(scans[lib.id]!) }}</p>
-              <p v-if="scans[lib.id]!.incomplete" class="mt-1 text-amber-300">{{ t('libraries.scanIncomplete') }}</p>
-              <p v-if="scans[lib.id]!.metaError" class="mt-1 text-amber-300">
+              <p class="text-slate-300">{{ scanResult(scans[lib.id]!) }}</p>
+              <p v-if="scans[lib.id]!.incomplete" class="text-amber-300">{{ t('libraries.scanIncomplete') }}</p>
+              <p v-if="scans[lib.id]!.metaError" class="wrap-break-word text-amber-300">
                 {{ t('libraries.metaFailed', { error: scans[lib.id]!.metaError ?? '' }) }}
               </p>
             </template>
-            <p v-if="lib.matchCounts?.unmatched" class="mt-1 text-amber-300">
-              <RouterLink :to="unidentifiedRoute(lib)" class="underline underline-offset-2 hover:text-amber-200">
-                {{ t('libraries.unmatchedItems', lib.matchCounts.unmatched) }}
-              </RouterLink>
-            </p>
-            <p v-if="lib.matchCounts?.pending && lib.kind !== 'other'" class="mt-1 text-slate-400">
+            <p v-if="lib.matchCounts?.pending && lib.kind !== 'other'" class="text-slate-400">
               {{ t('libraries.pendingItems', { n: lib.matchCounts.pending }) }}
             </p>
           </template>
         </div>
 
-        <div class="mt-4 flex justify-end gap-2">
-          <BaseButton :disabled="isActive(scans[lib.id])" @click="startScan(lib)">{{ t('libraries.scan') }}</BaseButton>
-          <ActionMenu
-            :items="[
-              { label: t('common.edit'), action: () => openForm(lib) },
-              { label: t('common.delete'), action: () => askDelete(lib), danger: true },
-            ]"
-          />
-        </div>
+        <BaseButton
+          class="col-start-3 row-start-2 justify-self-end !px-2.5 sm:!px-4 lg:col-start-4 lg:row-start-1"
+          :disabled="isActive(scans[lib.id])"
+          :title="t('libraries.scan')"
+          @click="startScan(lib)"
+        >
+          <RefreshCw class="size-5 sm:hidden" aria-hidden="true" />
+          <span class="sr-only sm:not-sr-only">{{ t('libraries.scan') }}</span>
+        </BaseButton>
+        <ActionMenu
+          class="col-start-3 row-start-1 justify-self-end lg:col-start-5"
+          :items="[
+            { label: t('common.edit'), action: () => openForm(lib) },
+            { label: t('common.delete'), action: () => askDelete(lib), danger: true },
+          ]"
+        />
       </li>
     </ul>
 

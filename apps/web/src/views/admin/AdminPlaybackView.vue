@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AudioLines, ChevronDown, Film, Globe, MonitorPlay, Smartphone, Tv } from '@lucide/vue'
 import { adminPlaybackApi, type AdminPlaybackSession, type PlaybackDetails, type PlaybackHistoryEntry } from '@/api/adminPlayback'
+import AdminSectionHeader from '@/components/AdminSectionHeader.vue'
 import BaseButton from '@/components/BaseButton.vue'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import PlaybackDetailsTable from '@/components/PlaybackDetailsTable.vue'
@@ -12,7 +13,9 @@ import { formatDuration } from '@/utils/format'
 
 const POLL_MS = 5000
 const HISTORY_PAGE = 50
-const { t, locale } = useI18n()
+/** Below this streamed time, FFmpeg's start-up weighs too much on its average speed to call it slow. */
+const MIN_SPEED_SECONDS = 30
+const { t, d, locale } = useI18n()
 const errorMessage = useErrorMessage()
 const sessions = ref<AdminPlaybackSession[]>([])
 const loading = ref(true)
@@ -71,7 +74,7 @@ function mode({ plan, source }: PlaybackDetails) {
 }
 
 function dateTime(value: string) {
-  return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+  return d(new Date(value), 'medium')
 }
 
 function mediaTitle({ media }: PlaybackHistoryEntry) {
@@ -85,10 +88,25 @@ function mediaTitle({ media }: PlaybackHistoryEntry) {
 
 const PLATFORM_ICONS = { web: Globe, androidtv: Tv, android: Smartphone, ios: Smartphone, other: MonitorPlay }
 
-/** Copied, transcoded or absent, for the video and audio icons of a history entry. */
-function trackState(details: PlaybackDetails, track: 'video' | 'audio') {
-  if (!details.source[track]) return 'none'
-  return (track === 'video' ? details.plan.copyVideo : details.plan.copyAudio) ? 'copy' : 'transcode'
+const flagged = (entry: PlaybackHistoryEntry) => tooSlow(entry) || transcodedTracks(entry).length > 0
+
+const MODE_CLASSES = {
+  direct: 'bg-emerald-500/15 text-emerald-300',
+  audio: 'bg-sky-500/15 text-sky-300',
+  video: 'bg-amber-500/15 text-amber-300',
+}
+
+/** FFmpeg could not keep up, over a playback long enough for its average speed to mean something. */
+function tooSlow(entry: PlaybackHistoryEntry) {
+  return mode(entry) !== 'direct' && entry.speed !== undefined && entry.speed < 1 && entry.durationSeconds >= MIN_SPEED_SECONDS
+}
+
+/** The history only flags what cost a conversion: copied tracks get no icon. */
+function transcodedTracks({ plan, source }: PlaybackDetails) {
+  const tracks: ('video' | 'audio')[] = []
+  if (source.video && !plan.copyVideo) tracks.push('video')
+  if (source.audio && !plan.copyAudio) tracks.push('audio')
+  return tracks
 }
 
 onMounted(() => {
@@ -104,12 +122,11 @@ onUnmounted(() => {
 <template>
   <div>
     <section :aria-busy="loading">
-      <h2 class="text-lg font-semibold">{{ t('admin.playback') }}</h2>
-      <p class="mt-1 mb-6 text-sm text-slate-400">{{ t('adminPlayback.help') }}</p>
+      <AdminSectionHeader :title="t('admin.playback')" :help="t('adminPlayback.help')" />
 
       <ErrorAlert v-if="error" :message="error" class="mb-4" />
-      <div v-if="loading" class="h-40 animate-pulse rounded-2xl bg-surface-800/60" />
-      <p v-else-if="!error && sessions.length === 0" class="rounded-2xl border border-dashed border-white/10 px-6 py-14 text-center text-sm text-slate-400">
+      <div v-if="loading" class="h-14 animate-pulse rounded-2xl bg-surface-800/60" />
+      <p v-else-if="!error && sessions.length === 0" class="rounded-2xl border border-dashed border-white/10 px-4 py-3 text-sm text-slate-400 sm:px-5">
         {{ t('adminPlayback.empty') }}
       </p>
       <p v-if="error && sessions.length" class="mb-4 text-sm text-slate-400">{{ t('adminPlayback.stale') }}</p>
@@ -125,7 +142,7 @@ onUnmounted(() => {
           </div>
           <div class="mt-3 flex min-w-0 items-center gap-3 text-sm">
             <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium"
-              :class="{ direct: 'bg-emerald-500/15 text-emerald-300', audio: 'bg-sky-500/15 text-sky-300', video: 'bg-amber-500/15 text-amber-300' }[mode(session)]">
+              :class="MODE_CLASSES[mode(session)]">
               {{ t(`adminPlayback.mode.${mode(session)}`) }}
             </span>
             <span v-if="session.process === 'running'" class="min-w-0 truncate tabular-nums"
@@ -143,9 +160,9 @@ onUnmounted(() => {
       </ul>
     </section>
 
-    <section class="mt-10" :aria-busy="historyLoading">
+    <section class="mt-8" :aria-busy="historyLoading">
       <h2 class="text-lg font-semibold">{{ t('adminPlayback.history.title') }}</h2>
-      <p class="mt-1 mb-6 text-sm text-slate-400">{{ t('adminPlayback.history.help') }}</p>
+      <p class="mt-1 mb-4 text-sm leading-relaxed text-slate-400">{{ t('adminPlayback.history.help') }}</p>
 
       <ErrorAlert v-if="historyError" :message="historyError" class="mb-4" />
       <div v-if="historyLoading && history.length === 0" class="h-40 animate-pulse rounded-2xl bg-surface-800/60" />
@@ -155,10 +172,10 @@ onUnmounted(() => {
 
       <ul v-if="history.length" class="divide-y divide-white/5 overflow-hidden rounded-2xl border border-white/5 bg-surface-900">
         <li v-for="entry in history" :key="entry.id" class="px-4 py-3 sm:px-5">
-          <!-- The track badges and the details toggle move under the title when it would be squeezed. -->
-          <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+          <!-- On narrow screens the badges, if any, move under the title with the details toggle. -->
+          <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
             <UserAvatar :user="entry.user" class="size-9 shrink-0" />
-            <div class="min-w-0 flex-1 basis-52">
+            <div class="min-w-0" :class="{ 'col-span-2 sm:col-span-1': flagged(entry) }">
               <RouterLink v-if="entry.media.itemId" :to="{ name: 'item', params: { id: entry.media.itemId } }"
                 class="font-semibold wrap-break-word hover:text-accent-300 focus-visible:text-accent-300">
                 {{ mediaTitle(entry) }}
@@ -177,31 +194,26 @@ onUnmounted(() => {
                 <span class="tabular-nums" :title="t('adminPlayback.history.duration')">{{ formatDuration(entry.durationSeconds) }}</span>
               </p>
             </div>
-            <div class="ml-auto flex shrink-0 items-center gap-2">
-              <template v-for="track in (['video', 'audio'] as const)" :key="track">
-                <span v-if="trackState(entry, track) !== 'none'" class="grid size-7 place-items-center rounded-full"
-                  :class="trackState(entry, track) === 'copy' ? 'bg-emerald-500/15 text-emerald-300' : track === 'video' ? 'bg-amber-500/15 text-amber-300' : 'bg-sky-500/15 text-sky-300'"
-                  :title="t(`adminPlayback.history.${track}.${trackState(entry, track)}`)">
-                  <component :is="track === 'video' ? Film : AudioLines" class="size-4" aria-hidden="true" />
-                  <span class="sr-only">{{ t(`adminPlayback.history.${track}.${trackState(entry, track)}`) }}</span>
-                </span>
-              </template>
-              <span v-if="mode(entry) !== 'direct' && entry.speed !== undefined"
-                class="rounded-full px-2 py-0.5 text-xs font-medium tabular-nums"
-                :class="entry.speed < 1 ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300'"
-                :title="entry.speed < 1 ? t('adminPlayback.history.slow') : t('adminPlayback.history.fast')">
-                {{ entry.speed < 1 ? '< 1×' : '≥ 1×' }}
-                <span class="sr-only">{{ entry.speed < 1 ? t('adminPlayback.history.slow') : t('adminPlayback.history.fast') }}</span>
+            <div v-if="flagged(entry)" class="col-start-2 flex flex-wrap items-center gap-2 text-xs font-medium sm:col-start-3 sm:justify-end">
+              <span v-if="tooSlow(entry)"
+                class="rounded-full bg-red-500/15 px-2.5 py-0.5 text-red-300 tabular-nums" :title="t('adminPlayback.history.slow')">
+                {{ '< 1×' }}
+                <span class="sr-only">{{ t('adminPlayback.history.slow') }}</span>
               </span>
-              <button type="button" class="grid size-10 place-items-center rounded-lg text-slate-400 transition hover:bg-white/5 hover:text-slate-100"
-                :aria-expanded="expanded.has(entry.id)" :aria-controls="`playback-history-${entry.id}`"
-                :aria-label="t('adminPlayback.history.details')" @click="toggle(entry.id)">
-                <ChevronDown class="size-4 transition" :class="{ 'rotate-180': expanded.has(entry.id) }" aria-hidden="true" />
-              </button>
+              <span v-for="track in transcodedTracks(entry)" :key="track" class="grid size-7 place-items-center rounded-full"
+                :class="MODE_CLASSES[track]" :title="t(`adminPlayback.history.transcoded.${track}`)">
+                <component :is="track === 'video' ? Film : AudioLines" class="size-4" aria-hidden="true" />
+                <span class="sr-only">{{ t(`adminPlayback.history.transcoded.${track}`) }}</span>
+              </span>
             </div>
+            <button type="button" class="grid size-10 place-items-center sm:col-start-4 rounded-lg text-slate-400 transition hover:bg-white/5 hover:text-slate-100"
+              :aria-expanded="expanded.has(entry.id)" :aria-controls="`playback-history-${entry.id}`"
+              :aria-label="t('adminPlayback.history.details')" @click="toggle(entry.id)">
+              <ChevronDown class="size-4 transition" :class="{ 'rotate-180': expanded.has(entry.id) }" aria-hidden="true" />
+            </button>
           </div>
           <div v-show="expanded.has(entry.id)" :id="`playback-history-${entry.id}`" class="mt-3 sm:ps-12">
-            <p v-if="entry.speed !== undefined && mode(entry) !== 'direct'" class="mb-2 text-sm" :class="entry.speed < 1 ? 'text-red-300' : 'text-slate-300'">
+            <p v-if="entry.speed !== undefined && mode(entry) !== 'direct'" class="mb-2 text-sm" :class="tooSlow(entry) ? 'text-red-300' : 'text-slate-300'">
               {{ t('adminPlayback.history.averageSpeed', { speed: speed(entry.speed) }) }}
             </p>
             <PlaybackDetailsTable :details="entry" />
