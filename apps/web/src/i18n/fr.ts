@@ -152,6 +152,7 @@ export default {
     noResults: 'Aucun résultat.',
     count: '{n} élément | {n} éléments',
     play: 'Lire',
+    playTitle: 'Lire {title}',
     resume: 'Reprendre à {time}',
     fromStart: 'Depuis le début',
     continueEpisode: 'Continuer {label}',

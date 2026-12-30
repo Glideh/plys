@@ -3,6 +3,7 @@ import { useI18n } from 'vue-i18n'
 import { type HomeItem } from '@/api/progress'
 import { formatClock } from '@/utils/player'
 import HorizontalRail from '@/components/HorizontalRail.vue'
+import PosterImage from '@/components/PosterImage.vue'
 
 defineProps<{ title: string; empty: string; items: HomeItem[]; loading: boolean; resume?: boolean }>()
 const { t } = useI18n()
@@ -36,17 +37,10 @@ function subtitle(it: HomeItem, resume: boolean): string | null {
         <div class="block">
           <RouterLink
             :to="{ name: 'watch', params: { id: it.id }, query: resume && it.positionSeconds ? { t: Math.floor(it.positionSeconds) } : {} }"
-            :aria-label="t('catalog.play')"
+            :aria-label="t('catalog.playTitle', { title: [it.showTitle || it.title, label(it)].filter(Boolean).join(' · ') })"
             class="group relative block aspect-[2/3] overflow-hidden rounded-xl bg-surface-800 shadow-lg shadow-black/30 ring-1 ring-white/5 focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:outline-none"
           >
-            <img
-              v-if="it.posterUrl"
-              :src="it.posterUrl"
-              :alt="it.showTitle || it.title"
-              loading="lazy"
-              decoding="async"
-              class="size-full object-cover"
-            />
+            <PosterImage v-if="it.posterUrl" :src="it.posterUrl" :alt="it.showTitle || it.title" />
             <div
               v-else
               class="grid size-full place-items-center bg-gradient-to-br from-surface-700 to-surface-900 text-4xl font-black text-white/20"
@@ -54,9 +48,9 @@ function subtitle(it: HomeItem, resume: boolean): string | null {
             >
               {{ (it.showTitle || it.title).trim().charAt(0).toUpperCase() || '?' }}
             </div>
-            <span class="absolute inset-0 grid place-items-center bg-black/25 transition group-hover:bg-black/45" aria-hidden="true">
-              <span class="grid size-12 place-items-center rounded-full bg-black/60 text-white shadow-lg transition group-hover:scale-110 group-hover:bg-accent-500 group-hover:text-surface-950">
-                <svg viewBox="0 0 24 24" class="size-6" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+            <span class="absolute inset-0 grid place-items-center transition group-hover:bg-black/40 group-focus-visible:bg-black/40" aria-hidden="true">
+              <span class="grid size-10 place-items-center rounded-full bg-black/50 text-white transition group-hover:scale-115 group-hover:bg-accent-500 group-hover:text-surface-950 group-focus-visible:bg-accent-500 group-focus-visible:text-surface-950">
+                <svg viewBox="0 0 24 24" class="size-5" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
               </span>
             </span>
             <div v-if="resume && it.durationSeconds" class="absolute inset-x-0 bottom-0 h-1.5 bg-black/60" role="progressbar" :aria-valuenow="Math.round((it.positionSeconds / it.durationSeconds) * 100)" aria-valuemin="0" aria-valuemax="100">

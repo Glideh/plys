@@ -45,7 +45,9 @@ const showScopes = computed(() => onCatalog.value && term.value !== '')
 const catalogLabel = computed(() =>
   route.name === 'kind' ? t(`libraries.kinds.${String(route.params.kind)}`) : t('nav.searchLibrary'),
 )
-const searchPlaceholder = computed(() =>
+/** The field is too narrow for the full label, which stays available to assistive technologies. */
+const searchPlaceholder = computed(() => (scope.value === 'catalog' ? searchLabel.value : `${t('nav.search')}…`))
+const searchLabel = computed(() =>
   scope.value === 'catalog' ? t('nav.searchIn', { label: catalogLabel.value }) : t('home.search'),
 )
 
@@ -184,7 +186,7 @@ onUnmounted(() => {
               v-model="searchQuery"
               type="search"
               :placeholder="searchPlaceholder"
-              :aria-label="searchPlaceholder"
+              :aria-label="searchLabel"
               aria-keyshortcuts="/"
               :aria-describedby="showSearchHint ? 'search-hint' : undefined"
               autocomplete="off"

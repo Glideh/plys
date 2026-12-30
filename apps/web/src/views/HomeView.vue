@@ -76,6 +76,7 @@ onMounted(async () => {
 
 <template>
   <main class="mx-auto max-w-screen-2xl space-y-12 px-4 py-10 sm:px-8">
+    <h1 class="sr-only">{{ t('app.name') }}</h1>
     <!-- Each rail is as wide as its posters: they sit side by side while they fit, otherwise
          the next one wraps, and a rail only scrolls once it fills the whole row. The column
          gap covers the rails' edge-to-edge scroll bleed (-mx-4 / sm:-mx-8) on both sides. -->

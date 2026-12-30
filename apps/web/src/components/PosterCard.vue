@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
+import PosterImage from './PosterImage.vue'
 
 const props = defineProps<{
   to: RouteLocationRaw
@@ -40,8 +41,9 @@ const initial = computed(() => props.title.trim().charAt(0).toUpperCase() || '?'
       ]"
       class="relative overflow-hidden rounded-xl bg-surface-800 shadow-lg shadow-black/30 ring-1 ring-white/5 transition duration-300"
     >
+      <PosterImage v-if="imageUrl && !landscape" :src="imageUrl" :alt="title" :class="{ 'opacity-40 grayscale': current }" />
       <img
-        v-if="imageUrl"
+        v-else-if="imageUrl"
         :src="imageUrl"
         :alt="title"
         loading="lazy"

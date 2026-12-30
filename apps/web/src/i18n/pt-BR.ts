@@ -154,6 +154,7 @@ export default {
     noResults: 'Nenhum resultado.',
     count: '{n} item | {n} itens',
     play: 'Reproduzir',
+    playTitle: 'Reproduzir {title}',
     resume: 'Retomar em {time}',
     fromStart: 'Do início',
     continueEpisode: 'Continuar {label}',

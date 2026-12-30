@@ -154,6 +154,7 @@ export default {
     noResults: 'No results.',
     count: '{n} item | {n} items',
     play: 'Play',
+    playTitle: 'Play {title}',
     resume: 'Resume at {time}',
     fromStart: 'From the beginning',
     continueEpisode: 'Continue {label}',
