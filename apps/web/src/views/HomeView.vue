@@ -8,6 +8,7 @@ import { progressApi, type HomeItem } from '@/api/progress'
 import ErrorAlert from '@/components/ErrorAlert.vue'
 import HomeRail from '@/components/HomeRail.vue'
 import LibraryCard from '@/components/LibraryCard.vue'
+import PartialResultsNotice from '@/components/PartialResultsNotice.vue'
 import RecentRail from '@/components/RecentRail.vue'
 import { useErrorMessage } from '@/composables/useErrorMessage'
 import { useAuthStore } from '@/stores/auth'
@@ -40,6 +41,8 @@ async function togglePin(library: Library) {
 const continueItems = ref<HomeItem[]>([])
 const nextItems = ref<HomeItem[]>([])
 const railsLoading = ref(true)
+const unavailableServers = ref(0)
+const unavailableServerNames = ref<string[]>([])
 
 const RECENT_ITEMS = 20
 const kinds: LibraryKind[] = ['movies', 'series', 'other']
@@ -59,14 +62,16 @@ async function loadRecent(kind: LibraryKind) {
 
 onMounted(async () => {
   // Telling local titles from those of paired servers needs this server's identity.
-  void loadLocalServer().catch(() => undefined).then(() => kinds.forEach(loadRecent))
-  // A failing rail must not hide the libraries.
-  progressApi
-    .continueWatching()
-    .then((items) => (continueItems.value = items))
-    .catch(() => undefined)
-    .then(() => progressApi.nextUp())
-    .then((items) => (nextItems.value = items))
+  const localServer = loadLocalServer()
+  void localServer.catch(() => undefined).then(() => kinds.forEach(loadRecent))
+  // Failing rails must not hide the libraries.
+  Promise.all([progressApi.home(), localServer])
+    .then(([home]) => {
+      continueItems.value = home.continueWatching
+      nextItems.value = home.nextUp
+      unavailableServers.value = home.unavailableServers
+      unavailableServerNames.value = home.unavailableServerNames
+    })
     .catch(() => undefined)
     .finally(() => (railsLoading.value = false))
   try {
@@ -82,6 +87,7 @@ onMounted(async () => {
 <template>
   <main class="mx-auto max-w-screen-2xl space-y-12 px-4 py-10 sm:px-8">
     <h1 class="sr-only">{{ t('app.name') }}</h1>
+    <PartialResultsNotice :count="unavailableServers" :names="unavailableServerNames" />
     <template v-if="!railsLoading">
       <HomeRail v-if="continueItems.length > 0" :title="t('home.continueWatching')" :items="continueItems" resume />
       <HomeRail v-if="nextItems.length > 0" :title="t('home.nextUp')" :items="nextItems" />

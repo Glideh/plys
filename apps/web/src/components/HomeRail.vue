@@ -4,6 +4,7 @@ import { type HomeItem } from '@/api/progress'
 import { formatClock } from '@/utils/player'
 import HorizontalRail from '@/components/HorizontalRail.vue'
 import PosterImage from '@/components/PosterImage.vue'
+import { homeItemRoute, homeWatchRoute, remoteSource } from '@/utils/itemCard'
 
 /** `resume` shows large landscape cards with the position reached, otherwise posters. */
 defineProps<{ title: string; items: HomeItem[]; resume?: boolean }>()
@@ -33,10 +34,10 @@ function subtitle(it: HomeItem, resume: boolean): string | null {
   <section class="min-w-0">
     <h2 class="mb-4 text-lg font-semibold">{{ title }}</h2>
     <HorizontalRail :label="title" list-class="-mx-4 -mt-2 px-4 pt-2 pb-3 sm:-mx-8 sm:px-8">
-      <li v-for="it in items" :key="it.id" :class="resume ? 'w-60 sm:w-88' : 'w-28 sm:w-40'" class="shrink-0">
+      <li v-for="it in items" :key="`${it.source.serverId}/${it.id}`" :class="resume ? 'w-60 sm:w-88' : 'w-28 sm:w-40'" class="shrink-0">
         <div class="block">
           <RouterLink
-            :to="{ name: 'watch', params: { id: it.id }, query: resume && it.positionSeconds ? { t: Math.floor(it.positionSeconds) } : {} }"
+            :to="homeWatchRoute(it, !!resume)"
             :aria-label="t('catalog.playTitle', { title: [it.showTitle || it.title, label(it)].filter(Boolean).join(' · ') })"
             :class="resume ? 'aspect-video' : 'aspect-[2/3]'"
             class="group relative block overflow-hidden rounded-xl bg-surface-800 shadow-lg shadow-black/30 ring-1 ring-white/5 focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:outline-none"
@@ -62,9 +63,10 @@ function subtitle(it: HomeItem, resume: boolean): string | null {
               <div class="h-full bg-accent-400" :style="{ width: Math.min(it.positionSeconds / it.durationSeconds, 1) * 100 + '%' }" />
             </div>
           </RouterLink>
-          <RouterLink :to="{ name: 'item', params: { id: it.id } }" class="group mt-2 block focus-visible:outline-none">
+          <RouterLink :to="homeItemRoute(it)" class="group mt-2 block focus-visible:outline-none">
             <p class="truncate text-sm font-medium text-slate-200 group-hover:text-white" :title="it.showTitle || it.title">{{ it.showTitle || it.title }}</p>
             <p v-if="subtitle(it, !!resume)" class="truncate text-xs text-slate-500">{{ subtitle(it, !!resume) }}</p>
+            <p v-if="remoteSource(it.source)" class="truncate text-xs text-slate-600">{{ remoteSource(it.source)?.serverName }}</p>
           </RouterLink>
         </div>
       </li>

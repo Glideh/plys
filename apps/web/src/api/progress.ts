@@ -1,3 +1,4 @@
+import type { CardSource } from './catalog'
 import { api } from './client'
 import type { ItemKind } from './libraries'
 
@@ -17,6 +18,15 @@ export interface HomeItem {
   positionSeconds: number
   durationSeconds: number
   updatedAt: string
+  /** The server holding the item, this one or a paired one. */
+  source: CardSource
+}
+
+export interface HomeRails {
+  continueWatching: HomeItem[]
+  nextUp: HomeItem[]
+  unavailableServers: number
+  unavailableServerNames: string[]
 }
 
 export const progressApi = {
@@ -28,6 +38,6 @@ export const progressApi = {
     }),
   setWatched: (itemId: string, watched: boolean) =>
     api<void>(`/items/${itemId}/watched`, { method: watched ? 'POST' : 'DELETE' }),
-  continueWatching: () => api<{ items: HomeItem[] }>('/me/continue-watching').then((r) => r.items),
-  nextUp: () => api<{ items: HomeItem[] }>('/me/next-up').then((r) => r.items),
+  /** The rails of the home page, across this server and its paired servers. */
+  home: () => api<HomeRails>('/me/home'),
 }
