@@ -19,7 +19,16 @@ var connectTimeout = 30 * time.Second
 const connectRetryEvery = time.Second
 
 func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
-	pool, err := pgxpool.New(ctx, url)
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, fmt.Errorf("open pool: %w", err)
+	}
+	// PostgreSQL may plan a statement for any parameters once a connection has run it five times. The catalog
+	// listings depend on theirs: that plan misjudges the row counts and takes seconds on thousands of titles.
+	if _, ok := cfg.ConnConfig.RuntimeParams["plan_cache_mode"]; !ok {
+		cfg.ConnConfig.RuntimeParams["plan_cache_mode"] = "force_custom_plan"
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("open pool: %w", err)
 	}
