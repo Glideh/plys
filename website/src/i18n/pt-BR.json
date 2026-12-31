@@ -27,11 +27,11 @@
     "lead": "A interface web, como ela aparece com uma biblioteca de verdade.",
     "open": "Abrir a captura em tamanho real",
     "close": "Fechar",
-    "credit": "Exibidos: filmes abertos da Blender Foundation (studio.blender.org), sob a licença Creative Commons Atribuição.",
+    "credit": "Exibidos: filmes abertos da Blender Foundation (studio.blender.org), sob a licença Creative Commons Atribuição. Retratos do elenco, recortados: Halina Reijn por nummer19 management (CC BY 3.0) e Thom Hoffman por Sebastiaan ter Burg (CC BY 2.0), do Wikimedia Commons.",
     "items": [
-      { "id": "home", "title": "Início", "text": "Continue de onde parou e encontre sua lista." },
+      { "id": "home", "title": "Início", "text": "Continue de onde parou e veja o que acabou de ser adicionado." },
       { "id": "catalog", "title": "Catálogo", "text": "Todos os títulos com seus pôsteres, ordenados e filtrados como você quiser." },
-      { "id": "details", "title": "Detalhes", "text": "Sinopse, gêneros, nota e as faixas de áudio e legendas do arquivo." },
+      { "id": "details", "title": "Detalhes", "text": "Sinopse, gêneros, nota, elenco e as faixas de áudio e legendas do arquivo." },
       { "id": "player", "title": "Player", "text": "Reprodução direta quando o aparelho permite, transcodificação quando não." }
     ]
   },
@@ -65,10 +65,11 @@
     "docs": "Detalhes",
     "items": [
       { "id": "web", "icon": "browser", "title": "Navegador web", "text": "Incluído no servidor: abra em qualquer computador, celular ou tablet.", "cta": "Instalar o servidor" },
-      { "id": "androidtv", "icon": "tv", "title": "Android TV", "text": "Android TV e Google TV, Android 8.0 ou mais recente. Atualizações para instalar pelo app.", "cta": "Baixar o APK" },
-      { "id": "firetv", "icon": "tv", "title": "Fire TV", "text": "Amazon Fire TV, Fire OS 7 ou mais recente, por instalação manual. Atualizações para instalar pelo app.", "cta": "Baixar o APK" },
-      { "id": "android", "icon": "phone", "title": "Celular Android", "text": "Android 8.0 ou mais recente, com transmissão para aparelhos DLNA. Atualizações para instalar pelo app.", "cta": "Baixar o APK" },
-      { "id": "ios", "icon": "tablet", "title": "iPhone e iPad", "text": "iOS e iPadOS 17 ou mais recente, com AirPlay. Ainda não está na App Store: instale com uma ferramenta de sideloading.", "cta": "Ver as versões" }
+      { "id": "androidtv", "icon": "tv", "title": "Android TV", "text": "Android TV e Google TV, Android 8.0 ou mais recente. Atualizações pelo app.", "cta": "Baixar o APK" },
+      { "id": "android", "icon": "phone", "title": "Celular Android", "text": "Android 8.0 ou mais recente, transmite para Google Cast e DLNA. Atualizações pelo app.", "cta": "Baixar o APK" },
+      { "id": "firetv", "icon": "tv", "title": "Fire TV", "text": "Fire OS 7 ou mais recente, por instalação manual. Atualizações pelo app.", "cta": "Baixar o APK" },
+      { "id": "vega", "icon": "tv", "title": "Fire TV (Vega OS)", "text": "Aparelhos Fire TV com Vega OS. Experimental, com menos recursos, para instalar por um computador.", "cta": "Ver as versões" },
+      { "id": "ios", "icon": "tablet", "title": "iPhone e iPad", "text": "iOS e iPadOS 17 ou mais recente, com AirPlay. Ainda fora da App Store: instale por sideloading.", "cta": "Ver as versões" }
     ]
   },
   "install": {

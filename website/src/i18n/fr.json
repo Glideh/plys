@@ -27,11 +27,11 @@
     "lead": "L'interface web, telle qu'elle s'affiche avec une vraie bibliothèque.",
     "open": "Ouvrir la capture en grand",
     "close": "Fermer",
-    "credit": "Films présentés : les films libres de la Blender Foundation (studio.blender.org), sous licence Creative Commons Attribution.",
+    "credit": "Films présentés : les films libres de la Blender Foundation (studio.blender.org), sous licence Creative Commons Attribution. Portraits des acteurs, recadrés : Halina Reijn par nummer19 management (CC BY 3.0) et Thom Hoffman par Sebastiaan ter Burg (CC BY 2.0), depuis Wikimedia Commons.",
     "items": [
-      { "id": "home", "title": "Accueil", "text": "Reprenez là où vous vous êtes arrêté et retrouvez votre liste « À regarder »." },
+      { "id": "home", "title": "Accueil", "text": "Reprenez là où vous vous êtes arrêté et découvrez les derniers ajouts." },
       { "id": "catalog", "title": "Catalogue", "text": "Tous les titres avec leur affiche, triés et filtrés comme vous le souhaitez." },
-      { "id": "details", "title": "Fiche", "text": "Synopsis, genres, note et les pistes audio et de sous-titres du fichier." },
+      { "id": "details", "title": "Fiche", "text": "Synopsis, genres, note, acteurs et les pistes audio et de sous-titres du fichier." },
       { "id": "player", "title": "Lecteur", "text": "Lecture directe quand l'appareil le permet, transcodage sinon." }
     ]
   },
@@ -65,10 +65,11 @@
     "docs": "Détails",
     "items": [
       { "id": "web", "icon": "browser", "title": "Navigateur web", "text": "Inclus avec le serveur : ouvrez-le depuis n'importe quel ordinateur, téléphone ou tablette.", "cta": "Installer le serveur" },
-      { "id": "androidtv", "icon": "tv", "title": "Android TV", "text": "Android TV et Google TV, Android 8.0 ou plus récent. Mises à jour à installer depuis l'application.", "cta": "Télécharger l'APK" },
-      { "id": "firetv", "icon": "tv", "title": "Fire TV", "text": "Amazon Fire TV, Fire OS 7 ou plus récent, à installer manuellement. Mises à jour à installer depuis l'application.", "cta": "Télécharger l'APK" },
-      { "id": "android", "icon": "phone", "title": "Téléphone Android", "text": "Android 8.0 ou plus récent, avec diffusion vers les lecteurs DLNA. Mises à jour à installer depuis l'application.", "cta": "Télécharger l'APK" },
-      { "id": "ios", "icon": "tablet", "title": "iPhone et iPad", "text": "iOS et iPadOS 17 ou plus récent, avec AirPlay. Pas encore sur l'App Store : installez-la avec un outil de sideloading.", "cta": "Voir les versions" }
+      { "id": "androidtv", "icon": "tv", "title": "Android TV", "text": "Android TV et Google TV, Android 8.0 ou plus récent. Mises à jour depuis l'application.", "cta": "Télécharger l'APK" },
+      { "id": "android", "icon": "phone", "title": "Téléphone Android", "text": "Android 8.0 ou plus récent, diffusion Google Cast et DLNA. Mises à jour depuis l'application.", "cta": "Télécharger l'APK" },
+      { "id": "firetv", "icon": "tv", "title": "Fire TV", "text": "Fire OS 7 ou plus récent, à installer manuellement. Mises à jour depuis l'application.", "cta": "Télécharger l'APK" },
+      { "id": "vega", "icon": "tv", "title": "Fire TV (Vega OS)", "text": "Appareils Fire TV sous Vega OS. Expérimentale, moins complète, à installer depuis un ordinateur.", "cta": "Voir les versions" },
+      { "id": "ios", "icon": "tablet", "title": "iPhone et iPad", "text": "iOS et iPadOS 17 ou plus récent, avec AirPlay. Pas encore sur l'App Store : à installer par sideloading.", "cta": "Voir les versions" }
     ]
   },
   "install": {

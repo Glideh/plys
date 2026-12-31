@@ -82,6 +82,8 @@ const platformLinks = {
   web: { href: '#install' },
   androidtv: { href: `${latest}/download/plys-tv.apk`, download: true, docs: `${githubUrl}/blob/master/apps/android-tv/README.md` },
   firetv: { href: `${latest}/download/plys-fire.apk`, download: true, docs: `${githubUrl}/blob/master/apps/fire/README.md` },
+  // Experimental, and missing from a release when its build fails: no direct download.
+  vega: { href: `${githubUrl}/releases`, docs: `${githubUrl}/blob/master/apps/vega/README.md` },
   android: { href: `${latest}/download/plys-mobile.apk`, download: true, docs: `${githubUrl}/blob/master/apps/android/README.md` },
   ios: { href: `${githubUrl}/releases`, docs: `${githubUrl}/blob/master/apps/ios/README.md` },
 }
