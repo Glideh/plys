@@ -23,6 +23,7 @@ import { useErrorMessage } from '@/composables/useErrorMessage'
 import { useMenuInViewport } from '@/composables/useMenuInViewport'
 import { useAuthStore } from '@/stores/auth'
 import { channelLayout, formatBytes, formatRuntime, languageKey, languageName } from '@/utils/format'
+import { withServerImages } from '@/utils/itemImages'
 import { formatClock } from '@/utils/player'
 import {
   audioRule,
@@ -123,7 +124,7 @@ async function load() {
   error.value = ''
   try {
     await loadLocalServer()
-    const primary = await serverApi<ItemDetail>(server, `/items/${props.id}`)
+    const primary = withServerImages(server, await serverApi<ItemDetail>(server, `/items/${props.id}`))
     item.value = primary
     await loadChoices(primary)
   } catch (err) {
