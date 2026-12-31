@@ -2,8 +2,8 @@ schema-version = 1
 
 [package]
 title = "Plys"
-version = "1.0.0"
-build-number = 2
+version = "1.1.0"
+build-number = 3
 id = "fr.plys.vega"
 icon = "@image/icon.png"
 
