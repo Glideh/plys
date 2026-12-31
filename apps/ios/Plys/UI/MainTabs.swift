@@ -77,30 +77,42 @@ struct TopBar: ToolbarContent {
     }
 }
 
-/// Every library the account can open, each with its pin switch, as on the web home.
+/// Every library the account can open: the tiles of the home screen, each with its home shortcut below.
 struct LibrariesView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        List {
-            if model.libraries.isEmpty { EmptyState(message: L("empty")).listRowBackground(Color.clear) }
-            ForEach(model.libraries) { library in
-                HStack {
-                    Button(library.name) { model.open(library: library) }
-                        .foregroundStyle(Plys.text)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if let pinned = library.pinned {
-                        Button(L(pinned ? "unpin_library" : "pin_library")) { Task { await model.setLibraryPinned(library, pinned: !pinned) } }
-                            .buttonStyle(.plys)
+        ScrollView {
+            if model.libraries.isEmpty { EmptyState(message: L("empty")) }
+            // As many tiles a line as on the home screen.
+            let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: sizeClass == .regular ? 4 : 2)
+            LazyVGrid(columns: columns, spacing: 16) {
+                ForEach(model.libraries) { library in
+                    VStack(spacing: 0) {
+                        LibraryTile(library: library)
+                        if let pinned = library.pinned {
+                            Button { Task { await model.setLibraryPinned(library, pinned: !pinned) } } label: {
+                                Label(L(pinned ? "unpin_library" : "pin_library"), systemImage: pinned ? "pin.fill" : "pin")
+                                    .font(.plysCaption).lineLimit(1)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Plys.text)
+                        }
                     }
                 }
-                .listRowBackground(Plys.surface900)
             }
+            .padding(.horizontal, Plys.gutter).padding(.vertical, 8)
         }
-        .scrollContentBackground(.hidden)
         .background(Plys.surface950)
         .navigationTitle(L("libraries"))
-        .refreshable { await model.refreshShared() }
+        .task { await model.loadLibrariesLatest() }
+        .refreshable {
+            await model.refreshShared()
+            await model.loadLibrariesLatest()
+        }
     }
 }
 

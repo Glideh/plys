@@ -161,6 +161,6 @@ const styles = StyleSheet.create({
   browser: {flex: 1, backgroundColor: color.surface950},
   screens: {flex: 1, marginLeft: MENU_WIDTH},
   full: {marginLeft: 0},
-  accounts: {width: 620, gap: 14, paddingHorizontal: GUTTER, paddingTop: 20},
+  accounts: {gap: 14, paddingHorizontal: GUTTER, paddingTop: 20},
   title: {color: color.textStrong, fontSize: 24, fontWeight: '700'},
 });

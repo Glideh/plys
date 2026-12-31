@@ -96,8 +96,8 @@ struct HomeView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(pinned) { library in
-                        Button { model.open(library: library) } label: { Text(library.name).lineLimit(1).frame(maxWidth: 220) }
-                            .buttonStyle(.plys)
+                        LibraryTile(library: library, slim: true)
+                            .frame(width: Plys.thumbCardWidth)
                     }
                 }
                 .padding(.horizontal, Plys.gutter).padding(.vertical, 8)
@@ -212,44 +212,95 @@ private struct LibraryTiles: View {
             LazyVGrid(columns: columns, spacing: 12) {
                 ForEach(CatalogKind.allCases) { kind in
                     let count = model.catalogCounts[kind]
-                    let titles = count.map { L("title_count", $0.total) } ?? L("title_count_pending")
+                    let titles = titleCount(count?.total)
                     HomeTile(title: kindLabel(kind), subtitle: count?.partial == true ? "≥ \(titles)" : titles,
-                             symbol: kindSymbol(kind), background: Plys.gradient(kind)) { model.open(kind: kind) }
+                             symbol: kindSymbol(kind), kind: kind, latest: model.recent[kind] ?? []) { model.open(kind: kind) }
                 }
                 HomeTile(title: L("all_libraries"), subtitle: L("library_count", model.libraries.count),
-                         symbol: "square.stack", background: Plys.gradient(nil)) { model.push(.libraries) }
+                         symbol: "square.stack") { model.push(.libraries) }
             }
             .padding(.horizontal, Plys.gutter).padding(.vertical, 8)
         }
     }
 }
 
+private func titleCount(_ total: Int?) -> String { total.map { L("title_count", $0) } ?? L("title_count_pending") }
+
+/// A library in the colours of its kind, with its latest titles; `slim` is the lower tile of a shortcut.
+struct LibraryTile: View {
+    let library: Library
+    var slim = false
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let latest = model.libraryLatest[library.id]
+        let kind = CatalogKind(rawValue: library.kind)
+        // Names given by the users are longer than those of the kinds.
+        HomeTile(title: library.name, subtitle: titleCount(latest?.total), symbol: kind.map(kindSymbol) ?? "square.stack",
+                 kind: kind, latest: latest?.items ?? [], slim: slim, titleFont: .plysBodyMedium) { model.open(library: library) }
+    }
+}
+
+/// A kind, a library or every library. `symbol` stands in for the pictures of `latest` while there are none.
 private struct HomeTile: View {
     let title: String
     let subtitle: String
     let symbol: String
-    let background: LinearGradient
+    var kind: CatalogKind? = nil
+    var latest: [ItemCard] = []
+    var slim = false
+    var titleFont = Font.plysSection
     let action: () -> Void
+
+    private let picturesEnd: CGFloat = 10
+    private var video: Bool { kind == .other }
+    private var pictures: [String] { Array(latest.compactMap(\.posterUrl).prefix(2)) }
+    private var size: CGSize {
+        if video { return slim ? CGSize(width: 64, height: 36) : CGSize(width: 72, height: 40) }
+        return slim ? CGSize(width: 42, height: 63) : CGSize(width: 58, height: 87)
+    }
+    private var shift: CGFloat { video ? 12 : 18 }
+    /// A name goes under the thumbnails of a full tile, and stops before the other pictures.
+    private var taken: CGFloat {
+        pictures.isEmpty || (video && !slim) ? 8 : picturesEnd + shift * CGFloat(pictures.count - 1) + size.width + 4
+    }
 
     var body: some View {
         Button(action: action) {
-            ZStack(alignment: .bottomLeading) {
-                background
-                Image(systemName: symbol).font(.title3).foregroundStyle(Plys.text.opacity(0.85))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(12)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title).font(.plysSection.weight(.bold)).foregroundStyle(Plys.text).lineLimit(1)
-                    Text(subtitle).font(.plysCaption).foregroundStyle(Plys.text.opacity(0.75)).lineLimit(1)
+            Plys.gradient(kind)
+                .overlay(alignment: slim ? .trailing : .topTrailing) {
+                    if pictures.isEmpty { Image(systemName: symbol).font(.title3).foregroundStyle(Plys.text.opacity(0.85)).padding(12) }
                 }
-                .padding(12)
-            }
-            .frame(height: 96)
-            .clipShape(RoundedRectangle(cornerRadius: Plys.card, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Plys.card, style: .continuous).strokeBorder(Plys.hairline, lineWidth: 1))
+                .overlay(alignment: .topTrailing) { fan }
+                .overlay(alignment: slim ? .leading : .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(title).font(titleFont.weight(.bold)).foregroundStyle(Plys.text)
+                            .lineLimit(slim || (video && !pictures.isEmpty) ? 1 : 2).multilineTextAlignment(.leading)
+                        Text(subtitle).font(.plysCaption).foregroundStyle(Plys.text.opacity(0.75)).lineLimit(1)
+                    }
+                    .padding(.leading, 12).padding(.trailing, taken).padding(.bottom, slim ? 0 : 12)
+                }
+                .frame(height: slim ? 60 : 96)
+                .clipShape(RoundedRectangle(cornerRadius: Plys.card, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Plys.card, style: .continuous).strokeBorder(Plys.hairline, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+    }
+
+    /// The newest title in front. Posters run off the bottom of the tile, thumbnails fit in it.
+    private var fan: some View {
+        ZStack(alignment: .topTrailing) {
+            ForEach(Array(pictures.enumerated().reversed()), id: \.offset) { index, path in
+                Poster(path: path)
+                    .frame(width: size.width, height: size.height)
+                    .clipShape(RoundedRectangle(cornerRadius: Plys.small, style: .continuous))
+                    .shadow(color: .black.opacity(0.5), radius: 5, y: 2)
+                    .padding(.top, video ? (slim ? 12 : 8) : 10 + 5 * CGFloat(index))
+                    .padding(.trailing, picturesEnd + shift * CGFloat(index))
+            }
+        }
     }
 }
 

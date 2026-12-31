@@ -121,7 +121,7 @@ class AccountsTest {
                 rule.onNodeWithTag("account-0").assertIsFocused()
 
                 // A refused sign-in stays on the form, and back returns to the accounts with the first one still open.
-                press(Key.DirectionDown)
+                press(Key.DirectionRight)
                 rule.onNodeWithTag("account-add").assertIsFocused()
                 press(Key.DirectionCenter)
                 await { it == Screen.Login }
@@ -144,7 +144,7 @@ class AccountsTest {
                 rule.onNodeWithTag("account-1").assertIsFocused()
                 screenshot("accounts")
                 // Pressed twice, the token is sent once: the server ends a session whose token is used again.
-                press(Key.DirectionUp)
+                press(Key.DirectionLeft)
                 rule.onNodeWithTag("account-0").assertIsFocused()
                 rule.runOnIdle { model.state.value.accounts[0].let { model.switchAccount(it); model.switchAccount(it) } }
                 await { it is Screen.Home }
@@ -158,7 +158,7 @@ class AccountsTest {
                 rule.onNodeWithText(text(R.string.choose_account)).assertIsDisplayed()
                 rule.onNodeWithTag("account-0").assertIsFocused()
                 screenshot("accounts-signed-out")
-                press(Key.DirectionRight)
+                press(Key.DirectionDown)
                 rule.onNodeWithTag("account-sign-out-0").assertIsFocused()
                 press(Key.DirectionCenter)
                 await { it == Screen.Login }

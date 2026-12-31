@@ -70,9 +70,9 @@ export const AccountList = ({api, error: initialError = null, onAdd, onChanged, 
           {errorMessage(error)}
         </Text>
       )}
-      <ScrollView contentContainerStyle={styles.rows} showsVerticalScrollIndicator={false} style={styles.list}>
+      <ScrollView contentContainerStyle={styles.cards} horizontal showsHorizontalScrollIndicator={false} style={styles.list}>
         {accounts.map((account, index) => (
-          <View key={account.key} style={styles.row}>
+          <View key={account.key} style={styles.column}>
             <AccountButton
               account={account}
               autoFocus={index === preferred}
@@ -85,18 +85,29 @@ export const AccountList = ({api, error: initialError = null, onAdd, onChanged, 
               icon="logout"
               label={t.signOut}
               onPress={() => perform(() => api.logout(account))}
+              small
               testID={`account-sign-out-${index}`}
             />
           </View>
         ))}
+        <Focusable
+          accessibilityLabel={t.addAccount}
+          accessibilityRole="button"
+          onPress={() => !working.current && onAdd()}
+          style={(focused) => [styles.card, focused && styles.cardFocused]}
+          testID="account-add">
+          {(focused) => (
+            <>
+              <View style={[styles.add, focused && styles.addFocused]}>
+                <Icon color={focused ? color.surface950 : color.text} name="personAdd" size={36} />
+              </View>
+              <Text numberOfLines={2} style={[styles.name, focused && styles.dark]}>
+                {t.addAccount}
+              </Text>
+            </>
+          )}
+        </Focusable>
       </ScrollView>
-      <Button
-        icon="personAdd"
-        label={t.addAccount}
-        onPress={() => !working.current && onAdd()}
-        style={styles.add}
-        testID="account-add"
-      />
     </>
   );
 };
@@ -118,12 +129,19 @@ const AccountButton = ({account, autoFocus, index, onPress, targetRef}: AccountB
       accessibilityState={{selected: account.current}}
       autoFocus={autoFocus}
       onPress={onPress}
-      style={(focused) => [styles.account, focused && styles.accountFocused]}
+      style={(focused) => [styles.card, focused && styles.cardFocused]}
       targetRef={targetRef}
       testID={`account-${index}`}>
       {(focused) => (
         <>
-          <Avatar account={account} size={36} />
+          <View>
+            <Avatar account={account} size={AVATAR} style={account.current && styles.avatarCurrent} />
+            {account.current && (
+              <View style={styles.badge}>
+                <Icon color={color.surface950} name="check" size={16} />
+              </View>
+            )}
+          </View>
           <View style={styles.names}>
             <Text numberOfLines={1} style={[styles.name, focused && styles.dark]}>
               {account.name}
@@ -132,34 +150,52 @@ const AccountButton = ({account, autoFocus, index, onPress, targetRef}: AccountB
               {server}
             </Text>
           </View>
-          {account.current && <Icon color={focused ? color.surface950 : color.accent400} name="check" />}
         </>
       )}
     </Focusable>
   );
 };
 
+const AVATAR = 84;
+
 const styles = StyleSheet.create({
   error: {color: color.error, fontSize: 14},
-  list: {flexGrow: 0, maxHeight: 300},
-  rows: {gap: 10},
-  row: {flexDirection: 'row', alignItems: 'center', gap: 12},
-  account: {
-    flex: 1,
-    flexDirection: 'row',
+  list: {flexGrow: 0},
+  cards: {gap: 16},
+  column: {gap: 6},
+  card: {
+    width: 144,
+    height: 162,
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
+    gap: 8,
+    paddingHorizontal: 6,
+    paddingTop: 13,
+    borderRadius: 12,
     borderWidth: 3,
     borderColor: 'transparent',
     backgroundColor: color.glass,
   },
-  accountFocused: {backgroundColor: color.text, borderColor: color.accent300},
-  names: {flex: 1},
-  name: {color: color.text, fontSize: 16, fontWeight: '600'},
-  server: {color: color.subtle, fontSize: 12},
+  cardFocused: {backgroundColor: color.text, borderColor: color.accent300},
+  avatarCurrent: {borderWidth: 3, borderColor: color.accent400},
+  badge: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    padding: 4,
+    borderRadius: 12,
+    backgroundColor: color.accent400,
+  },
+  names: {alignSelf: 'stretch'},
+  name: {color: color.text, fontSize: 16, fontWeight: '600', textAlign: 'center'},
+  server: {color: color.subtle, fontSize: 12, textAlign: 'center'},
   dark: {color: color.surface950},
-  add: {alignSelf: 'flex-start'},
+  add: {
+    width: AVATAR,
+    height: AVATAR,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: AVATAR / 2,
+    backgroundColor: color.glass,
+  },
+  addFocused: {backgroundColor: 'transparent'},
 });

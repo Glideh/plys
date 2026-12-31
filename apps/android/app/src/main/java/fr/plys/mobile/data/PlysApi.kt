@@ -232,6 +232,11 @@ class PlysApi(
         decode(request("libraries/$libraryId/items?sort=title&offset=$offset&limit=40"))
     }
 
+    /** The latest titles of a library of this server, with its number of titles. */
+    suspend fun latest(libraryId: String, limit: Int): ItemPage = locked {
+        decode(request("libraries/$libraryId/items?sort=added&limit=$limit"))
+    }
+
     suspend fun home(): HomeResponse = locked {
         try { decode(request("me/home")) }
         catch (error: ClientException) {

@@ -33,6 +33,8 @@ final class AppModel {
     var catalogCounts: [CatalogKind: CatalogCount] = [:]
     /// Latest additions of each kind, shown on the home screen.
     var recent: [CatalogKind: [ItemCard]] = [:]
+    /// Latest additions of the libraries, by library id: their tiles show them.
+    var libraryLatest: [String: ItemPage] = [:]
     var tab: Tab = .home
     var paths: [Tab: NavigationPath] = [:]
     /// The video playing, over every screen.
@@ -97,6 +99,7 @@ final class AppModel {
         libraries = []
         catalogCounts = [:]
         recent = [:]
+        libraryLatest = [:]
         serverVersion = ""
         user = nil
         paths = [:]
@@ -123,7 +126,23 @@ final class AppModel {
                     recent[kind] = page.items
                 }
             }
+            for library in libraries where library.pinned == true {
+                guard !Task.isCancelled else { return }
+                await loadLibraryLatest(library)
+            }
         }
+    }
+
+    /// The pictures of the libraries page, which shows them all.
+    func loadLibrariesLatest() async {
+        for library in libraries {
+            guard !Task.isCancelled else { return }
+            await loadLibraryLatest(library)
+        }
+    }
+
+    private func loadLibraryLatest(_ library: Library) async {
+        if let page = try? await api.latest(libraryId: library.id, limit: 2) { libraryLatest[library.id] = page }
     }
 
     func setLibraryPinned(_ library: Library, pinned: Bool) async {

@@ -4,20 +4,23 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material3.Icon
@@ -40,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -65,46 +69,55 @@ fun Avatar(account: Account, size: Dp, modifier: Modifier = Modifier, selected: 
 }
 
 /**
- * The accounts of this device, one per row with its own sign-out: an account whose server is gone could not be opened to
- * sign out of it. The one in use takes the focus, or the first one.
+ * The accounts of this device side by side, each with its own sign-out below: an account whose server is gone could not be
+ * opened to sign out of it. The one in use takes the focus, or the first one.
  */
 @Composable
 fun AccountList(accounts: List<Account>, model: CatalogViewModel, modifier: Modifier = Modifier) {
     val initial = remember { FocusRequester() }
     val focused = accounts.indexOfFirst { it.current }.coerceAtLeast(0)
-    // Again when an account leaves the list, with the row that held the focus.
+    // Again when an account leaves the list, with the card that held the focus.
     LaunchedEffect(accounts.size) {
         withFrameNanos { }
         runCatching { initial.requestFocus() }
     }
-    LazyColumn(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(4.dp)) {
+    LazyRow(modifier.fillMaxWidth(), state = rememberLazyListState(focused), horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(4.dp)) {
         itemsIndexed(accounts, key = { _, account -> account.key }) { index, account ->
-            Row(Modifier.fillMaxWidth().height(60.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.width(AccountCardWidth), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 // Never disabled while loading: a disabled button loses the focus. The model ignores a second press.
-                PlysButton(onClick = { model.switchAccount(account) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                    modifier = Modifier.weight(1f).height(60.dp).testTag("account-$index")
-                        .then(if (index == focused) Modifier.focusRequester(initial) else Modifier)) {
-                    val content = LocalContentColor.current
-                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Avatar(account, 40.dp) }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(account.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(ServerAddress.from(account.server).address.trimEnd('/'), style = MaterialTheme.typography.bodySmall,
-                            color = content.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (account.current) Icon(Icons.Outlined.Check, contentDescription = stringResource(R.string.account_current), tint = content,
-                        modifier = Modifier.size(22.dp))
+                AccountCard(onClick = { model.switchAccount(account) }, name = account.name, detail = ServerAddress.from(account.server).address.trimEnd('/'),
+                    modifier = Modifier.testTag("account-$index").then(if (index == focused) Modifier.focusRequester(initial) else Modifier)) {
+                    Avatar(account, AccountPictureSize, selected = account.current)
+                    if (account.current) Icon(Icons.Outlined.Check, contentDescription = stringResource(R.string.account_current), tint = Plys.Surface950,
+                        modifier = Modifier.align(Alignment.BottomEnd).size(26.dp).background(Plys.Accent400, CircleShape).padding(4.dp))
                 }
                 val signOut = stringResource(R.string.sign_out_account, account.name)
-                Action(R.string.sign_out, modifier = Modifier.testTag("account-sign-out-$index").semantics { contentDescription = signOut }) { model.logout(account) }
+                TileAction(Icons.AutoMirrored.Outlined.Logout, stringResource(R.string.sign_out),
+                    Modifier.testTag("account-sign-out-$index").semantics { contentDescription = signOut }) { model.logout(account) }
             }
         }
         item(key = "add") {
-            PlysButton(onClick = model::addAccount, modifier = Modifier.testTag("account-add")) {
-                Icon(Icons.Outlined.PersonAdd, contentDescription = null, tint = LocalContentColor.current, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.add_account), maxLines = 1, softWrap = false)
+            AccountCard(onClick = model::addAccount, name = stringResource(R.string.add_account), detail = null,
+                modifier = Modifier.width(AccountCardWidth).testTag("account-add")) {
+                Icon(Icons.Outlined.PersonAdd, contentDescription = null, tint = LocalContentColor.current, modifier = Modifier.size(36.dp))
             }
         }
     }
 }
+
+/** A picture over a name, which takes the line of [detail] too when there is none. */
+@Composable
+private fun AccountCard(onClick: () -> Unit, name: String, detail: String?, modifier: Modifier, picture: @Composable BoxScope.() -> Unit) {
+    PlysButton(onClick = onClick, shape = Plys.Card, contentPadding = PaddingValues(12.dp), modifier = modifier.fillMaxWidth().height(156.dp)) {
+        val content = LocalContentColor.current
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(AccountPictureSize), contentAlignment = Alignment.Center, content = picture)
+            Spacer(Modifier.height(12.dp))
+            Text(name, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, maxLines = if (detail == null) 2 else 1, overflow = TextOverflow.Ellipsis)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = content.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private val AccountCardWidth = 144.dp
+private val AccountPictureSize = 84.dp

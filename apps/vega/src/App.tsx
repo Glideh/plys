@@ -174,7 +174,7 @@ export const App = ({api}: {api: PlysApi}) => {
     }
     if (api.accounts.length) {
       return (
-        <Card width={620}>
+        <Card width={api.accounts.length > 2 ? 720 : 560}>
           <Text style={styles.title}>{t.chooseAccount}</Text>
           <AccountList api={api} error={error} onAdd={addAccount} onChanged={accountsChanged} />
         </Card>

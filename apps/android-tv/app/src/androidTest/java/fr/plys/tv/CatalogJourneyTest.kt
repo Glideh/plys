@@ -237,7 +237,7 @@ class CatalogJourneyTest {
             repeat(3) { rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) } }
             all.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
             awaitScreen { it == Screen.Libraries }
-            library.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+            library.assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
             rule.onNodeWithText(text(R.string.pin_library)).assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
             rule.waitUntil(10000) { !model.state.value.loading && model.state.value.libraries.single().pinned == true }
             rule.onNodeWithText(text(R.string.unpin_library)).assertIsFocused()
@@ -257,7 +257,7 @@ class CatalogJourneyTest {
             repeat(3) { rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) } }
             all.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
             awaitScreen { it == Screen.Libraries }
-            library.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+            library.assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
             rule.onNodeWithText(text(R.string.unpin_library)).assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
             rule.waitUntil(10000) { !model.state.value.loading && model.state.value.libraries.single().pinned == false }
             back()

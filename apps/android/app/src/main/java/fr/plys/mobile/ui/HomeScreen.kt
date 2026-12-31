@@ -1,6 +1,5 @@
 package fr.plys.mobile.ui
 
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyListState
@@ -44,12 +44,18 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.LocalContentColor
@@ -61,8 +67,10 @@ import fr.plys.mobile.data.CatalogKind
 import fr.plys.mobile.data.HomeItem
 import fr.plys.mobile.data.HomeResponse
 import fr.plys.mobile.data.ItemCard
+import fr.plys.mobile.data.ItemPage
 import fr.plys.mobile.data.Library
 import fr.plys.mobile.data.MIN_SEARCH_LENGTH
+import fr.plys.mobile.data.PlysApi
 import fr.plys.mobile.data.SearchGroup
 
 /** Gutter of every screen: rows, grids and titles start at it. */
@@ -121,7 +129,7 @@ fun HomeScreen(
     data: HomeResponse, model: CatalogViewModel, catalogCounts: Map<CatalogKind, CatalogCount>,
     recent: Map<CatalogKind, List<ItemCard>> = emptyMap(), search: SearchState = SearchState(),
     navigation: HomeNavigation = remember { HomeNavigation() },
-    libraries: List<Library> = emptyList(),
+    libraries: List<Library> = emptyList(), libraryLatest: Map<String, ItemPage> = emptyMap(),
 ) {
     // Once the viewer has typed, rows that come and go with the results must not take the focus from the field.
     BackHandler(search.query.isNotEmpty()) { model.clearSearch() }
@@ -153,12 +161,11 @@ fun HomeScreen(
                         tiles.chunked(perLine).forEach { line ->
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 line.forEach { kind ->
-                                    if (kind != null) KindTile(kind, catalogCounts[kind], Modifier.weight(1f)) { model.openKind(kind) }
+                                    if (kind != null) KindTile(kind, catalogCounts[kind], recent[kind].orEmpty(), model.api, Modifier.weight(1f)) { model.openKind(kind) }
                                     else HomeTile(stringResource(R.string.all_libraries),
                                         pluralStringResource(R.plurals.library_count, libraries.size, libraries.size),
-                                        Icons.Outlined.VideoLibrary,
-                                        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.03f))),
-                                        Modifier.weight(1f), model::openLibraries)
+                                        null, Icons.Outlined.VideoLibrary, emptyList(), model.api,
+                                        Modifier.weight(1f), onClick = model::openLibraries)
                                 }
                             }
                         }
@@ -171,10 +178,8 @@ fun HomeScreen(
             LazyRow(state = navigation.row("library-shortcuts"),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = HomeRowPadding) {
                 items(pinnedLibraries, key = { it.id }) { library ->
-                    PlysButton(onClick = { model.openLibrary(library) },
-                        modifier = Modifier.widthIn(max = 220.dp).homeFocus(navigation, "library-shortcuts", library.id)) {
-                        Text(library.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+                    LibraryTile(library, libraryLatest[library.id], model.api,
+                        Modifier.width(ThumbCardWidth).homeFocus(navigation, "library-shortcuts", library.id), slim = true) { model.openLibrary(library) }
                 }
             }
         }
@@ -278,31 +283,61 @@ fun RailTitle(title: String, modifier: Modifier = Modifier) {
         modifier = modifier.padding(horizontal = FocusGutter).padding(top = 8.dp))
 }
 
-/** A library kind in the colours of the web home: its icon and the number of titles across all servers. */
-@Composable
-private fun KindTile(kind: CatalogKind, titles: CatalogCount?, modifier: Modifier, onClick: () -> Unit) {
-    val gradient = when (kind) { CatalogKind.MOVIES -> Plys.MoviesGradient; CatalogKind.SERIES -> Plys.SeriesGradient; CatalogKind.OTHER -> Plys.OtherGradient }
-    val titleLabel = titles?.let { pluralStringResource(R.plurals.title_count, it.total, it.total) }
-        ?: stringResource(R.string.title_count_pending)
-    HomeTile(stringResource(kindLabel(kind)), if (titles?.partial == true) "≥ $titleLabel" else titleLabel,
-        kindIcon(kind), gradient, modifier, onClick)
+private fun kindGradient(kind: CatalogKind?) = when (kind) {
+    CatalogKind.MOVIES -> Plys.MoviesGradient
+    CatalogKind.SERIES -> Plys.SeriesGradient
+    CatalogKind.OTHER -> Plys.OtherGradient
+    null -> Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.03f)))
 }
 
 @Composable
-private fun HomeTile(title: String, subtitle: String, icon: ImageVector, background: Brush, modifier: Modifier, onClick: () -> Unit) {
-    PlysButton(onClick = onClick, modifier = modifier.height(96.dp), shape = Plys.Card, contentPadding = PaddingValues(0.dp)) {
-        Box(Modifier.fillMaxSize().background(background).padding(12.dp)) {
-            Icon(icon, contentDescription = null, tint = LocalContentColor.current.copy(alpha = 0.85f),
-                modifier = Modifier.align(Alignment.TopEnd).size(24.dp))
-            Column(Modifier.align(Alignment.BottomStart), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun titleCount(total: Int?) = total?.let { pluralStringResource(R.plurals.title_count, it, it) } ?: stringResource(R.string.title_count_pending)
+
+/** A library kind in the colours of the web home: its latest titles and their number across all servers. */
+@Composable
+private fun KindTile(kind: CatalogKind, titles: CatalogCount?, latest: List<ItemCard>, api: PlysApi, modifier: Modifier, onClick: () -> Unit) {
+    val count = titleCount(titles?.total)
+    HomeTile(stringResource(kindLabel(kind)), if (titles?.partial == true) "≥ $count" else count, kind, kindIcon(kind), latest, api, modifier, onClick = onClick)
+}
+
+/** A library in the colours of its kind, with its latest titles; [slim] is the lower tile of a shortcut. */
+@Composable
+internal fun LibraryTile(library: Library, latest: ItemPage?, api: PlysApi, modifier: Modifier, slim: Boolean = false, onClick: () -> Unit) {
+    val kind = CatalogKind.entries.firstOrNull { it.value == library.kind }
+    HomeTile(library.name, titleCount(latest?.total), kind, kind?.let(::kindIcon) ?: Icons.Outlined.VideoLibrary, latest?.items.orEmpty(), api, modifier, slim,
+        // Names given by the users are longer than those of the kinds: a word may not fit beside the pictures.
+        MaterialTheme.typography.titleSmall.copy(hyphens = Hyphens.Auto), onClick)
+}
+
+/** [icon] stands in for the pictures of [latest] while there are none. */
+@Composable
+private fun HomeTile(title: String, subtitle: String, kind: CatalogKind?, icon: ImageVector, latest: List<ItemCard>, api: PlysApi, modifier: Modifier,
+    slim: Boolean = false, titleStyle: TextStyle = MaterialTheme.typography.titleMedium, onClick: () -> Unit) {
+    val video = kind == CatalogKind.OTHER
+    val pictures = latest.mapNotNull { it.posterUrl }.take(2)
+    val size = if (video) { if (slim) DpSize(64.dp, 36.dp) else DpSize(72.dp, 40.dp) } else if (slim) DpSize(42.dp, 63.dp) else DpSize(58.dp, 87.dp)
+    val shift = if (video) 12.dp else 18.dp
+    PlysButton(onClick = onClick, modifier = modifier.height(if (slim) 60.dp else 96.dp), shape = Plys.Card, contentPadding = PaddingValues(0.dp)) {
+        Box(Modifier.fillMaxSize().background(kindGradient(kind)).clipToBounds()) {
+            if (pictures.isEmpty()) Icon(icon, contentDescription = null, tint = LocalContentColor.current.copy(alpha = 0.85f),
+                modifier = Modifier.align(if (slim) Alignment.CenterEnd else Alignment.TopEnd).padding(12.dp).size(24.dp))
+            // The newest title in front. Posters run off the bottom of the tile, thumbnails fit in it.
+            for (index in pictures.indices.reversed()) Poster(pictures[index], api, Modifier.align(Alignment.TopEnd)
+                .padding(top = if (video) (if (slim) 12.dp else 8.dp) else 10.dp + 5.dp * index, end = PicturesEnd + shift * index)
+                .wrapContentHeight(Alignment.Top, unbounded = true).size(size).shadow(6.dp, Plys.Small).clip(Plys.Small))
+            // A name goes under the thumbnails of a full tile, and stops before the other pictures.
+            val taken = if (pictures.isEmpty() || video && !slim) 0.dp else PicturesEnd + shift * (pictures.size - 1) + size.width + 4.dp
+            Column(Modifier.align(if (slim) Alignment.CenterStart else Alignment.BottomStart).padding(start = 12.dp, end = maxOf(taken, 8.dp), bottom = if (slim) 0.dp else 12.dp)) {
+                Text(title, style = titleStyle, fontWeight = FontWeight.Bold,
+                    maxLines = if (slim || video && pictures.isNotEmpty()) 1 else 2, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall,
                     color = LocalContentColor.current.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
+
+private val PicturesEnd = 10.dp
 
 @Composable
 private fun HomeRail(title: Int, entries: List<HomeItem>, model: CatalogViewModel, navigation: HomeNavigation, row: String, requestInitial: Boolean, modifier: Modifier = Modifier) {

@@ -195,6 +195,11 @@ final class PlysApi {
         try await locked { try decode(LibraryList.self, try await request("libraries")).items }
     }
 
+    /// The latest titles of a library of this server, with its number of titles.
+    func latest(libraryId: String, limit: Int) async throws -> ItemPage {
+        try await locked { try decode(ItemPage.self, try await request("libraries/\(libraryId)/items?sort=added&limit=\(limit)")) }
+    }
+
     func setLibraryPinned(_ id: String, pinned: Bool) async throws {
         try await locked { _ = try await request("libraries/\(id)/pin", method: pinned ? "PUT" : "DELETE") }
     }

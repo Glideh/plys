@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -79,7 +77,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalDensity
@@ -134,9 +131,9 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
                 }
                 when (val screen = state.screen) {
                     Screen.Splash, Screen.Login -> Unit
-                    is Screen.Home -> key(screen.navigation) { HomeScreen(screen.data, model, state.catalogCounts, state.recent, state.search, screen.navigation, state.libraries) }
+                    is Screen.Home -> key(screen.navigation) { HomeScreen(screen.data, model, state.catalogCounts, state.recent, state.search, screen.navigation, state.libraries, state.libraryLatest) }
                     Screen.Search -> key("search") { SearchScreen(state.search, model, state.searchFocusRequested) }
-                    Screen.Libraries -> key("libraries") { LibrariesScreen(model, state) }
+                    Screen.Libraries -> key("libraries") { LibrariesScreen(state.libraries, state.libraryLatest, model) }
                     is Screen.Watchlist -> key(screen.grid) { WatchlistScreen(screen, model) }
                     is Screen.Catalog -> key(screen.query.kind, screen.query.libraryId) { CatalogScreen(screen, model, state.libraries) }
                     is Screen.Detail -> key(screen.source?.serverId, screen.item.id) { DetailScreen(screen, model) }
@@ -145,29 +142,6 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
             if (state.loading) BusyIndicator(Modifier.align(Alignment.TopEnd).then(if (detail) Modifier.statusBarsPadding() else Modifier).zIndex(2f))
         }
         BottomNavigation(sectionOf(state.screen), home = model::home, search = model::openSearch, watchlist = model::openWatchlist, openKind = model::openKind)
-    }
-}
-
-/** Every library the account can open, each with its pin switch, as on the web home. */
-@Composable
-private fun LibrariesScreen(model: CatalogViewModel, state: CatalogState) {
-    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.libraries), style = MaterialTheme.typography.headlineMedium)
-        if (state.libraries.isEmpty()) EmptyState(stringResource(R.string.empty))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-            items(state.libraries, key = { it.id }) { library ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = { model.openLibrary(library) }, modifier = Modifier.weight(1f)) {
-                        Text(library.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
-                    }
-                    library.pinned?.let { pinned ->
-                        Button(onClick = { model.setLibraryPinned(library, !pinned) }) {
-                            Text(stringResource(if (pinned) R.string.unpin_library else R.string.pin_library), maxLines = 1)
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

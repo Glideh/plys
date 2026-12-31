@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
@@ -91,7 +89,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
@@ -135,7 +132,8 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
     // Without an account in use there is nothing to navigate to: no rail, like the sign-in form.
     if (state.screen == Screen.Accounts && state.account == null) {
         Box(modifier) {
-            SignInCard(560.dp) {
+            // Wide enough for three accounts and the one to add; more of them scroll.
+            SignInCard(if (state.accounts.size > 2) 720.dp else 560.dp) {
                 Text(stringResource(R.string.choose_account), style = MaterialTheme.typography.bodyLarge, color = Plys.Muted)
                 state.error?.let { Text(LocalContext.current.errorMessage(it), color = Plys.Error, style = MaterialTheme.typography.bodyMedium) }
                 AccountList(state.accounts, model)
@@ -180,32 +178,11 @@ private fun CatalogAppContent(model: CatalogViewModel, state: CatalogState, modi
                     }
                     when (val screen = state.screen) {
                         Screen.Splash, Screen.Login -> Unit
-                        is Screen.Home -> key(screen.navigation) { HomeScreen(screen.data, model, state.catalogCounts, state.recent, state.search, screen.navigation, state.libraries) }
+                        is Screen.Home -> key(screen.navigation) { HomeScreen(screen.data, model, state.catalogCounts, state.recent, state.search, screen.navigation, state.libraries, state.libraryLatest) }
                         Screen.Search -> key("search") { SearchScreen(state.search, model, state.searchFocusRequested, state.searchHistory) }
-                        Screen.Libraries -> key("libraries") {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(stringResource(R.string.libraries), style = MaterialTheme.typography.headlineMedium)
-                                if (state.libraries.isEmpty()) EmptyState(stringResource(R.string.empty))
-                                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    items(state.libraries, key = { it.id }) { library ->
-                                        Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                            verticalAlignment = Alignment.CenterVertically) {
-                                            Button(onClick = { model.openLibrary(library) },
-                                                modifier = Modifier.weight(1f).focusInitially(library == state.libraries.first())) {
-                                                Text(library.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                            library.pinned?.let { pinned ->
-                                                Button(onClick = { model.setLibraryPinned(library, !pinned) }) {
-                                                    Text(stringResource(if (pinned) R.string.unpin_library else R.string.pin_library))
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        Screen.Libraries -> key("libraries") { LibrariesScreen(state.libraries, state.libraryLatest, model) }
                         Screen.Accounts -> key("accounts") {
-                            Column(Modifier.width(620.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(stringResource(R.string.accounts), style = MaterialTheme.typography.headlineMedium)
                                 AccountList(state.accounts, model)
                             }

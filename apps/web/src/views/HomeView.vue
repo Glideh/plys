@@ -94,7 +94,7 @@ onMounted(async () => {
       <ErrorAlert v-if="pinError" :message="pinError" class="mb-4" />
       <ErrorAlert v-if="error" :message="error" />
       <div v-else-if="loading" class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3 sm:gap-4">
-        <div v-for="i in 3" :key="i" class="h-18 animate-pulse rounded-xl bg-surface-800/60 sm:h-25" />
+        <div v-for="i in 3" :key="i" class="h-25 animate-pulse rounded-xl bg-surface-800/60" />
       </div>
       <div v-else-if="libraries.length === 0" class="rounded-xl border border-dashed border-white/10 px-6 py-10 text-center">
         <p class="text-sm text-slate-400">{{ t('home.emptyLibraries') }}</p>

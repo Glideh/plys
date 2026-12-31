@@ -15,6 +15,8 @@ interface Props {
   primary?: boolean;
   /** Marks the current one of several choices. */
   selected?: boolean;
+  /** The secondary action of a card, below it: quiet until it takes the focus. */
+  small?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -29,6 +31,7 @@ export const Button = ({
   icon,
   primary,
   selected,
+  small,
   style,
   testID,
 }: Props) => {
@@ -48,6 +51,7 @@ export const Button = ({
       style={(focused) => [
         styles.button,
         primary && styles.primary,
+        small && styles.small,
         focused && (primary ? styles.primaryFocused : styles.focused),
         disabled && styles.disabled,
         style,
@@ -55,8 +59,8 @@ export const Button = ({
       testID={testID}>
       {(focused) => (
         <>
-          {mark && <Icon color={primary || focused ? color.surface950 : color.text} name={mark} />}
-          <Text numberOfLines={1} style={[styles.label, (primary || focused) && styles.labelDark]}>
+          {mark && <Icon color={primary || focused ? color.surface950 : color.text} name={mark} size={small ? 16 : undefined} />}
+          <Text numberOfLines={1} style={[styles.label, small && styles.labelSmall, (primary || focused) && styles.labelDark]}>
             {label}
           </Text>
         </>
@@ -80,8 +84,10 @@ const styles = StyleSheet.create({
   },
   focused: {backgroundColor: color.text, borderColor: color.accent300},
   primary: {backgroundColor: color.accent500},
+  small: {minHeight: 36, paddingHorizontal: 6, backgroundColor: 'transparent'},
   primaryFocused: {backgroundColor: color.accent300, borderColor: '#FFF'},
   disabled: {opacity: 0.45},
   label: {flexShrink: 1, color: color.text, fontSize: 16, fontWeight: '600'},
+  labelSmall: {fontSize: 13},
   labelDark: {color: color.surface950},
 });

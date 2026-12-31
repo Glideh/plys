@@ -98,6 +98,8 @@ data class CatalogState(
     val catalogCounts: Map<CatalogKind, CatalogCount> = emptyMap(),
     /** Latest additions of each kind, shown on the home screen. */
     val recent: Map<CatalogKind, List<ItemCard>> = emptyMap(),
+    /** Latest additions of the libraries, by library id: their tiles on the home screen and the libraries page show them. */
+    val libraryLatest: Map<String, ItemPage> = emptyMap(),
     val search: SearchState = SearchState(),
     /** The search entry of the rail was selected: the search page focuses its field and opens the keyboard. */
     val searchFocusRequested: Boolean = false,
@@ -114,6 +116,7 @@ data class CatalogState(
 }
 
 private const val RECENT_ITEMS = 20
+private const val LIBRARY_ITEMS = 3
 private const val SEARCH_DEBOUNCE_MS = 350L
 
 class CatalogViewModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
@@ -127,6 +130,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
     private var retryAction: suspend () -> Unit = { restore() }
     private var activeJob: Job? = null
     private var countsJob: Job? = null
+    private var libraryLatestJob: Job? = null
     private var searchJob: Job? = null
     private var phoneLoginJob: Job? = null
     private var generation = 0
@@ -234,13 +238,14 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
     private suspend fun enterAccount(previous: Account?) {
         if (previous != null) watchNext.clear()
         countsJob?.cancel()
+        libraryLatestJob?.cancel()
         clearSearch()
         clearCatalogState()
         history.clear()
         // From here on the account is open: a failure is one of its home, which can be tried again.
         retryAction = { loadHome() }
         mutableState.value = mutableState.value.withAccounts().copy(screen = Screen.Home(HomeResponse()), canRetry = true,
-            libraries = emptyList(), catalogCounts = emptyMap(), recent = emptyMap(), serverVersion = "")
+            libraries = emptyList(), catalogCounts = emptyMap(), recent = emptyMap(), libraryLatest = emptyMap(), serverVersion = "")
         loadHome()
     }
 
@@ -320,7 +325,16 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
                     )
                 } catch (_: ClientException) {}
             }
+            mutableState.value.libraries.filter { it.pinned == true }.forEach { loadLibraryLatest(it) }
         }
+    }
+
+    private suspend fun loadLibraryLatest(library: Library) {
+        try {
+            val page = api.latest(library.id, LIBRARY_ITEMS)
+            val state = mutableState.value
+            mutableState.value = state.copy(libraryLatest = state.libraryLatest + (library.id to page))
+        } catch (_: ClientException) {}
     }
 
     fun home() = perform { clearCatalogState(); clearSearch(); history.clear(); loadHome() }
@@ -328,6 +342,8 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
     fun openLibraries() = perform {
         refreshLibraries()
         navigate(Screen.Libraries)
+        libraryLatestJob?.cancel()
+        libraryLatestJob = viewModelScope.launch { mutableState.value.libraries.forEach { loadLibraryLatest(it) } }
     }
 
     private suspend fun refreshLibraries() {
@@ -452,8 +468,9 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
             return@perform
         }
         countsJob?.cancel()
+        libraryLatestJob?.cancel()
         clearSearch()
-        mutableState.value = mutableState.value.copy(catalogCounts = emptyMap(), recent = emptyMap())
+        mutableState.value = mutableState.value.copy(catalogCounts = emptyMap(), recent = emptyMap(), libraryLatest = emptyMap())
         api.logout()
         watchNext.clear()
         clearCatalogState()

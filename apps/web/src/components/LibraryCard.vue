@@ -11,7 +11,7 @@ defineEmits<{ togglePin: [] }>()
 const { t } = useI18n()
 const summary = useLibrarySummary()
 
-const MOSAIC_SIZE = 3
+const LATEST_SIZE = 3
 const posters = ref<string[]>([])
 
 const gradients: Record<LibraryKind, string> = {
@@ -22,7 +22,7 @@ const gradients: Record<LibraryKind, string> = {
 
 onMounted(async () => {
   try {
-    const page = await catalogApi.list(props.library.id, { sort: 'added', limit: MOSAIC_SIZE })
+    const page = await catalogApi.list(props.library.id, { sort: 'added', limit: LATEST_SIZE })
     posters.value = page.items.map((it) => it.posterUrl).filter((url) => url !== null)
   } catch {
     // Only decorative: the gradient stays.
@@ -31,17 +31,27 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="relative flex h-18 items-stretch overflow-hidden rounded-xl border border-white/10 bg-surface-900 transition hover:border-white/25 sm:h-25">
+  <div :class="gradients[library.kind]" class="relative h-25 overflow-hidden rounded-xl border border-white/10 bg-surface-900 bg-gradient-to-br transition hover:border-white/25">
     <RouterLink
       :to="{ name: 'library', params: { id: library.id } }"
-      class="flex min-w-0 flex-1 items-stretch rounded-xl focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:outline-none focus-visible:ring-inset"
+      class="flex size-full gap-3 rounded-xl pr-3 focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:outline-none focus-visible:ring-inset"
     >
-      <span :class="gradients[library.kind]" class="grid w-24 shrink-0 grid-cols-3 gap-0.5 bg-gradient-to-br sm:w-32" aria-hidden="true">
-        <img v-for="url in posters" :key="url" :src="url" alt="" loading="lazy" decoding="async" class="size-full min-h-0 object-cover" />
+      <span class="min-w-0 flex-1 self-end pb-2.5 pl-4">
+        <span class="block truncate font-bold" :title="library.name">{{ library.name }}</span>
+        <span class="line-clamp-2 text-xs leading-4 text-slate-300">{{ summary(library) }}</span>
       </span>
-      <span class="flex min-w-0 flex-col justify-center px-3 sm:px-4">
-        <span class="truncate font-bold" :title="library.name">{{ library.name }}</span>
-        <span class="line-clamp-2 text-xs text-slate-400">{{ summary(library) }}</span>
+      <!-- The newest title comes first, in front. Posters run off the bottom of the card, thumbnails fit in it. -->
+      <span class="isolate flex shrink-0 flex-row-reverse items-start pt-2.5" aria-hidden="true">
+        <img
+          v-for="url in posters"
+          :key="url"
+          :src="url"
+          alt=""
+          loading="lazy"
+          decoding="async"
+          :class="library.kind === 'other' ? 'aspect-video w-24 not-last:-ml-20' : 'aspect-[2/3] w-16 not-last:-ml-10'"
+          class="relative shrink-0 rounded-md object-cover shadow-lg shadow-black/50 first:z-2 nth-2:z-1 nth-2:mt-2 nth-3:mt-4"
+        />
       </span>
     </RouterLink>
     <button
@@ -52,11 +62,11 @@ onMounted(async () => {
       :aria-label="t('home.pinLibrary', { name: library.name })"
       :title="t(library.pinned ? 'home.unpin' : 'home.pin')"
       :disabled="saving"
-      :class="library.pinned ? 'bg-accent-500 text-surface-950' : 'text-slate-400 hover:bg-white/5 hover:text-white'"
-      class="mr-2 grid size-9 shrink-0 place-items-center self-center rounded-lg transition focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:outline-none disabled:opacity-50"
+      :class="library.pinned ? 'bg-accent-500 text-surface-950' : 'text-slate-300 hover:bg-surface-950/60 hover:text-white'"
+      class="absolute top-2.5 left-2.5 grid size-6 place-items-center rounded-md transition focus-visible:ring-2 focus-visible:ring-accent-400 focus-visible:outline-none disabled:opacity-50"
       @click="$emit('togglePin')"
     >
-      <component :is="library.pinned ? PinOff : Pin" class="size-4" aria-hidden="true" />
+      <component :is="library.pinned ? PinOff : Pin" class="size-3.5" aria-hidden="true" />
     </button>
   </div>
 </template>
