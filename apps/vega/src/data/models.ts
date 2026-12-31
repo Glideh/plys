@@ -121,6 +121,10 @@ export interface HomeItem {
   seasonNumber?: number | null;
   episodeNumber?: number | null;
   posterUrl?: string | null;
+  /** Landscape image; servers that predate it leave it out. */
+  backdropUrl?: string | null;
+  /** Title logo of the movie or series; missing from the same servers. */
+  logoUrl?: string | null;
   positionSeconds?: number;
   durationSeconds?: number;
 }

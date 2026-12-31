@@ -1,6 +1,6 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import React from 'react';
-import {BackHandler} from 'react-native';
+import {BackHandler, Image} from 'react-native';
 import {PlysApi} from '../../src/data/PlysApi';
 import {MemorySessionStore} from '../../src/data/sessionStore';
 import {t} from '../../src/i18n';
@@ -149,6 +149,37 @@ it('can retry after a failure', async () => {
   down = false;
   await press('retry');
   expect(screen.getByTestId('recent-m0')).toBeTruthy();
+});
+
+it('fills the landscape cards with a landscape image and its logo, and never crops a poster in them', async () => {
+  const item = (id: string, kind: string, extra: object) => ({
+    id,
+    kind,
+    title: id,
+    source: {serverId: 'local'},
+    posterUrl: `/api/v1/images/${id}-poster.jpg`,
+    ...extra,
+  });
+  await open({
+    'GET me/home': () => ({
+      json: {
+        continueWatching: [
+          item('film', 'movie', {backdropUrl: '/api/v1/images/film-wide.jpg', logoUrl: '/api/v1/images/film-logo.png'}),
+          item('bare', 'movie', {backdropUrl: null, logoUrl: '/api/v1/images/bare-logo.png'}),
+          item('clip', 'video', {}),
+        ],
+        nextUp: [],
+      },
+    }),
+  });
+  const shown = screen.UNSAFE_getAllByType(Image).map(({props}) => [props.source?.uri, props.resizeMode]);
+  const of = (name: string) => shown.find(([uri]) => uri?.endsWith(name))?.[1];
+  expect(of('film-wide.jpg')).toBe('cover');
+  expect(of('film-poster.jpg')).toBeUndefined();
+  expect(of('film-logo.png')).toBe('contain');
+  expect(of('bare-logo.png')).toBeUndefined();
+  expect(of('bare-poster.jpg')).toBe('contain');
+  expect(of('clip-poster.jpg')).toBe('cover');
 });
 
 it('leaves when the session has ended', async () => {

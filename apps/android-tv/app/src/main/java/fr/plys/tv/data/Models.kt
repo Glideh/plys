@@ -94,8 +94,12 @@ data class HomeItem(
     val id: String, val kind: String, val title: String,
     val source: ServerRef,
     val showTitle: String = "", val seasonNumber: Int? = null, val episodeNumber: Int? = null,
-    val posterUrl: String? = null, val positionSeconds: Double = 0.0,
-    val durationSeconds: Double = 0.0,
+    val posterUrl: String? = null,
+    /** Landscape image; servers that predate it leave it out. */
+    val backdropUrl: String? = null,
+    /** Title logo of the movie or series; missing from the same servers. */
+    val logoUrl: String? = null,
+    val positionSeconds: Double = 0.0, val durationSeconds: Double = 0.0,
     val updatedAt: String? = null,
 )
 

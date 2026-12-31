@@ -282,6 +282,10 @@ struct HomeItem: Decodable, Equatable, Identifiable {
     var seasonNumber: Int? = nil
     var episodeNumber: Int? = nil
     var posterUrl: String? = nil
+    /// Landscape image; servers that predate it leave it out.
+    var backdropUrl: String? = nil
+    /// Title logo of the movie or series; missing from the same servers.
+    var logoUrl: String? = nil
     var positionSeconds: Double = 0
     var durationSeconds: Double = 0
 
@@ -295,12 +299,14 @@ struct HomeItem: Decodable, Equatable, Identifiable {
         seasonNumber = try c.decodeIfPresent(Int.self, forKey: .seasonNumber)
         episodeNumber = try c.decodeIfPresent(Int.self, forKey: .episodeNumber)
         posterUrl = try c.decodeIfPresent(String.self, forKey: .posterUrl)
+        backdropUrl = try c.decodeIfPresent(String.self, forKey: .backdropUrl)
+        logoUrl = try c.decodeIfPresent(String.self, forKey: .logoUrl)
         positionSeconds = try c.value(.positionSeconds, 0)
         durationSeconds = try c.value(.durationSeconds, 0)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, title, source, showTitle, seasonNumber, episodeNumber, posterUrl, positionSeconds, durationSeconds
+        case id, kind, title, source, showTitle, seasonNumber, episodeNumber, posterUrl, backdropUrl, logoUrl, positionSeconds, durationSeconds
     }
 }
 

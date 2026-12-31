@@ -51,12 +51,16 @@ export const HomeScreen = () => {
           renderItem={(item: HomeItem, index) => (
             <PosterTile
               autoFocus={row === 0 && index === 0}
-              image={item.posterUrl ? catalog.mediaUrl(item.posterUrl, item.source) : null}
+              image={homeImage(item) ? catalog.mediaUrl(homeImage(item)!, item.source) : null}
               landscape
+              // The landscape image alone hardly tells the title. A poster shown in its place already carries it.
+              logo={item.backdropUrl && item.logoUrl ? catalog.mediaUrl(item.logoUrl, item.source) : null}
               onPress={() => open({name: 'detail', item: {id: item.id, source: item.source}})}
               progress={item.durationSeconds ? (item.positionSeconds ?? 0) / item.durationSeconds : 0}
               subtitle={homeSubtitle(item)}
               title={item.showTitle || item.title}
+              // Without a landscape image, only videos have a thumbnail that fills the frame: posters are portrait.
+              whole={!item.backdropUrl && item.kind !== 'video'}
             />
           )}
           title={rail.title}
@@ -88,6 +92,8 @@ export const HomeScreen = () => {
     </ScrollView>
   );
 };
+
+const homeImage = (item: HomeItem) => item.backdropUrl ?? item.posterUrl;
 
 function homeSubtitle(item: HomeItem): string {
   const left = item.positionSeconds && item.durationSeconds ? item.durationSeconds - item.positionSeconds : 0;

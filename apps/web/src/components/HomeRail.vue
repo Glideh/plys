@@ -49,7 +49,11 @@ function subtitle(it: HomeItem, resume: boolean): string | null {
             >
               {{ (it.showTitle || it.title).trim().charAt(0).toUpperCase() || '?' }}
             </div>
-            <span :class="resume ? 'place-items-end justify-start p-3 pb-5' : 'place-items-center'" class="absolute inset-0 grid transition group-hover:bg-black/40 group-focus-visible:bg-black/40" aria-hidden="true">
+            <!-- The backdrop alone hardly tells the title. A poster shown in its place already carries it. -->
+            <span v-if="resume && it.backdropUrl && it.logoUrl" class="absolute inset-0 bg-linear-to-t from-black/80 via-black/35 via-40% to-transparent to-65%" aria-hidden="true">
+              <img :src="it.logoUrl" alt="" loading="lazy" decoding="async" class="absolute bottom-5 left-3.5 h-[34%] w-[52%] object-contain object-left-bottom drop-shadow-[0_1px_6px_rgb(0_0_0/0.75)]" />
+            </span>
+            <span :class="resume ? 'place-items-end justify-end p-3 pb-5' : 'place-items-center'" class="absolute inset-0 grid transition group-hover:bg-black/40 group-focus-visible:bg-black/40" aria-hidden="true">
               <span class="grid size-10 place-items-center rounded-full bg-black/50 text-white transition group-hover:scale-115 group-hover:bg-accent-500 group-hover:text-surface-950 group-focus-visible:bg-accent-500 group-focus-visible:text-surface-950">
                 <svg viewBox="0 0 24 24" class="size-5" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
               </span>

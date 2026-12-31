@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -46,20 +48,23 @@ import androidx.tv.material3.Text
 import fr.plys.tv.R
 import fr.plys.tv.data.PlysApi
 import fr.plys.tv.data.ServerRef
+import coil.compose.AsyncImage
 import java.util.Locale
 
 /**
  * A poster (2:3) or a thumbnail (16:9) with its title, mirroring the web's `PosterCard`: rounded artwork, a
  * watched check or the count of episodes left, and a resume bar. Focus rings the tile with the accent and makes it glow,
  * without growing it: a scaled tile jumped, covered its neighbours and was clipped by its row.
- * [onPlay], when set, runs on the remote's play key while the tile has the focus.
+ * [onPlay], when set, runs on the remote's play key while the tile has the focus. [whole] shows an image that does not have the
+ * shape of the tile without cropping it. [logo] is drawn at the bottom left, over a dark gradient: [labelOnTop] leaves it the place.
  */
 @Composable
 fun PosterTile(
     title: String, image: String?, api: PlysApi, modifier: Modifier = Modifier,
     subtitle: String? = null, rating: Double? = null, source: ServerRef? = null, landscape: Boolean = false,
     progress: Float? = null, watched: Boolean = false, unwatched: Int? = null, label: String? = null,
-    onPlay: (() -> Unit)? = null, current: Boolean = false, onClick: () -> Unit,
+    onPlay: (() -> Unit)? = null, current: Boolean = false, whole: Boolean = false,
+    logo: String? = null, labelOnTop: Boolean = false, onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = Plys.Card
@@ -72,13 +77,17 @@ fun PosterTile(
             .clip(shape)
             .border(if (focused) FocusRingWidth else 1.dp, if (focused) Plys.Accent300 else Plys.Hairline, shape)) {
             if (image != null) Poster(image, api, Modifier.fillMaxSize().alpha(if (current) CURRENT_ALPHA else 1f), source,
-                colorFilter = if (current) Grayscale else null)
+                contentScale = if (whole) ContentScale.Fit else ContentScale.Crop, colorFilter = if (current) Grayscale else null)
             else Box(Modifier.fillMaxSize().alpha(if (current) CURRENT_ALPHA else 1f).background(Brush.linearGradient(listOf(Plys.Surface700, Plys.Surface900)))) {
                 Text(title.trim().take(1).uppercase().ifEmpty { "?" }, modifier = Modifier.align(Alignment.Center),
                     style = MaterialTheme.typography.displaySmall, color = Color.White.copy(alpha = 0.2f))
             }
+            if (logo != null) Box(Modifier.fillMaxSize().background(LogoShade)) {
+                AsyncImage(model = api.posterUrl(logo, source), contentDescription = null, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 13.dp).fillMaxWidth(0.55f).fillMaxHeight(0.36f))
+            }
             if (label != null) Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color.White,
-                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
+                modifier = Modifier.align(if (labelOnTop) Alignment.TopStart else Alignment.BottomStart).padding(8.dp)
                     .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
             when {
                 unwatched != null && unwatched > 0 -> Text(unwatched.toString(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
@@ -109,6 +118,7 @@ fun PosterTile(
 }
 
 private const val CURRENT_ALPHA = 0.4f
+private val LogoShade = Brush.verticalGradient(0.35f to Color.Transparent, 0.6f to Color.Black.copy(alpha = 0.35f), 1f to Color.Black.copy(alpha = 0.8f))
 private val Grayscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 
 private fun formatRating(rating: Double) = String.format(Locale.getDefault(), "%.1f", rating.coerceIn(0.0, 10.0))

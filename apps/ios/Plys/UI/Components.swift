@@ -58,6 +58,11 @@ struct PosterTile: View {
     var subtitle: String? = nil
     var source: ServerRef? = nil
     var landscape = false
+    /// Shows an image that does not have the shape of the tile without cropping it.
+    var whole = false
+    /// Title logo, drawn at the bottom left over a dark gradient: `labelOnTop` leaves it the place.
+    var logo: String? = nil
+    var labelOnTop = false
     var progress: Double? = nil
     var watched = false
     var unwatched: Int? = nil
@@ -67,6 +72,7 @@ struct PosterTile: View {
     var current = false
     var onPlay: (() -> Void)? = nil
     let onOpen: () -> Void
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         if current {
@@ -108,7 +114,7 @@ struct PosterTile: View {
     private var artwork: some View {
         ZStack {
             if let image {
-                Poster(path: image, source: source)
+                Poster(path: image, source: source, contentMode: whole ? .fit : .fill)
                     .grayscale(current ? 1 : 0)
                     .opacity(current ? 0.4 : 1)
             } else {
@@ -118,7 +124,22 @@ struct PosterTile: View {
                     .opacity(current ? 0.4 : 1)
             }
         }
-        .overlay(alignment: .bottomLeading) {
+        .overlay {
+            if let logo, let url = model.api.posterUrl(logo, source: source) {
+                GeometryReader { proxy in
+                    ZStack(alignment: .bottomLeading) {
+                        LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: .black.opacity(0.35), location: 0.6),
+                                               .init(color: .black.opacity(0.8), location: 1)], startPoint: .top, endPoint: .bottom)
+                        AsyncImage(url: url) { phase in
+                            if let image = phase.image { image.resizable().aspectRatio(contentMode: .fit) }
+                        }
+                        .frame(width: proxy.size.width * 0.55, height: proxy.size.height * 0.36, alignment: .bottomLeading)
+                        .padding(.leading, 10).padding(.bottom, 13)
+                    }
+                }
+            }
+        }
+        .overlay(alignment: labelOnTop ? .topLeading : .bottomLeading) {
             if let label {
                 Text(label).font(.plysLabel.weight(.bold)).foregroundStyle(.white)
                     .padding(.horizontal, 6).padding(.vertical, 2)

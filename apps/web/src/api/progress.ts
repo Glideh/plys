@@ -12,6 +12,8 @@ export interface HomeItem {
   posterUrl: string | null
   /** Landscape image; missing from servers that predate it. */
   backdropUrl?: string | null
+  /** Title logo of the movie or series; missing from the same servers. */
+  logoUrl?: string | null
   positionSeconds: number
   durationSeconds: number
   updatedAt: string

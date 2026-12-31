@@ -330,7 +330,9 @@ type homeItemDTO struct {
 	PosterURL     *string   `json:"posterUrl"`
 	// BackdropURL is a landscape image: the still of an episode or its series' backdrop, the backdrop of a movie, the
 	// thumbnail of a video. Servers that predate it leave it out of their federated home.
-	BackdropURL     *string   `json:"backdropUrl"`
+	BackdropURL *string `json:"backdropUrl"`
+	// LogoURL is the title logo of the movie, or of the series of an episode. Missing from the same servers.
+	LogoURL         *string   `json:"logoUrl"`
 	PositionSeconds float64   `json:"positionSeconds"`
 	DurationSeconds float64   `json:"durationSeconds"`
 	UpdatedAt       time.Time `json:"updatedAt"`
@@ -363,7 +365,7 @@ func (s *Server) localContinueWatching(ctx context.Context, userID uuid.UUID, is
 		}
 		items = append(items, homeItemDTO{
 			ID: row.ID, Kind: row.Kind, Title: row.Title, ShowTitle: row.ShowTitle, SeasonNumber: row.SeasonNumber,
-			EpisodeNumber: row.EpisodeNumber, PosterURL: poster, BackdropURL: imageURL(row.LandscapePath, "w780"),
+			EpisodeNumber: row.EpisodeNumber, PosterURL: poster, BackdropURL: imageURL(row.LandscapePath, "w780"), LogoURL: imageURL(row.LogoPath, "w500"),
 			PositionSeconds: row.PositionSeconds, DurationSeconds: ptrValue(row.DurationSeconds), UpdatedAt: row.UpdatedAt,
 		})
 		if row.Kind == "episode" {
@@ -398,7 +400,7 @@ func (s *Server) localNextUp(ctx context.Context, userID uuid.UUID, isAdmin bool
 		}
 		items = append(items, homeItemDTO{
 			ID: row.ID, Kind: row.Kind, Title: row.Title, ShowTitle: row.ShowTitle, SeasonNumber: row.SeasonNumber,
-			EpisodeNumber: row.EpisodeNumber, PosterURL: poster, BackdropURL: imageURL(row.LandscapePath, "w780"),
+			EpisodeNumber: row.EpisodeNumber, PosterURL: poster, BackdropURL: imageURL(row.LandscapePath, "w780"), LogoURL: imageURL(row.LogoPath, "w500"),
 			UpdatedAt: row.UpdatedAt, SeriesTMDBID: row.SeriesTmdbID,
 		})
 	}

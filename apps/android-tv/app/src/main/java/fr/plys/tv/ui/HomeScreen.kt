@@ -488,7 +488,11 @@ private fun HomeRail(title: Int, entries: List<HomeItem>, model: CatalogViewMode
             items(entries, key = { it.source.serverId + it.id }) { item ->
                 val episode = episodeCode(item.seasonNumber, item.episodeNumber)
                 val left = (item.durationSeconds - item.positionSeconds).takeIf { item.positionSeconds > 0 && item.durationSeconds > 0 }
-                PosterTile(title = item.showTitle.ifBlank { item.title }, image = item.posterUrl, api = model.api, source = item.source,
+                PosterTile(title = item.showTitle.ifBlank { item.title }, image = item.backdropUrl ?: item.posterUrl, api = model.api, source = item.source,
+                    // Without a landscape image, only videos have a thumbnail that fills the frame: posters are portrait.
+                    whole = item.backdropUrl == null && item.kind != "video",
+                    // The landscape image alone hardly tells the title. A poster shown in its place already carries it.
+                    logo = item.logoUrl?.takeIf { item.backdropUrl != null }, labelOnTop = true,
                     modifier = Modifier.width(232.dp).homeFocus(navigation, row, item.source.serverId + item.id, requestInitial && item == entries.first()), landscape = true,
                     label = episode,
                     subtitle = listOfNotNull(

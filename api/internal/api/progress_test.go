@@ -283,7 +283,7 @@ func TestProgressSelection(t *testing.T) {
 	}
 }
 
-func TestHomeLandscapeImage(t *testing.T) {
+func TestHomeImages(t *testing.T) {
 	e := newTestEnv(t)
 	admin := setupAdmin(t, e.h).body["accessToken"].(string)
 	writeFiles(t, e.root, "series/Show.S01E01.mkv", "series/Show.S01E02.mkv", "films/Alien.1979.mkv")
@@ -311,17 +311,18 @@ func TestHomeLandscapeImage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	backdrop := func(path, key string) any {
+	image := func(path, key, field string) any {
 		t.Helper()
 		for _, it := range e.get(t, admin, path)["items"].([]any) {
 			if it.(map[string]any)["id"] == ids[key] {
-				return it.(map[string]any)["backdropUrl"]
+				return it.(map[string]any)[field]
 			}
 		}
 		t.Fatalf("%s is not in %s", key, path)
 		return nil
 	}
-	const image = "/api/v1/images/tmdb/w780"
+	backdrop := func(path, key string) any { t.Helper(); return image(path, key, "backdropUrl") }
+	const wide = "/api/v1/images/tmdb/w780"
 
 	e.putProgress(t, admin, ids["movie"], 100, 7200)
 	e.putProgress(t, admin, ids["episode1"], 100, 7200)
@@ -329,20 +330,37 @@ func TestHomeLandscapeImage(t *testing.T) {
 		t.Errorf("a movie without a backdrop: %v", got)
 	}
 	set("movie", "backdrop_path", "/movie.jpg")
-	if got := backdrop("/api/v1/me/continue-watching", "movie"); got != image+"/movie.jpg" {
+	if got := backdrop("/api/v1/me/continue-watching", "movie"); got != wide+"/movie.jpg" {
 		t.Errorf("movie backdrop: %v", got)
 	}
 	set("series", "backdrop_path", "/show.jpg")
-	if got := backdrop("/api/v1/me/continue-watching", "episode1"); got != image+"/show.jpg" {
+	if got := backdrop("/api/v1/me/continue-watching", "episode1"); got != wide+"/show.jpg" {
 		t.Errorf("an episode without a still uses its series' backdrop: %v", got)
 	}
 	set("episode1", "thumb_path", "/still.jpg")
-	if got := backdrop("/api/v1/me/continue-watching", "episode1"); got != image+"/still.jpg" {
+	if got := backdrop("/api/v1/me/continue-watching", "episode1"); got != wide+"/still.jpg" {
 		t.Errorf("episode still: %v", got)
 	}
 
 	e.putProgress(t, admin, ids["episode1"], 7000, 7200)
-	if got := backdrop("/api/v1/me/next-up", "episode2"); got != image+"/show.jpg" {
+	if got := backdrop("/api/v1/me/next-up", "episode2"); got != wide+"/show.jpg" {
 		t.Errorf("next up: %v", got)
+	}
+
+	const logo = "/api/v1/images/tmdb/w500"
+	if got := image("/api/v1/me/continue-watching", "movie", "logoUrl"); got != nil {
+		t.Errorf("a movie without a logo: %v", got)
+	}
+	set("movie", "logo_path", "/movie.png")
+	set("series", "logo_path", "/show.png")
+	if got := image("/api/v1/me/continue-watching", "movie", "logoUrl"); got != logo+"/movie.png" {
+		t.Errorf("movie logo: %v", got)
+	}
+	if got := image("/api/v1/me/next-up", "episode2", "logoUrl"); got != logo+"/show.png" {
+		t.Errorf("an episode shows the logo of its series in next up: %v", got)
+	}
+	e.putProgress(t, admin, ids["episode2"], 100, 7200)
+	if got := image("/api/v1/me/continue-watching", "episode2", "logoUrl"); got != logo+"/show.png" {
+		t.Errorf("an episode shows the logo of its series: %v", got)
 	}
 }

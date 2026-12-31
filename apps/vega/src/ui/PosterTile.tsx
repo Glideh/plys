@@ -23,12 +23,16 @@ interface Props {
   progress?: number;
   label?: string | null;
   landscape?: boolean;
+  /** Title logo, drawn at the bottom left over a dark gradient. */
+  logo?: string | null;
   onFocus?: () => void;
   subtitle?: string | null;
   targetRef?: React.RefObject<Target | null>;
   testID?: string;
   unwatched?: number | null;
   watched?: boolean;
+  /** Shows an image that does not have the shape of the tile without cropping it. */
+  whole?: boolean;
   /** In place of the one of a row. */
   width?: number;
 }
@@ -43,12 +47,14 @@ export const PosterTile = memo(
     progress,
     label,
     landscape,
+    logo,
     onFocus,
     subtitle,
     targetRef,
     testID,
     unwatched,
     watched,
+    whole,
     width = landscape ? LANDSCAPE_WIDTH : POSTER_WIDTH,
   }: Props) => {
     const [broken, setBroken] = useState<string | null>(null);
@@ -67,10 +73,16 @@ export const PosterTile = memo(
           <>
             <View style={[styles.frame, {height}, focused && styles.frameFocused]}>
               {image && broken !== image ? (
-                <Image onError={() => setBroken(image)} resizeMode="cover" source={{uri: image}} style={styles.image} />
+                <Image
+                  onError={() => setBroken(image)}
+                  resizeMode={whole ? 'contain' : 'cover'}
+                  source={{uri: image}}
+                  style={styles.image}
+                />
               ) : (
                 <Text style={styles.initial}>{title.trim().slice(0, 1).toUpperCase() || '?'}</Text>
               )}
+              {!!logo && <Logo height={height * 0.36} uri={logo} width={width * 0.55} />}
               {!!label && <Text style={[styles.badge, styles.label]}>{label}</Text>}
               {unwatched ? (
                 <Text style={[styles.badge, styles.unwatched]}>{unwatched}</Text>
@@ -102,6 +114,23 @@ export const PosterTile = memo(
   },
 );
 
+/** `contain` centres an image: the logo takes its own shape once it is known, to sit in the corner. */
+const Logo = ({uri, width, height}: {uri: string; width: number; height: number}) => {
+  const [ratio, setRatio] = useState(0);
+  const fitted = ratio ? Math.min(width, height * ratio) : width;
+  return (
+    <>
+      <Image resizeMode="stretch" source={require('../images/card_shade.png')} style={styles.shade} />
+      <Image
+        onLoad={({nativeEvent: {source}}) => setRatio(source?.height ? source.width / source.height : 0)}
+        resizeMode="contain"
+        source={{uri}}
+        style={[styles.logo, {width: fitted, height: ratio ? fitted / ratio : height}]}
+      />
+    </>
+  );
+};
+
 const styles = StyleSheet.create({
   frame: {
     alignItems: 'center',
@@ -114,6 +143,8 @@ const styles = StyleSheet.create({
   },
   frameFocused: {borderColor: color.accent300},
   image: {...StyleSheet.absoluteFillObject, borderRadius: 9},
+  shade: {...StyleSheet.absoluteFillObject, width: '100%', height: '100%', borderRadius: 9},
+  logo: {position: 'absolute', bottom: 13, left: 10},
   initial: {color: 'rgba(255, 255, 255, 0.2)', fontSize: 36, fontWeight: '700'},
   badge: {
     position: 'absolute',

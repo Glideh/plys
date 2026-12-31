@@ -41,6 +41,7 @@ ORDER BY COALESCE(i.season_number, 0) = 0, i.season_number, i.episode_number, i.
 SELECT i.id, i.kind, i.title, i.season_number, i.episode_number,
        COALESCE(gp.title, par.title, '')::text AS show_title, COALESCE(gp.poster_path, par.poster_path, i.poster_path) AS poster_path,
        i.thumb_path, COALESCE(i.backdrop_path, i.thumb_path, gp.backdrop_path, par.backdrop_path) AS landscape_path,
+       COALESCE(gp.logo_path, par.logo_path, i.logo_path) AS logo_path,
        p.position_seconds, p.duration_seconds, p.updated_at,
        gp.tmdb_id AS series_tmdb_id
 FROM playback_progress p
@@ -84,7 +85,7 @@ upcoming AS (
 )
 SELECT i.id, i.kind, i.title, i.season_number, i.episode_number,
        s.title AS show_title, s.poster_path AS poster_path, i.thumb_path,
-       COALESCE(i.backdrop_path, i.thumb_path, s.backdrop_path) AS landscape_path,
+       COALESCE(i.backdrop_path, i.thumb_path, s.backdrop_path) AS landscape_path, s.logo_path AS logo_path,
        0::float8 AS position_seconds, 0::float8 AS duration_seconds, n.last_at::timestamptz AS updated_at,
        s.tmdb_id AS series_tmdb_id
 FROM upcoming n

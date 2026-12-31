@@ -263,10 +263,14 @@ private struct HomeRail: View {
         Rail(title: title) {
             ForEach(entries, id: \.rowId) { item in
                 let left = item.positionSeconds > 0 && item.durationSeconds > 0 ? item.durationSeconds - item.positionSeconds : nil
-                PosterTile(title: item.showTitle.isEmpty ? item.title : item.showTitle, image: item.posterUrl,
+                PosterTile(title: item.showTitle.isEmpty ? item.title : item.showTitle, image: item.backdropUrl ?? item.posterUrl,
                            subtitle: [item.showTitle.isEmpty ? nil : item.title, left.map { L("time_left", durationLabel($0)) },
                                       item.source.serverName.isEmpty ? nil : item.source.serverName].compactMap { $0 }.joined(separator: " · "),
                            source: item.source, landscape: true,
+                           // Without a landscape image, only videos have a thumbnail that fills the frame: posters are portrait.
+                           whole: item.backdropUrl == nil && item.kind != "video",
+                           // The landscape image alone hardly tells the title. A poster shown in its place already carries it.
+                           logo: item.backdropUrl == nil ? nil : item.logoUrl, labelOnTop: true,
                            progress: item.durationSeconds > 0 ? item.positionSeconds / item.durationSeconds : nil,
                            label: episodeCode(season: item.seasonNumber, episode: item.episodeNumber),
                            onPlay: { model.play(id: item.id, source: item.source) }) {
