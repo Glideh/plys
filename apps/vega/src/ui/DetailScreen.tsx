@@ -1,12 +1,15 @@
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Image, ScrollView, StyleSheet, View} from 'react-native';
 import type {ClientError} from '../data/errors';
-import type {ChildItem, ItemDetail, ItemRef, ServerRef} from '../data/models';
-import {errorMessage, fill, t} from '../i18n';
-import {playable as playableVersion} from '../playback/tracks';
+import type {ChildItem, ItemDetail, ItemRef, PlaybackSelection, TitleCopy} from '../data/models';
+import {errorMessage, fill, t, uiLanguage} from '../i18n';
+import {defaultCopy, playable as playableVersion} from '../playback/defaultVersion';
+import {initialSelection} from '../playback/tracks';
 import {Button} from './Button';
+import {ChoiceDialog, type Choices} from './ChoiceDialog';
 import {clock, durationLabel, episodeCode, itemTitle} from './format';
 import {useFailure, useLoad, useNavigation, useReloadOnReturn} from './navigation';
+import {PlaybackChoices} from './PlaybackChoices';
 import {PosterTile} from './PosterTile';
 import {Rail} from './Rail';
 import {Failed, Loading} from './Status';
@@ -25,21 +28,52 @@ export const DetailScreen = ({item: opened}: {item: ItemRef}) => {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<ClientError | null>(null);
   const fail = useFailure();
+  const [choices, setChoices] = useState<Choices | null>(null);
+  const closeChoices = useCallback(() => setChoices(null), []);
+  /** The version and the tracks picked on this page, for one item. */
+  const [chosen, setChosen] = useState<{id: string; selection: PlaybackSelection} | null>(null);
+  /** What the servers hold for a movie, by item id. */
+  const [copies, setCopies] = useState<Record<string, TitleCopy>>({});
+  /** The user did something here: the page no longer changes copy by itself. */
+  const settled = useRef(false);
+  useEffect(() => {
+    if (!title || title.item.children?.length || title.sources.length < 2) {
+      return;
+    }
+    let current = true;
+    const {ref: shown, item: detail, serverName, sources} = title;
+    const opening = {ref: shown, item: detail, serverName};
+    setCopies((known) => ({...known, [detail.id]: opening}));
+    // The page does not wait for the other servers.
+    catalog
+      .copies(sources.filter((source) => source.itemId !== detail.id))
+      .then((others) => {
+        if (current) {
+          setCopies((known) => others.reduce((all, copy) => ({...all, [copy.item.id]: copy}), known));
+          const best = settled.current ? null : defaultCopy([opening, ...others]);
+          settled.current = true;
+          if (best && best !== opening) {
+            setPicked(best.ref);
+          }
+        }
+      })
+      .catch(fail);
+    return () => {
+      current = false;
+    };
+  }, [title, catalog, fail]);
   if (!title) {
     return error ? <Failed error={error} onRetry={reload} /> : <Loading />;
   }
   // The copy shown, which may be on another server than the one opened.
   const {ref, item} = title;
-  const servers = title.sources.filter(
-    (copy, index, all) => all.findIndex((other) => other.serverId === copy.serverId) === index,
-  );
-  const shownServer = title.sources.find((copy) => copy.itemId === item.id)?.serverId;
   const toggleWatched = async (watched: boolean) => {
     await catalog.setWatched(ref, watched);
     onWatched(ref.id, watched);
   };
 
   const act = async (action: () => Promise<void>) => {
+    settled.current = true;
     setBusy(true);
     setActionError(null);
     try {
@@ -52,13 +86,13 @@ export const DetailScreen = ({item: opened}: {item: ItemRef}) => {
     }
   };
   /** Asks for the copy first: the page keeps the one it shows when the other server does not answer. */
-  const pick = async (copy: ServerRef) => {
-    const target = {id: copy.itemId!, source: copy};
+  const pick = async (copy: ItemRef, selection?: PlaybackSelection) => {
     setBusy(true);
     setActionError(null);
     try {
-      await catalog.item(target);
-      setPicked(target);
+      await catalog.item(copy);
+      setPicked(copy);
+      setChosen(selection ? {id: copy.id, selection} : null);
     } catch (caught) {
       setActionError(fail(caught));
     } finally {
@@ -71,8 +105,33 @@ export const DetailScreen = ({item: opened}: {item: ItemRef}) => {
 
   const children = item.children ?? [];
   const playable = playableVersion(item) !== null;
-  const play = (position: number) => open({name: 'player', item: ref, detail: item, position});
-  const resumeAt = item.positionSeconds ?? 0;
+  // A series or a season plays its next episode.
+  const target = title.target ?? {ref, item, position: item.positionSeconds ?? 0};
+  const picks = chosen?.id === target.item.id ? chosen.selection : null;
+  const version =
+    target.item.versions?.find(({id, error: broken}) => id === picks?.versionId && !broken) ?? playableVersion(target.item);
+  const selection =
+    version &&
+    (picks?.versionId === version.id
+      ? picks
+      : initialSelection(target.item, version, catalog.trackPreferences, uiLanguage));
+  const canPlay = version !== null;
+  const play = (position: number) => {
+    settled.current = true;
+    // Coming back, the page shows what was last played.
+    setChosen(null);
+    open({name: 'player', item: target.ref, detail: target.item, position, selection, fromSeries: !!title.target});
+  };
+  const resumeAt = target.position;
+  const code = title.target ? episodeCode(target.item.seasonNumber, target.item.episodeNumber) : null;
+  const playLabel = [resumeAt > 0 ? fill(t.resume, {time: clock(resumeAt)}) : t.play, code].filter(Boolean).join(' · ');
+  const shownCopy = {ref: target.ref, item: target.item, serverName: title.serverName};
+  // In the order of the servers, whichever is shown; the one shown is always there, as last loaded.
+  const offered = children.length ? [] : title.sources.flatMap(({itemId}) => copies[itemId!] ?? []);
+  const versions = offered.some((copy) => copy.item.id === target.item.id)
+    ? offered.map((copy) => (copy.item.id === target.item.id ? shownCopy : copy))
+    : [shownCopy, ...offered];
+  const otherServers = children.length ? title.sources.filter((source) => source.itemId !== item.id) : [];
   const poster = image(item.posterUrl ?? item.thumbUrl);
   const portrait = !!item.posterUrl && item.kind !== 'video';
   const backdrop = image(item.backdropUrl ?? item.thumbUrl);
@@ -112,7 +171,7 @@ export const DetailScreen = ({item: opened}: {item: ItemRef}) => {
                 {item.originalTitle}
               </Text>
             )}
-            {!!facts(item, ref.source) && <Text style={styles.facts}>{facts(item, ref.source)}</Text>}
+            {!!facts(item) && <Text style={styles.facts}>{facts(item)}</Text>}
             {!!item.tagline && (
               <Text numberOfLines={1} style={styles.tagline}>
                 {item.tagline}
@@ -126,11 +185,11 @@ export const DetailScreen = ({item: opened}: {item: ItemRef}) => {
             {!playable && !children.length && <Text style={styles.warning}>{t.unavailable}</Text>}
             {failure && <Text style={styles.error}>{errorMessage(failure)}</Text>}
             <View style={styles.actions}>
-              {playable && (
+              {canPlay && (
                 <Button
                   autoFocus
                   icon="play"
-                  label={resumeAt > 0 ? fill(t.resume, {time: clock(resumeAt)}) : t.play}
+                  label={playLabel}
                   onPress={() => play(resumeAt)}
                   primary
                   testID="play"
@@ -162,22 +221,23 @@ export const DetailScreen = ({item: opened}: {item: ItemRef}) => {
                 <Button icon="skipNext" label={t.nextEpisode} onPress={() => go(item.next!.id)} testID="next" />
               )}
             </View>
-            {servers.length > 1 && (
-              <View style={styles.servers}>
-                <Text style={styles.muted}>{t.heldBy}</Text>
-                {servers.map((copy) => (
-                  <Button
-                    key={copy.serverId}
-                    selected={copy.serverId === shownServer}
-                    label={copy.serverName ?? ''}
-                    disabled={busy}
-                    onPress={() => copy.serverId !== shownServer && pick(copy)}
-                    style={styles.ancestor}
-                    testID={`server-${copy.serverId}`}
-                  />
-                ))}
-              </View>
-            )}
+            <PlaybackChoices
+              copies={versions}
+              disabled={busy}
+              item={target.item}
+              onCopy={(copy, next) => pick(copy.ref, next)}
+              onOpen={(next) => {
+                settled.current = true;
+                setChoices(next);
+              }}
+              onSelection={(next) => setChosen({id: target.item.id, selection: next})}
+              onServer={(server) => pick({id: server.itemId!, source: server})}
+              open={!!choices}
+              selection={selection}
+              serverName={canPlay || children.length || versions.length > 1 ? title.serverName : ''}
+              servers={otherServers}
+              version={version}
+            />
           </View>
         </View>
         {children.length > 0 && (
@@ -186,7 +246,7 @@ export const DetailScreen = ({item: opened}: {item: ItemRef}) => {
             keyOf={(child) => child.id}
             landscape={children[0].kind !== 'season'}
             renderItem={(child, index) => (
-              <Child autoFocus={index === 0} child={child} image={image} onPress={() => go(child.id)} />
+              <Child autoFocus={index === 0 && !canPlay} child={child} image={image} onPress={() => go(child.id)} />
             )}
             title={item.kind === 'series' ? t.seasons : t.episodes}
           />
@@ -194,6 +254,7 @@ export const DetailScreen = ({item: opened}: {item: ItemRef}) => {
         <Credits label={item.kind === 'series' ? t.creators : t.directors} names={item.directors} />
         <Credits label={t.cast} names={item.cast?.map((person) => person.name)} />
       </ScrollView>
+      {choices && <ChoiceDialog {...choices} onClose={closeChoices} />}
     </View>
   );
 };
@@ -233,7 +294,7 @@ const Credits = ({label, names}: {label: string; names?: string[]}) =>
     </Text>
   ) : null;
 
-function facts(item: ItemDetail, source?: ServerRef): string {
+function facts(item: ItemDetail): string {
   return [
     item.kind === 'episode' ? episodeCode(item.seasonNumber, item.episodeNumber) : null,
     item.year,
@@ -242,8 +303,6 @@ function facts(item: ItemDetail, source?: ServerRef): string {
     item.rating ? `TMDB ${item.rating.toFixed(1)}` : null,
     item.imdbRating ? `IMDb ${item.imdbRating.toFixed(1)}` : null,
     item.genres?.slice(0, 4).join(', '),
-    // Only a paired server is worth naming.
-    source?.serverUrl ? source.serverName : null,
   ]
     .filter(Boolean)
     .join('  ·  ');
@@ -267,7 +326,6 @@ const styles = StyleSheet.create({
   warning: {color: color.muted, fontSize: 15},
   error: {color: color.error, fontSize: 14},
   actions: {flexDirection: 'row', flexWrap: 'wrap', gap: 12},
-  servers: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12},
   ancestor: {minHeight: 34, paddingHorizontal: 12},
   credits: {paddingHorizontal: GUTTER, color: color.text, fontSize: 14, lineHeight: 20},
   creditsLabel: {color: color.muted},

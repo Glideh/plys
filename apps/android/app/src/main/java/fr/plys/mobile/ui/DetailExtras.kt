@@ -58,6 +58,7 @@ import fr.plys.mobile.data.MediaTrack
 import fr.plys.mobile.data.PlaybackSelection
 import fr.plys.mobile.data.PlysApi
 import fr.plys.mobile.data.ServerRef
+import fr.plys.mobile.data.TitleCopy
 import fr.plys.mobile.data.VersionChoice
 import java.util.Locale
 
@@ -148,12 +149,12 @@ fun SynopsisDialog(title: String, text: String, dismiss: () -> Unit) {
     }
 }
 
-/** "Home · 2160p · HDR · HEVC · 18.4 GB": the server is named only when the title is on several. */
+/** "Home · 2160p · HDR · HEVC · 18.4 GB": the server holding the version comes first. */
 @Composable
-fun versionChoiceLabel(choice: VersionChoice, withServer: Boolean): String {
+fun versionChoiceLabel(choice: VersionChoice): String {
     val context = androidx.compose.ui.platform.LocalContext.current
     return listOfNotNull(
-        choice.copy.source?.serverName?.takeIf { withServer && it.isNotBlank() },
+        choice.copy.source?.serverName?.takeIf { it.isNotBlank() },
         choice.version.label.takeIf { it.isNotBlank() },
         choice.version.size.takeIf { it > 0 }?.let { android.text.format.Formatter.formatFileSize(context, it) },
     ).joinToString(" · ")
@@ -177,7 +178,7 @@ fun MediaTrack.audioLabel(item: ItemDetail): String {
 /**
  * The version, audio and subtitle of the detail screen, one per line like on the web's item page: each line is always
  * shown, as a button opening its choices when there are several, as plain text otherwise. Versions gather every server
- * holding the title; a series or season, which has no version of its own, picks its server instead.
+ * holding the title; a series or season shows those of the episode it plays next, and offers its other servers with them.
  */
 @Composable
 fun PlaybackSelectionControls(screen: Screen.Detail, model: CatalogViewModel) {
@@ -186,8 +187,9 @@ fun PlaybackSelectionControls(screen: Screen.Detail, model: CatalogViewModel) {
     val version = chosen.version(item)
     val choices = screen.versionChoices
     val servers = screen.serverChoices
-    if (version == null && servers.isEmpty()) return
-    val withServer = choices.distinctBy { it.copy.source?.serverId }.size > 1
+    val serverName = screen.source?.serverName.orEmpty()
+    // Without a playable episode, a series or season still names its server.
+    if (version == null && servers.isEmpty() && (screen.item.children.isEmpty() || serverName.isBlank())) return
     val audio = version?.audio.orEmpty()
     val subtitles = version?.subtitles.orEmpty()
     val downloaded = version?.externalSubtitles.orEmpty()
@@ -195,16 +197,11 @@ fun PlaybackSelectionControls(screen: Screen.Detail, model: CatalogViewModel) {
     val current = choices.firstOrNull { it.copy.source?.serverId == screen.source?.serverId && it.copy.item.id == item.id && it.version.id == version?.id }
     // Once one line holds a button, every line takes its height so the values line up; without any, the lines are compact.
     val selectable = servers.isNotEmpty() || choices.size > 1 || audio.size > 1 || subtitles.isNotEmpty() || downloaded.isNotEmpty()
-    val context = androidx.compose.ui.platform.LocalContext.current
     val none = stringResource(R.string.none)
     Column(Modifier.fillMaxWidth().padding(FocusGutter), verticalArrangement = Arrangement.spacedBy(if (selectable) 8.dp else 4.dp)) {
-        if (servers.isNotEmpty()) SelectionLine(stringResource(R.string.server_name), screen.source?.serverName.orEmpty(), selectable) { menu = "server" }
+        SelectionLine(stringResource(R.string.version), if (version == null) serverName else versionChoiceLabel(current ?: VersionChoice(TitleCopy(screen.source, item), version)),
+            selectable, onClick = if (choices.size + servers.size > 1 || (version == null && servers.isNotEmpty())) ({ menu = "version" }) else null)
         if (version != null) {
-            val versionLabel = current?.let { versionChoiceLabel(it, withServer) } ?: listOfNotNull(
-                version.label.takeIf { it.isNotBlank() },
-                version.size.takeIf { it > 0 }?.let { android.text.format.Formatter.formatFileSize(context, it) },
-            ).joinToString(" · ")
-            SelectionLine(stringResource(R.string.version), versionLabel, selectable, onClick = if (choices.size > 1) ({ menu = "version" }) else null)
             SelectionLine(stringResource(R.string.audio), (audio.firstOrNull { it.index == chosen.audioIndex } ?: audio.firstOrNull())?.audioLabel(item) ?: none,
                 selectable, onClick = if (audio.size > 1) ({ menu = "audio" }) else null)
             SelectionLine(stringResource(R.string.subtitles),
@@ -214,16 +211,14 @@ fun PlaybackSelectionControls(screen: Screen.Detail, model: CatalogViewModel) {
         }
     }
     when (menu) {
-        "server" -> ChoiceDialog(stringResource(R.string.server_name), { menu = "" }) {
-            items(servers, key = { "${it.serverId}/${it.itemId}" }) { server ->
-                Choice(server.serverName, server.serverId == screen.source?.serverId) { model.selectSource(server); menu = "" }
-            }
-        }
         "version" -> ChoiceDialog(stringResource(R.string.version), { menu = "" }) {
             items(choices, key = { "${it.copy.source?.serverId}/${it.version.id}" }) { candidate ->
-                Choice(versionChoiceLabel(candidate, withServer), candidate == current, enabled = candidate.version.error == null) {
+                Choice(versionChoiceLabel(candidate), candidate == current, enabled = candidate.version.error == null) {
                     model.selectVersion(candidate); menu = ""
                 }
+            }
+            items(servers, key = { "${it.serverId}/${it.itemId}" }) { server ->
+                Choice(server.serverName, false) { model.selectSource(server); menu = "" }
             }
         }
         "audio" -> ChoiceDialog(stringResource(R.string.audio), { menu = "" }) {

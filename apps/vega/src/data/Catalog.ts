@@ -1,6 +1,6 @@
 import {ClientError} from './errors';
 import {filterCount, filtersJson, type CatalogFilters, type FilterCategory} from './filters';
-import {playable} from '../playback/tracks';
+import {CAPS, playable} from '../playback/defaultVersion';
 import type {
   CatalogKind,
   CatalogSort,
@@ -12,9 +12,11 @@ import type {
   ItemRef,
   PlaybackSelection,
   PlaybackSession,
+  PlayTarget,
   SearchResult,
   ServerRef,
   Title,
+  TitleCopy,
   TitleSources,
   TrackPreferences,
   TrackRules,
@@ -26,12 +28,9 @@ export const PAGE_SIZE = 40;
 /** The server refuses shorter searches. */
 export const MIN_SEARCH_LENGTH = 3;
 
-/** What the player gets without conversion. Nothing more is announced until it is tested on a Fire TV. */
-const CAPS = {videoCodecs: ['h264'], audioCodecs: ['aac'], hdr: false, maxHeight: 1080};
-
 /** The titles of the user's server and of its paired servers. */
 export class Catalog {
-  private localServerId: Promise<string> | null = null;
+  private localServer: Promise<{id: string; name?: string}> | null = null;
 
   constructor(private readonly api: PlysApi) {}
 
@@ -97,7 +96,7 @@ export class Catalog {
   async title(ref: ItemRef, picked = false): Promise<Title> {
     const item = await this.item(ref);
     if (!isTitle(item)) {
-      return {ref, item, sources: []};
+      return {ref, item, sources: [], serverName: await this.serverName(ref), target: await this.target(ref, item)};
     }
     const local = await this.localize();
     let known: TitleSources = {sources: item.sources ?? [], inWatchlist: !!item.inWatchlist};
@@ -114,11 +113,43 @@ export class Catalog {
         const other = {id: source.itemId!, source};
         const copy = await optional(this.item(other));
         if (copy && playable(copy)) {
-          return {ref: other, item: {...copy, inWatchlist}, sources};
+          return {ref: other, item: {...copy, inWatchlist}, sources, serverName: source.serverName ?? '', target: null};
         }
       }
     }
-    return {ref, item: {...item, inWatchlist}, sources};
+    const [serverName, target] = await Promise.all([this.serverName(ref, sources), this.target(ref, item)]);
+    return {ref, item: {...item, inWatchlist}, sources, serverName, target};
+  }
+
+  /** The copies of a movie on the servers that answer, to offer their versions. */
+  async copies(sources: ServerRef[]): Promise<TitleCopy[]> {
+    const copies = await Promise.all(
+      sources.map(async (source) => {
+        const ref = {id: source.itemId!, source};
+        const item = await optional(this.item(ref));
+        return item && {ref, item, serverName: source.serverName ?? ''};
+      }),
+    );
+    return copies.filter((copy) => copy !== null);
+  }
+
+  private async target({source}: ItemRef, item: ItemDetail): Promise<PlayTarget | null> {
+    const next = item.children?.length ? item.playTarget : null;
+    if (!next) {
+      return null;
+    }
+    const ref = {id: next.id, source};
+    const episode = await optional(this.item(ref));
+    return episode && playable(episode) ? {ref, item: episode, position: next.positionSeconds} : null;
+  }
+
+  /** Items opened from another page of the user's own server come without its name. */
+  private async serverName({id, source}: ItemRef, sources: ServerRef[] = []): Promise<string> {
+    const known = source?.serverName || sources.find((copy) => copy.itemId === id)?.serverName;
+    if (known || source?.serverUrl) {
+      return known ?? '';
+    }
+    return (await optional(this.local()))?.name ?? '';
   }
 
   async setWatched({id, source}: ItemRef, watched: boolean): Promise<void> {
@@ -205,7 +236,7 @@ export class Catalog {
 
   /** The own server is reached at the address the user signed in with, not at the public one it advertises. */
   private async localize(): Promise<(source: ServerRef) => ServerRef> {
-    const localId = await this.localId();
+    const {id: localId} = await this.local();
     return (source) => (source.serverId === localId ? {...source, serverUrl: null} : source);
   }
 
@@ -214,15 +245,12 @@ export class Catalog {
     return (cards) => cards.map((card) => ({...card, sources: card.sources?.map(local)}));
   }
 
-  private localId(): Promise<string> {
-    this.localServerId ??= this.get<{id: string}>('server').then(
-      (server) => server.id,
-      (error) => {
-        this.localServerId = null;
-        throw error;
-      },
-    );
-    return this.localServerId;
+  private local(): Promise<{id: string; name?: string}> {
+    this.localServer ??= this.get<{id: string; name?: string}>('server').catch((error) => {
+      this.localServer = null;
+      throw error;
+    });
+    return this.localServer;
   }
 
   private get<T>(path: string): Promise<T> {

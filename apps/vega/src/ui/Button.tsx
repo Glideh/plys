@@ -1,6 +1,6 @@
 import React from 'react';
 import {StyleSheet, type StyleProp, type ViewStyle} from 'react-native';
-import {Focusable} from './focus';
+import {Focusable, type Target} from './focus';
 import {Icon, type IconName} from './Icon';
 import {Text} from './Text';
 import {color} from './theme';
@@ -18,6 +18,8 @@ interface Props {
   /** The secondary action of a card, below it: quiet until it takes the focus. */
   small?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** Receives the element, to move the focus to it. */
+  targetRef?: React.RefObject<Target | null>;
   testID?: string;
 }
 
@@ -33,6 +35,7 @@ export const Button = ({
   selected,
   small,
   style,
+  targetRef,
   testID,
 }: Props) => {
   const mark = selected ? 'check' : icon;
@@ -56,6 +59,7 @@ export const Button = ({
         disabled && styles.disabled,
         style,
       ]}
+      targetRef={targetRef}
       testID={testID}>
       {(focused) => (
         <>

@@ -13,6 +13,8 @@ import { useErrorMessage } from '@/composables/useErrorMessage'
 import { usePlayback } from '@/composables/usePlayback'
 import { BANDWIDTH_LIMITS, formatBitrate, type BandwidthChoice } from '@/utils/bandwidth'
 import { useAuthStore } from '@/stores/auth'
+import { detectCaps } from '@/utils/caps'
+import { defaultVersion } from '@/utils/defaultVersion'
 import { channelLayout, languageKey, languageName } from '@/utils/format'
 import { formatClock } from '@/utils/player'
 import {
@@ -80,7 +82,8 @@ const originalLanguage = computed(() => originalLanguageKey(item.value?.original
 
 const version = computed(() => {
   const wanted = typeof route.query.v === 'string' ? route.query.v : startAt > 0 ? item.value?.resumeSelection?.versionId : ''
-  return item.value?.versions.find((v) => v.id === wanted && !v.error) ?? item.value?.versions.find((v) => !v.error) ?? null
+  const versions = item.value?.versions ?? []
+  return versions.find((v) => v.id === wanted && !v.error) ?? defaultVersion(versions, detectCaps())
 })
 
 const title = computed(() => {

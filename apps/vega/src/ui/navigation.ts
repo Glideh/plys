@@ -3,7 +3,7 @@ import type {Catalog} from '../data/Catalog';
 import {useScreenVisible} from './focus';
 import {toClientError, type ClientError} from '../data/errors';
 import type {CatalogFilters, FilterCategory, FilterChoice, FilterOption} from '../data/filters';
-import type {CatalogKind, ItemDetail, ItemRef} from '../data/models';
+import type {CatalogKind, ItemDetail, ItemRef, PlaybackSelection} from '../data/models';
 
 export type Screen =
   | {name: 'home'}
@@ -22,8 +22,18 @@ export type Screen =
       onPick: (option: FilterOption | null) => void;
     }
   | {name: 'detail'; item: ItemRef}
-  /** `advanced`: the page behind is the one of an earlier episode. */
-  | {name: 'player'; item: ItemRef; detail: ItemDetail; position: number; advanced?: boolean};
+  | {
+      name: 'player';
+      item: ItemRef;
+      detail: ItemDetail;
+      position: number;
+      /** The version and the tracks picked on the page; the usual ones without it. */
+      selection?: PlaybackSelection | null;
+      /** The page behind is the one of an earlier episode. */
+      advanced?: boolean;
+      /** The page behind is the one of the series or of the season: Back returns to it whatever the episode. */
+      fromSeries?: boolean;
+    };
 
 export interface Navigation {
   catalog: Catalog;

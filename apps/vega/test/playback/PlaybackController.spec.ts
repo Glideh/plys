@@ -5,7 +5,7 @@ import {MemorySessionStore} from '../../src/data/sessionStore';
 import type {Engine, EngineEvents, Stream} from '../../src/playback/engine';
 import {StreamError, type StreamHttp} from '../../src/playback/http';
 import {PlaybackController} from '../../src/playback/PlaybackController';
-import {playable} from '../../src/playback/tracks';
+import {playable} from '../../src/playback/defaultVersion';
 import {fakeServer, SERVER, type Handler} from '../fakeServer';
 
 class FakeEngine implements Engine {
@@ -78,7 +78,7 @@ async function start(position = 0, item = detail, extra: Record<string, Handler>
   const api = new PlysApi(new MemorySessionStore(), server.http);
   await api.login(SERVER, 'ana', 'secret');
   const engines: FakeEngine[] = [];
-  controller = new PlaybackController(new Catalog(api), {id: 'm1'}, item, position, jest.fn(), http);
+  controller = new PlaybackController(new Catalog(api), {id: 'm1'}, item, position, null, jest.fn(), http);
   const attach = () =>
     controller.resume((events) => {
       const engine = new FakeEngine(events);

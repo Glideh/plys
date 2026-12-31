@@ -60,6 +60,59 @@ final class LanguageTests: XCTestCase {
     }
 }
 
+final class DefaultVersionTests: XCTestCase {
+    private let caps = ClientCaps(videoCodecs: ["h264"], audioCodecs: [], maxHeight: 1080)
+    private let uhd = Version(id: "uhd", resolution: "2160p", hdr: true, videoCodec: "HEVC", size: 20)
+    private let hd = Version(id: "hd", resolution: "1080p", videoCodec: "H.264", size: 8)
+    private let sd = Version(id: "sd", resolution: "SD", videoCodec: "H.264", size: 1)
+    private let broken = Version(id: "hd", error: "broken", resolution: "1080p", videoCodec: "H.264", size: 8)
+
+    private func movie(_ versions: [Version], position: Double = 0, saved: String? = nil) -> ItemDetail {
+        ItemDetail(id: "i", kind: "movie", title: "Film", versions: versions, positionSeconds: position,
+                   resumeSelection: saved.map { PlaybackSelection(versionId: $0) })
+    }
+
+    private func opened(_ copies: [(String, ItemDetail)]) -> String? {
+        defaultCopy(copies.map { TitleCopy(source: ServerRef(serverId: $0.0), item: $0.1) }, localServerId: "home") { $0.playsDirectly(caps) }?
+            .source?.serverId
+    }
+
+    func testPlaysDirectlyComparesCodecHeightAndHdr() {
+        XCTAssertTrue(hd.playsDirectly(caps))
+        XCTAssertTrue(sd.playsDirectly(caps))
+        XCTAssertFalse(uhd.playsDirectly(caps))
+        XCTAssertFalse(uhd.playsDirectly(ClientCaps(videoCodecs: ["hevc"], audioCodecs: [], maxHeight: 2160)))
+        XCTAssertTrue(uhd.playsDirectly(ClientCaps(videoCodecs: ["hevc"], audioCodecs: [], hdr: true, maxHeight: 2160)))
+        XCTAssertFalse(broken.playsDirectly(caps))
+    }
+
+    func testDefaultVersion() {
+        func picked(_ item: ItemDetail) -> String? { item.defaultVersion { $0.playsDirectly(caps) }?.id }
+        XCTAssertEqual(picked(movie([uhd, hd, sd])), "hd")
+        XCTAssertEqual(picked(movie([uhd, hd, sd], position: 9, saved: "uhd")), "uhd")
+        XCTAssertEqual(picked(movie([uhd, hd], position: 9, saved: "gone")), "hd")
+        XCTAssertEqual(picked(movie([uhd, broken])), "uhd")
+        XCTAssertNil(picked(movie([broken])))
+    }
+
+    func testDefaultCopy() {
+        XCTAssertEqual(opened([("peer", movie([hd])), ("home", movie([sd]))]), "home")
+        XCTAssertEqual(opened([("home", movie([uhd])), ("peer", movie([sd])), ("friend", movie([hd]))]), "friend")
+        XCTAssertEqual(opened([("peer", movie([uhd])), ("home", movie([uhd]))]), "home")
+        XCTAssertEqual(opened([("home", movie([hd])), ("peer", movie([uhd], position: 9))]), "peer")
+        XCTAssertNil(opened([("home", movie([broken]))]))
+    }
+
+    func testVersionsAreOfferedFromTheHeaviest() {
+        let local = movie([hd, sd])
+        var remote = movie([uhd])
+        remote.id = "r"
+        let home = ServerRef(serverId: "home"), peer = ServerRef(serverId: "peer")
+        let state = TitleState(item: local, source: home, copies: [TitleCopy(source: home, item: local), TitleCopy(source: peer, item: remote)])
+        XCTAssertEqual(state.versionChoices.map(\.version.id), ["uhd", "hd", "sd"])
+    }
+}
+
 final class TrackRuleTests: XCTestCase {
     private func movie(resume: PlaybackSelection? = nil, position: Double = 0) -> ItemDetail {
         let version = Version(

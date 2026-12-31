@@ -361,6 +361,15 @@ class PlysApiTest {
         assertEquals("Bearer access-1", request.getHeader("Authorization"))
     }
 
+    @Test fun `the signed-in server is named and asked once`() = runBlocking {
+        login()
+        json("""{"id":"local","name":"Home","version":"1.1.0"}""")
+        assertEquals(ServerRef("local", "Home"), api.localSource())
+        assertEquals(ServerRef("local", "Home"), api.localSource())
+        assertEquals("/api/v1/server", server.takeRequest().path)
+        assertNull(server.takeRequest(50, java.util.concurrent.TimeUnit.MILLISECONDS))
+    }
+
     @Test fun `title copies are listed by the user's server`() = runBlocking {
         login()
         json("""{"sources":[{"serverId":"origin","serverName":"Home","itemId":"film"},{"serverId":"peer","serverName":"Peer","serverUrl":"https://peer.example.org","itemId":"copy"}],"inWatchlist":false}""")

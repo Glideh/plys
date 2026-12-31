@@ -117,7 +117,6 @@
 "series" = "Series";
 "server" = "Server address";
 "server_scheme" = "Server protocol (tap to switch between HTTPS and HTTP)";
-"server_name" = "Server";
 "server_version" = "Server %1$@";
 "sign_in" = "Sign in";
 "sign_in_title" = "Sign in to your media server";

@@ -21,10 +21,10 @@ extension ExternalSubtitle {
     }
 }
 
-/// "Home · 2160p · HDR · HEVC · 18.4 GB": the server is named only when the title is on several.
-func versionChoiceLabel(_ choice: VersionChoice, withServer: Bool) -> String {
+/// "Home · 2160p · HDR · HEVC · 18.4 GB": the server holding the version comes first.
+func versionChoiceLabel(_ choice: VersionChoice) -> String {
     [
-        withServer ? choice.copy.source.flatMap { $0.serverName.isEmpty ? nil : $0.serverName } : nil,
+        choice.copy.source.flatMap { $0.serverName.isEmpty ? nil : $0.serverName },
         choice.version.label.isEmpty ? nil : choice.version.label,
         choice.version.size > 0 ? formatFileSize(choice.version.size) : nil,
     ].compactMap { $0 }.joined(separator: " · ")
@@ -32,14 +32,15 @@ func versionChoiceLabel(_ choice: VersionChoice, withServer: Bool) -> String {
 
 /// The version, audio and subtitle of the detail page, one per line like on the web's item page: each line is always
 /// shown, as a button opening its choices when there are several, as plain text otherwise. Versions gather every
-/// server holding the title; a series or season, which has no version of its own, picks its server instead.
+/// server holding the title; a series or season shows those of the episode it plays next, and offers its other servers
+/// with them.
 struct SelectionControls: View {
     let state: TitleState
     let detail: DetailModel
     @Environment(AppModel.self) private var model
     @State private var menu: Choices?
 
-    enum Choices: String, Identifiable { case server, version, audio, subtitles; var id: String { rawValue } }
+    enum Choices: String, Identifiable { case version, audio, subtitles; var id: String { rawValue } }
 
     var body: some View {
         let item = state.playable
@@ -47,18 +48,19 @@ struct SelectionControls: View {
         let version = chosen.version(item)
         let choices = state.versionChoices
         let servers = state.serverChoices
-        if version != nil || !servers.isEmpty {
+        let serverName = state.source?.serverName ?? ""
+        // Without a playable episode, a series or season still names its server.
+        if version != nil || !servers.isEmpty || (!state.item.children.isEmpty && !serverName.isEmpty) {
             let audio = version?.audio ?? []
             let subtitles = version?.subtitles ?? []
             let downloaded = version?.externalSubtitles ?? []
-            let withServer = Set(choices.map { $0.copy.source?.serverId ?? "" }).count > 1
             let current = choices.first { $0.copy.source?.serverId == state.source?.serverId && $0.copy.item.id == item.id && $0.version.id == version?.id }
+            let shown = version.map { current ?? VersionChoice(copy: TitleCopy(source: state.source, item: item), version: $0) }
+            let versionLabel = shown.map { versionChoiceLabel($0) } ?? serverName
+            let hasVersions = choices.count + servers.count > 1 || (version == nil && !servers.isEmpty)
             VStack(alignment: .leading, spacing: 8) {
-                if !servers.isEmpty { line(L("server_name"), state.source?.serverName ?? "") { menu = .server } }
-                if let version {
-                    let versionLabel = current.map { versionChoiceLabel($0, withServer: withServer) }
-                        ?? [version.label.isEmpty ? nil : version.label, version.size > 0 ? formatFileSize(version.size) : nil].compactMap { $0 }.joined(separator: " · ")
-                    line(L("version"), versionLabel, action: choices.count > 1 ? { menu = .version } : nil)
+                line(L("version"), versionLabel, action: hasVersions ? { menu = .version } : nil)
+                if version != nil {
                     line(L("audio"), (audio.first { $0.index == chosen.audioIndex } ?? audio.first)?.audioLabel(item) ?? L("none"),
                          action: audio.count > 1 ? { menu = .audio } : nil)
                     line(L("subtitles"), subtitles.first { $0.index == chosen.subtitleIndex }?.subtitleLabel
@@ -69,22 +71,19 @@ struct SelectionControls: View {
             .padding(Plys.gutter)
             .sheet(item: $menu) { menu in
                 switch menu {
-                case .server:
-                    ChoiceSheet(title: L("server_name")) {
-                        ForEach(servers, id: \.self) { server in
-                            ChoiceRow(label: server.serverName, selected: server.serverId == state.source?.serverId) {
-                                self.menu = nil
-                                Task { await detail.selectSource(server, model) }
-                            }
-                        }
-                    }
                 case .version:
                     ChoiceSheet(title: L("version")) {
                         ForEach(Array(choices.enumerated()), id: \.offset) { _, candidate in
-                            ChoiceRow(label: versionChoiceLabel(candidate, withServer: withServer), selected: candidate == current,
+                            ChoiceRow(label: versionChoiceLabel(candidate), selected: candidate == current,
                                       enabled: candidate.version.error == nil) {
                                 detail.selectVersion(candidate, model)
                                 self.menu = nil
+                            }
+                        }
+                        ForEach(servers, id: \.self) { server in
+                            ChoiceRow(label: server.serverName, selected: false) {
+                                self.menu = nil
+                                Task { await detail.selectSource(server, model) }
                             }
                         }
                     }

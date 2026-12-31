@@ -6,7 +6,8 @@ import type {Engine, EngineEvents} from './engine';
 import {streamHttp, type StreamHttp} from './http';
 import {seekPosition, sourcePosition} from './position';
 import {cuesAt, loadSubtitles, type Cue} from './subtitles';
-import {audioRule, initialSelection, pickAudio, playable, sameSubtitles, subtitleRule} from './tracks';
+import {playable} from './defaultVersion';
+import {audioRule, initialSelection, pickAudio, sameSubtitles, subtitleRule} from './tracks';
 
 const TICK_MS = 1000;
 const SUBTITLE_TICK_MS = 100;
@@ -63,10 +64,13 @@ export class PlaybackController {
     private readonly ref: ItemRef,
     private readonly item: ItemDetail,
     position: number,
+    /** The version and the tracks picked by the user, instead of the usual ones. */
+    picked: PlaybackSelection | null,
     private readonly onChange: (state: PlaybackState) => void,
     private readonly http: StreamHttp = streamHttp,
   ) {
-    this.version = playable(item);
+    const chosen = item.versions?.find((version) => version.id === picked?.versionId && !version.error);
+    this.version = chosen ?? playable(item);
     this.state = {
       position,
       duration: this.version?.durationSeconds ?? 0,
@@ -74,7 +78,9 @@ export class PlaybackController {
       paused: false,
       ended: false,
       error: null,
-      selection: this.version && initialSelection(item, this.version, catalog.trackPreferences, uiLanguage),
+      selection: chosen
+        ? picked
+        : this.version && initialSelection(item, this.version, catalog.trackPreferences, uiLanguage),
       cues: [],
       subtitlesFailed: false,
     };

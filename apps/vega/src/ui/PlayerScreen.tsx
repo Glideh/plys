@@ -2,11 +2,11 @@ import {useTVEventHandler, type HWEvent} from '@amazon-devices/react-native-kepl
 import {KeplerVideoSurfaceView} from '@amazon-devices/react-native-w3cmedia';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, AppState, BackHandler, StyleSheet, View} from 'react-native';
-import type {ItemDetail, ItemRef} from '../data/models';
+import type {ItemDetail, ItemRef, PlaybackSelection} from '../data/models';
 import {errorMessage, t} from '../i18n';
 import {PlaybackController} from '../playback/PlaybackController';
 import {seekPosition} from '../playback/position';
-import {playable} from '../playback/tracks';
+import {playable} from '../playback/defaultVersion';
 import {VegaEngine} from '../playback/VegaEngine';
 import {Button} from './Button';
 import {Focusable} from './focus';
@@ -39,15 +39,17 @@ interface Props {
   item: ItemRef;
   detail: ItemDetail;
   position: number;
+  selection?: PlaybackSelection | null;
   advanced?: boolean;
+  fromSeries?: boolean;
 }
 
 /** The video, driven with the keys of the remote. Only the choice of the tracks and an error have something to focus. */
-export const PlayerScreen = ({item, detail, position, advanced}: Props) => {
+export const PlayerScreen = ({item, detail, position, selection = null, advanced, fromSeries}: Props) => {
   const {catalog, back, replace, onSessionLost} = useNavigation();
   const [, refresh] = useState({});
   const controllerRef = useRef<PlaybackController | null>(null);
-  controllerRef.current ??= new PlaybackController(catalog, item, detail, position, () => refresh({}));
+  controllerRef.current ??= new PlaybackController(catalog, item, detail, position, selection, () => refresh({}));
   const controller = controllerRef.current;
   const {state} = controller;
 
@@ -80,13 +82,13 @@ export const PlayerScreen = ({item, detail, position, advanced}: Props) => {
         return;
       }
       left.current = true;
-      if (advanced) {
+      if (advanced && !fromSeries) {
         replace(2, {name: 'detail', item});
       } else {
         back();
       }
     });
-  }, [controller, back, replace, advanced, item]);
+  }, [controller, back, replace, advanced, fromSeries, item]);
   const next = detail.next;
   const playNext = useCallback(async () => {
     if (!next) {
@@ -101,12 +103,13 @@ export const PlayerScreen = ({item, detail, position, advanced}: Props) => {
     }
     left.current = true;
     if (following && playable(following)) {
-      replace(1, {name: 'player', item: ref, detail: following, position: next.positionSeconds, advanced: true});
+      const {positionSeconds} = next;
+      replace(1, {name: 'player', item: ref, detail: following, position: positionSeconds, advanced: true, fromSeries});
     } else {
       // Its page tells what is wrong, and can try again.
-      replace(2, {name: 'detail', item: ref});
+      replace(fromSeries ? 1 : 2, {name: 'detail', item: ref});
     }
-  }, [catalog, controller, item, next, replace]);
+  }, [catalog, controller, fromSeries, item, next, replace]);
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       leave();

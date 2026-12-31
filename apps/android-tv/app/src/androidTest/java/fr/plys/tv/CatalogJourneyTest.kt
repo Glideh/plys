@@ -998,6 +998,54 @@ class CatalogJourneyTest {
         }
     }
 
+    @Test fun seriesNamesItsServerAndSwitchesToAnother() {
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val path = request.requestUrl!!.encodedPath
+                    fun item(id: String, kind: String, rest: String) = """{"id":"$id","kind":"$kind","title":"Title $id","resumeSelection":null,"directorCredits":[],"originalLanguage":null,"imdbRating":null,"logoUrl":null,"inWatchlist":false,"tmdbCollectionId":null,"collection":[],$rest}"""
+                    fun series(id: String, episode: String) = item(id, "series", """"versions":[],"children":[{"id":"season-$id","kind":"season","title":"Season 1","seasonNumber":1}],"playTarget":{"id":"$episode","kind":"episode","title":"Pilot","positionSeconds":0,"resume":false,"rewatch":false}""")
+                    fun episode(id: String, label: String) = item(id, "episode", """"versions":[{"id":"v-$id","label":"$label","externalSubtitles":[]}],"children":[]""")
+                    val body = when (path) {
+                        "/api/v1/setup/status" -> """{"needsSetup":false}"""
+                        "/api/v1/auth/login" -> """{"accessToken":"series-fixture","refreshToken":"series-refresh","user":{"id":"viewer","username":"Viewer","locale":"en"}}"""
+                        "/api/v1/auth/logout" -> "{}"
+                        "/api/v1/server" -> """{"id":"local","name":"Home"}"""
+                        "/api/v1/libraries" -> """{"items":[]}"""
+                        "/api/v1/me/home" -> """{"continueWatching":[],"nextUp":[]}"""
+                        "/api/v1/items/here" -> series("here", "e-here")
+                        "/api/v1/items/there" -> series("there", "e-there")
+                        "/api/v1/items/e-here" -> episode("e-here", "1080p")
+                        "/api/v1/items/e-there" -> episode("e-there", "720p")
+                        else -> return MockResponse().setResponseCode(404)
+                    }
+                    return MockResponse().setHeader("Content-Type", "application/json").setBody(body)
+                }
+            }
+            server.start()
+            val serverAddress = server.url("/").toString()
+            val model = ViewModelProvider(rule.activity)[CatalogViewModel::class.java]
+            rule.waitUntil(10000) { !model.state.value.loading }
+            rule.runOnIdle { model.login(serverAddress, "viewer", "fixture-password") }
+            rule.waitUntil(10000) { model.state.value.screen is Screen.Home && !model.state.value.loading }
+            // Both copies are read from the same fixture: only the names tell the servers apart.
+            val home = ServerRef("local", "Home", itemId = "here")
+            val friend = ServerRef("peer", "Friend", itemId = "there")
+            rule.runOnIdle { model.openItem("here", home, listOf(home, friend)) }
+            rule.waitUntil(10000) { rule.onAllNodesWithText("Home · 1080p", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            screenshot("detail-series-version")
+            rule.onNodeWithContentDescription(text(R.string.version)).activate()
+            rule.onNodeWithText("Friend").activate()
+            rule.waitUntil(10000) { rule.onAllNodesWithText("Friend · 720p", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText("Title there").assertIsDisplayed()
+            rule.onNodeWithContentDescription(text(R.string.version)).activate()
+            rule.onNodeWithText("Home").assertIsDisplayed()
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            rule.runOnIdle { model.logout() }
+            rule.waitUntil(10000) { model.state.value.screen is Screen.Login }
+        }
+    }
+
     @Test fun homeKindsFiltersAndFocus() {
         val filtered = AtomicBoolean(false)
         val appended = AtomicBoolean(false)
@@ -1021,7 +1069,7 @@ class CatalogJourneyTest {
                         "/api/v1/setup/status" -> """{"needsSetup":false}"""
                         "/api/v1/auth/login", "/api/v1/auth/refresh" -> """{"accessToken":"fixture","refreshToken":"fixture-refresh","user":{"id":"viewer","username":"Viewer","locale":"en"}}"""
                         "/api/v1/auth/logout" -> "{}"
-                        "/api/v1/server" -> """{"id":"local"}"""
+                        "/api/v1/server" -> """{"id":"local","name":"Home"}"""
                         "/api/v1/libraries" -> """{"items":[{"id":"library","name":"Living room","kind":"movies"}]}"""
                         "/api/v1/me/home" -> """{"continueWatching":[{"id":"film","kind":"movie","title":"Resume movie","positionSeconds":120,"durationSeconds":7200,"source":{"serverId":"local","serverName":"Home","itemId":"film"}}],"nextUp":[{"id":"episode","kind":"episode","title":"Episode two","showTitle":"A series","source":{"serverId":"local","itemId":"episode"}}]}"""
                         "/api/v1/kinds/movies/items" -> {
@@ -1209,7 +1257,8 @@ class CatalogJourneyTest {
             assertTrue(director.getUnclippedBoundsInRoot().top > rule.onNodeWithText("Sigourney Weaver").getUnclippedBoundsInRoot().bottom)
             detailList.performScrollToIndex(0)
             rule.onNodeWithContentDescription(text(R.string.version)).activate()
-            rule.onNodeWithText("720p").activate()
+            // Opened from a card that names no server: the signed-in one is named all the same.
+            rule.onNodeWithText("Home · 720p").activate()
             rule.onNodeWithContentDescription(text(R.string.audio)).activate()
             rule.onNodeWithText("${fr.plys.tv.ui.languageName("fr")} · AAC · 2.0").activate()
             rule.onNodeWithContentDescription(text(R.string.subtitles)).activate()

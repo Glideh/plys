@@ -538,15 +538,17 @@ struct FilterOptions: Decodable {
 
 struct ServerInfo: Decodable {
     var id: String
+    var name: String = ""
     var version: String = ""
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
+        name = try c.value(.name, "")
         version = try c.value(.version, "")
     }
 
-    private enum CodingKeys: String, CodingKey { case id, version }
+    private enum CodingKeys: String, CodingKey { case id, name, version }
 }
 
 struct FederatedToken: Decodable {

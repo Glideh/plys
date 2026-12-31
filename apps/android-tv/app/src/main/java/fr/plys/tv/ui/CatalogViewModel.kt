@@ -23,6 +23,7 @@ import fr.plys.tv.data.WatchlistResponse
 import fr.plys.tv.data.ItemCard
 import fr.plys.tv.data.ServerRef
 import fr.plys.tv.data.TitleCopy
+import fr.plys.tv.data.Version
 import fr.plys.tv.data.VersionChoice
 import fr.plys.tv.data.MIN_SEARCH_LENGTH
 import fr.plys.tv.data.SearchResult
@@ -60,15 +61,16 @@ sealed interface Screen {
     ) : Screen {
         val playable: ItemDetail get() = target ?: item
 
-        /** Versions of the playable item across every server holding it, the shown copy's always up to date. */
+        /** Versions of the playable item across every server holding it, the heaviest first, the shown copy's always up to date. */
         val versionChoices: List<VersionChoice> get() {
             val shown = TitleCopy(source, playable)
             val all = if (target != null || copies.isEmpty()) listOf(shown) else copies.map { if (isShown(it)) shown else it }
-            return all.flatMap { copy -> copy.item.versions.map { VersionChoice(copy, it) } }
+            return all.flatMap { copy -> copy.item.versions.map { VersionChoice(copy, it) } }.sortedByDescending { it.version.size }
         }
 
-        /** Series and seasons have no version to merge: they switch server as a whole. */
-        val serverChoices: List<ServerRef> get() = if (item.children.isNotEmpty() && sources.size > 1) sources else emptyList()
+        /** The other servers holding a series, which has no version to merge: it switches server as a whole. */
+        val serverChoices: List<ServerRef> get() =
+            if (item.children.isEmpty()) emptyList() else sources.filter { it.itemId.isNotBlank() && it.itemId != item.id }
 
         fun isShown(copy: TitleCopy): Boolean = copy.source?.serverId == source?.serverId && copy.item.id == item.id
     }
@@ -508,14 +510,17 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
         openItem(source?.itemId?.takeIf { it.isNotBlank() } ?: card.id, source, card.sources)
     }
 
-    fun openItem(id: String, source: ServerRef? = null, sources: List<ServerRef> = emptyList()) = perform {
-        val item = api.item(id, source)
+    fun openItem(id: String, from: ServerRef? = null, sources: List<ServerRef> = emptyList()) = perform {
+        val item = api.item(id, from)
+        // The page names the server of its version, the user's own one included.
+        val local = localSource()
+        val source = from ?: local
         val grouped = titleSources(item, sources)
         val copies = copies(item, source, grouped)
-        val shown = shownCopy(item, source, copies)
+        val shown = shownCopy(item, source, copies, local)
         val shownItem = withTitleWatchlist(shown.item, shown.source)
         val target = playTarget(shownItem, shown.source)
-        navigate(Screen.Detail(shownItem, shown.source, grouped, api.trackPreferences.selection(target ?: shownItem), target, copies))
+        navigate(Screen.Detail(shownItem, shown.source, grouped, defaultSelection(target ?: shownItem), target, copies))
     }
 
     /**
@@ -528,9 +533,17 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
         return try { item.copy(inWatchlist = api.titleInWatchlist(item.kind, tmdbId)) } catch (_: ClientException) { item }
     }
 
-    /** A copy that cannot play is not shown first when another server's can. */
-    private fun shownCopy(item: ItemDetail, source: ServerRef?, copies: List<TitleCopy>): TitleCopy =
-        copies.takeIf { item.playableVersion == null }?.firstOrNull { it.item.playableVersion != null } ?: TitleCopy(source, item)
+    private suspend fun localSource(): ServerRef? = try { api.localSource() } catch (_: ClientException) { null }
+
+    /** The copy a title opens on, holding the version selected first. */
+    private fun shownCopy(item: ItemDetail, source: ServerRef?, copies: List<TitleCopy>, local: ServerRef?): TitleCopy =
+        defaultCopy(copies, local?.serverId, ::playsDirectly) ?: TitleCopy(source, item)
+
+    private fun playsDirectly(version: Version): Boolean =
+        playsDirectly(getApplication(), version)
+
+    private fun defaultSelection(item: ItemDetail): PlaybackSelection =
+        api.trackPreferences.defaultSelection(item, ::playsDirectly)
 
     /** The remote's play key on a card: plays what its detail page would, without opening it. */
     fun playCard(card: ItemCard) {
@@ -544,14 +557,14 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
      */
     fun playItem(id: String, source: ServerRef? = null, sources: List<ServerRef> = emptyList()) = perform {
         val item = api.item(id, source)
-        val shown = shownCopy(item, source, copies(item, source, titleSources(item, sources)))
+        val shown = shownCopy(item, source, copies(item, source, titleSources(item, sources)), localSource())
         val playable = playTarget(shown.item, shown.source) ?: shown.item
         if (playable.playableVersion == null) throw ClientException(fr.plys.tv.data.Failure.NOT_FOUND)
         mutableState.value = mutableState.value.copy(
             playback = playable,
             playbackPosition = shown.item.playTarget?.positionSeconds ?: playable.positionSeconds,
             playbackSource = shown.source,
-            playbackSelection = api.trackPreferences.selection(playable),
+            playbackSelection = defaultSelection(playable),
         )
     }
 
@@ -586,7 +599,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
         val screen = mutableState.value.screen as? Screen.Detail ?: return@perform
         val item = withTitleWatchlist(api.item(source.itemId, source), source)
         val target = playTarget(item, source)
-        mutableState.value = mutableState.value.copy(screen = screen.copy(item = item, source = source, selection = api.trackPreferences.selection(target ?: item), target = target))
+        mutableState.value = mutableState.value.copy(screen = screen.copy(item = item, source = source, selection = defaultSelection(target ?: item), target = target))
     }
 
     /** Picks a version; one held by another server shows that server's copy, with its own progress and watched state. */
@@ -614,10 +627,10 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
         val target = playTarget(item, screen.source)
         // Keep the selection while the same episode stays next; a new episode follows the user's rules.
         val selection = when {
-            !keepSelection -> api.trackPreferences.selection(target ?: item)
+            !keepSelection -> defaultSelection(target ?: item)
             target == null -> screen.selection.normalized(item)
             screen.target?.id == target.id -> screen.selection.normalized(target)
-            else -> api.trackPreferences.selection(target)
+            else -> defaultSelection(target)
         }
         return screen.copy(item = item, target = target, selection = selection)
     }
@@ -655,7 +668,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
         val chosenFor = screen?.playable ?: item
         val playable = if (target == null) item
             else screen?.target?.takeIf { it.id == target.id } ?: api.item(target.id, source)
-        val selection = screen?.selection ?: api.trackPreferences.selection(chosenFor)
+        val selection = screen?.selection ?: defaultSelection(chosenFor)
         if (playable.playableVersion == null) {
             throw ClientException(fr.plys.tv.data.Failure.NOT_FOUND)
         }
@@ -663,7 +676,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
             playback = playable,
             playbackPosition = if (restart) 0.0 else target?.positionSeconds ?: playable.positionSeconds,
             playbackSource = source,
-            playbackSelection = if (playable.id == chosenFor.id) selection.normalized(playable) else api.trackPreferences.selection(playable),
+            playbackSelection = if (playable.id == chosenFor.id) selection.normalized(playable) else defaultSelection(playable),
         )
     }
 

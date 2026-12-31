@@ -20,7 +20,7 @@ final class AppModel {
     enum Phase { case splash, login, main }
 
     let api: PlysApi
-    var titles: Titles { Titles(api: api) }
+    var titles: Titles { Titles(api: api) { $0.playsDirectly(deviceCaps(maxBitrate: 0)) } }
 
     var phase: Phase = .splash
     /// Shown on the sign-in form, or over the screens for a failed action.

@@ -3,8 +3,7 @@ import {BackHandler, ScrollView, StyleSheet, View} from 'react-native';
 import type {ItemDetail, NextItem, Version} from '../data/models';
 import {t, uiLanguage} from '../i18n';
 import type {PlaybackController} from '../playback/PlaybackController';
-import {languageName} from '../playback/languages';
-import {originalLanguage, trackLabels} from '../playback/tracks';
+import {externalLabel, originalLanguage, trackLabels} from '../playback/tracks';
 import {Choice} from './Choice';
 import {episodeCode, itemTitle} from './format';
 import {useNavigation} from './navigation';
@@ -73,15 +72,13 @@ export const TrackPanel = ({controller, item, onClose, onNext}: Props) => {
             testID={`subtitles-${index}`}
           />
         ))}
-        {externalSubtitles.map(({id, language, release, hearingImpaired}) => (
+        {externalSubtitles.map((external) => (
           <Choice
-            key={id}
-            label={[languageName(language, uiLanguage), hearingImpaired && t.hearingImpaired, release]
-              .filter(Boolean)
-              .join(' · ')}
-            onPress={() => controller.selectSubtitles({subtitleIndex: null, externalSubtitleId: id})}
-            selected={selection.externalSubtitleId === id}
-            testID={`subtitles-${id}`}
+            key={external.id}
+            label={externalLabel(external, uiLanguage)}
+            onPress={() => controller.selectSubtitles({subtitleIndex: null, externalSubtitleId: external.id})}
+            selected={selection.externalSubtitleId === external.id}
+            testID={`subtitles-${external.id}`}
           />
         ))}
       </Column>

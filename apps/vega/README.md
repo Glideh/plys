@@ -131,10 +131,22 @@ the page, the images and the stream of what it holds, with a short-lived token g
 reach its public address.
 
 `Catalog.title` opens a title on the user's own server when it has it. When that copy cannot be played, the first one that
-can is shown instead. The page of a title held by several servers offers the choice; the position and the watched state
-belong to each copy, the watchlist to the title. Tested on the simulator with two paired servers.
+can is shown instead. The position and the watched state belong to each copy, the watchlist to the title.
 
-Only the server can be chosen, not the version when one server holds several.
+## Choices of a page
+
+Like in the Android TV app, the page of a title shows the version, the audio and the subtitles that will play, and OK opens
+the choices of a line (`PlaybackChoices`, `ChoiceDialog`). The version is always shown with its server:
+
+- a movie offers the versions of all the servers that hold it, the heaviest first. The page appears first, then the other
+  servers are asked for theirs; the ones that do not answer are left out;
+- an episode offers the versions of the server that its page comes from, like in the other apps;
+- a series or a season plays its next episode: its page offers the versions of that episode, then the other servers, which
+  switch the whole series.
+
+The version selected first (`defaultVersion`) follows the same rule in every app: the one being watched, otherwise the
+heaviest that needs no video conversion, on the user's own server before the others, otherwise the heaviest. When the
+other servers of a movie answer, the page may therefore move to one of their copies, unless the user already did something.
 
 ## Playback
 
@@ -144,7 +156,7 @@ tracks and the next episode.
 
 At the end of an episode, the next one starts at once when the user turned "Autoplay" on, in this app or another one;
 otherwise its page comes back. `PlayerScreen` is replaced by a new one, and Back then opens the page of the episode being
-played. The next episode is not loaded ahead, unlike in the Android TV app: a few seconds pass between the two.
+played, or returns to the series or the season when the playback was started there. The next episode is not loaded ahead, unlike in the Android TV app: a few seconds pass between the two.
 
 - `PlaybackController` opens the sessions of the server, saves the position (every 10 seconds, on pause and on leaving) and
   opens the stream again when it breaks, at most 3 times a minute. It also does so when the player stops for 10 seconds

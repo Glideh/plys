@@ -1,5 +1,6 @@
 import type {ItemDetail, PlaybackSelection, Track, TrackPreferences, TrackRules, Version} from '../data/models';
 import {fill, t} from '../i18n';
+import {resumed} from './defaultVersion';
 import {languageKey, languageName} from './languages';
 
 /** Audio rule: the original version of the title. */
@@ -45,14 +46,6 @@ function withSubtitles(
     externalSubtitleId: track ? null : downloaded?.id ?? null,
   };
 }
-
-/** The version to play, or null when none can be. */
-export function playable(item: ItemDetail): Version | null {
-  const versions = item.versions?.filter((version) => !version.error) ?? [];
-  return versions.find((version) => version.id === resumed(item)?.versionId) ?? versions[0] ?? null;
-}
-
-const resumed = (item: ItemDetail) => ((item.positionSeconds ?? 0) > 0 && !item.watched ? item.resumeSelection : null);
 
 /**
  * The tracks a title opens with, like in the other apps: those saved with the position when it is resumed, otherwise
@@ -119,6 +112,12 @@ export function subtitleRule(version: Version, selection: PlaybackSelection): Tr
   const language = picked ? languageKey(picked.language) : OFF;
   return audio && language ? {subtitles: {[audio]: language}} : null;
 }
+
+/** The name of subtitles downloaded online. */
+export const externalLabel = (
+  {language, release, hearingImpaired}: NonNullable<Version['externalSubtitles']>[number],
+  ui: string,
+): string => [languageName(language, ui), hearingImpaired && t.hearingImpaired, release].filter(Boolean).join(' · ');
 
 const CHANNELS: Record<number, string> = {1: 'Mono', 2: '2.0', 6: '5.1', 8: '7.1'};
 const CODECS: Record<string, string> = {

@@ -144,7 +144,6 @@
     <string name="time_left">%1$s restantes</string>
     <string name="seasons">Saisons</string>
     <string name="episodes">Épisodes</string>
-    <string name="server_name">Serveur</string>
     <string name="play_next_now">Lire maintenant</string>
     <string name="autoplay">Enchaîner</string>
     <string name="autoplay_on">Activé</string>

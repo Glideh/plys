@@ -200,7 +200,7 @@ fun searchFilterOptions(options: List<FilterOption>, query: String, selected: Li
 data class FilterOptions(val options: Map<String, List<FilterOption>> = emptyMap(), val unavailableServers: Int = 0, val unavailableServerNames: List<String> = emptyList())
 
 @Serializable
-data class ServerInfo(val id: String, val version: String = "")
+data class ServerInfo(val id: String, val name: String = "", val version: String = "")
 
 @Serializable
 data class FederatedToken(val token: String, val expiresAt: String)

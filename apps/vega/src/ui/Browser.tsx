@@ -134,8 +134,10 @@ export const Browser = ({api, onSignOut, onAddAccount, onAccountsChanged, onSess
                 <PlayerScreen
                   advanced={screen.advanced}
                   detail={screen.detail}
+                  fromSeries={screen.fromSeries}
                   item={screen.item}
                   position={screen.position}
+                  selection={screen.selection}
                 />
               )}
             </ScreenHost>

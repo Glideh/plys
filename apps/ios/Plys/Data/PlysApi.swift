@@ -83,6 +83,7 @@ final class PlysApi {
     private var base: URL?
     private var session: Session?
     private var localServerId: String?
+    private var localServerName: String?
     private var peerTokens: [String: FederatedToken] = [:]
     private var filterLabels: [String: String] = [:]
     private var filterCache: [String: (Date, FilterOptions)] = [:]
@@ -138,6 +139,7 @@ final class PlysApi {
         filterLabels.removeAll()
         filterCache.removeAll()
         localServerId = nil
+        localServerName = nil
         base = try serverUrl(server)
         let setup = try decode(SetupStatus.self, try await request("setup/status", authenticated: false))
         if setup.needsSetup { throw ClientError(failure: .setup) }
@@ -156,6 +158,7 @@ final class PlysApi {
             filterLabels.removeAll()
             filterCache.removeAll()
             localServerId = nil
+            localServerName = nil
         }
     }
 
@@ -184,10 +187,22 @@ final class PlysApi {
 
     /// Public identity of the signed-in server, shown in the menu.
     func serverInfo() async throws -> ServerInfo {
+        try await locked { try await readServerInfo() }
+    }
+
+    private func readServerInfo() async throws -> ServerInfo {
+        let info = try decode(ServerInfo.self, try await request("server", authenticated: false))
+        localServerId = info.id
+        localServerName = info.name
+        return info
+    }
+
+    /// The signed-in server, to name it on the items opened without their source.
+    func localSource() async throws -> ServerRef {
         try await locked {
-            let info = try decode(ServerInfo.self, try await request("server", authenticated: false))
-            localServerId = info.id
-            return info
+            if let localServerId, let localServerName { return ServerRef(serverId: localServerId, serverName: localServerName) }
+            let info = try await readServerInfo()
+            return ServerRef(serverId: info.id, serverName: info.name)
         }
     }
 

@@ -208,8 +208,8 @@ class CastController(
                     attempt {
                         attempt(notify = true) { report(ended = current.ended) }
                         val nextItem = api.item(next.id, source)
-                        selection = api.trackPreferences.selection(nextItem)
-                        mutableState.value = CastState(nextItem, next.positionSeconds, nextItem.playableVersion?.durationSeconds ?: 0.0, selection = selection)
+                        selection = api.trackPreferences.defaultSelection(nextItem) { it.playsDirectly(CAST_CAPS) }
+                        mutableState.value = CastState(nextItem, next.positionSeconds, selection.version(nextItem)?.durationSeconds ?: 0.0, selection = selection)
                         lastReported = -1.0
                         load(next.positionSeconds)
                     }

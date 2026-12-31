@@ -261,7 +261,7 @@ final class PlayerController {
                 await self.attempt {
                     await self.attempt { try await self.report(ended: self.ended) }
                     try await self.stopSession()
-                    let ready = self.prepared.flatMap { $0.item.id == next.id && $0.selection == self.api.trackPreferences.selection($0.item) ? $0 : nil }
+                    let ready = self.prepared.flatMap { $0.item.id == next.id && $0.selection == self.defaultSelection($0.item) ? $0 : nil }
                     if ready != nil {
                         self.prepared = nil
                         self.preloadTask?.cancel()
@@ -273,9 +273,9 @@ final class PlayerController {
                     let nextItem: ItemDetail
                     if let ready { nextItem = ready.item } else { nextItem = try await self.api.item(next.id, source: self.source) }
                     self.item = nextItem
-                    self.selection = self.api.trackPreferences.selection(nextItem)
+                    self.selection = self.defaultSelection(nextItem)
                     self.position = next.positionSeconds
-                    self.duration = nextItem.playableVersion?.durationSeconds ?? 0
+                    self.duration = self.selection.version(nextItem)?.durationSeconds ?? 0
                     self.ended = false
                     // The end of the previous episode, or a pause, left the player paused; the next one plays (#111).
                     self.paused = false
@@ -610,6 +610,11 @@ final class PlayerController {
 
     // MARK: Next episode
 
+    private func defaultSelection(_ item: ItemDetail) -> PlaybackSelection {
+        let caps = deviceCaps(maxBitrate: 0)
+        return api.trackPreferences.defaultSelection(item) { $0.playsDirectly(caps) }
+    }
+
     private func maybePreload() {
         guard let next = item.next, autoplay, foreground, !closing, !loading, !ended, error == nil, preloadTask == nil,
               preloadAttempt != next.id, duration > 0, duration - position < preloadBeforeEnd else { return }
@@ -617,7 +622,7 @@ final class PlayerController {
         preloadTask = Task {
             do {
                 let nextItem = try await api.item(next.id, source: source)
-                let ready = try await prepare(nextItem, selection: api.trackPreferences.selection(nextItem), position: next.positionSeconds)
+                let ready = try await prepare(nextItem, selection: defaultSelection(nextItem), position: next.positionSeconds)
                 if Task.isCancelled {
                     try? await api.stop(ready.session.id, source: source)
                 } else {

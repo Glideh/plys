@@ -115,6 +115,7 @@ describe('a title on several servers', () => {
     const title = await catalog.title({id: 'l1'});
     expect(title.ref).toEqual({id: 'p1', source: peer});
     expect(title.item).toMatchObject({id: 'p1', inWatchlist: true});
+    expect(title.serverName).toBe('');
     expect((await catalog.title({id: 'l1'}, true)).item.id).toBe('l1');
   });
 
@@ -122,6 +123,7 @@ describe('a title on several servers', () => {
     const {catalog} = await setup({'GET items/l1': () => movie('l1', {...broken, sources: [own, peer]})});
     const title = await catalog.title({id: 'l1'});
     expect(title.item.id).toBe('l1');
+    expect(title.serverName).toBe('Plys');
     expect(title.sources).toHaveLength(2);
   });
 

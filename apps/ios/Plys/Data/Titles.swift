@@ -13,15 +13,21 @@ struct TitleState: Equatable {
 
     var playable: ItemDetail { target ?? item }
 
-    /// Versions of the playable item across every server holding it, the shown copy's always up to date.
+    /// Versions of the playable item across every server holding it, the heaviest first, the shown copy's always up to
+    /// date.
     var versionChoices: [VersionChoice] {
         let shown = TitleCopy(source: source, item: playable)
         let all = target != nil || copies.isEmpty ? [shown] : copies.map { isShown($0) ? shown : $0 }
-        return all.flatMap { copy in copy.item.versions.map { VersionChoice(copy: copy, version: $0) } }
+        let choices = all.flatMap { copy in copy.item.versions.map { VersionChoice(copy: copy, version: $0) } }
+        // The sort of the standard library does not promise to keep the order of equal sizes.
+        return choices.enumerated().sorted { a, b in
+            let (left, right) = (a.element.version.size, b.element.version.size)
+            return left == right ? a.offset < b.offset : left > right
+        }.map(\.element)
     }
 
-    /// Series and seasons have no version to merge: they switch server as a whole.
-    var serverChoices: [ServerRef] { !item.children.isEmpty && sources.count > 1 ? sources : [] }
+    /// The other servers holding a series, which has no version to merge: it switches server as a whole.
+    var serverChoices: [ServerRef] { item.children.isEmpty ? [] : sources.filter { !$0.itemId.isEmpty && $0.itemId != item.id } }
 
     func isShown(_ copy: TitleCopy) -> Bool { copy.source?.serverId == source?.serverId && copy.item.id == item.id }
 }
@@ -39,29 +45,35 @@ struct PlaybackStart: Equatable, Identifiable {
 @MainActor
 struct Titles {
     let api: PlysApi
+    /// Whether this device plays a version without a video conversion.
+    let playsDirectly: (Version) -> Bool
 
     /// Opens a title as its page shows it: the copy that can play first, its watchlist state across servers, and the
     /// episode a series or season would play.
-    func load(_ id: String, source: ServerRef?, sources: [ServerRef]) async throws -> TitleState {
-        let item = try await api.item(id, source: source)
+    func load(_ id: String, source from: ServerRef?, sources: [ServerRef]) async throws -> TitleState {
+        let item = try await api.item(id, source: from)
+        // The page names the server of its version, the user's own one included.
+        let local = try? await api.localSource()
+        let source = from ?? local
         let grouped = await titleSources(item, known: sources)
         let copies = await self.copies(item, source: source, sources: grouped)
-        let shown = shownCopy(item, source: source, copies: copies)
+        let shown = shownCopy(item, source: source, copies: copies, local: local)
         let shownItem = await withTitleWatchlist(shown.item, source: shown.source)
         let target = await playTarget(shownItem, source: shown.source)
         return TitleState(item: shownItem, source: shown.source, sources: grouped,
-                          selection: api.trackPreferences.selection(target ?? shownItem), target: target, copies: copies)
+                          selection: defaultSelection(target ?? shownItem), target: target, copies: copies)
     }
 
     /// What playing a title straight away opens, as its page's play button would with the preferred tracks: a film or
     /// an episode from where it was left, a series or a season from its next episode.
     func playback(_ id: String, source: ServerRef?, sources: [ServerRef]) async throws -> PlaybackStart {
         let item = try await api.item(id, source: source)
-        let shown = shownCopy(item, source: source, copies: await copies(item, source: source, sources: await titleSources(item, known: sources)))
+        let copies = await self.copies(item, source: source, sources: await titleSources(item, known: sources))
+        let shown = shownCopy(item, source: source, copies: copies, local: try? await api.localSource())
         let playable = await playTarget(shown.item, source: shown.source) ?? shown.item
         guard playable.playableVersion != nil else { throw ClientError(failure: .notFound) }
         return PlaybackStart(item: playable, position: shown.item.playTarget?.positionSeconds ?? playable.positionSeconds,
-                             source: shown.source, selection: api.trackPreferences.selection(playable))
+                             source: shown.source, selection: defaultSelection(playable))
     }
 
     /// The page again after a change, keeping the tracks while the same episode stays next.
@@ -72,9 +84,9 @@ struct Titles {
         next.item = item
         next.target = target
         if !keepSelection {
-            next.selection = api.trackPreferences.selection(target ?? item)
+            next.selection = defaultSelection(target ?? item)
         } else if let target {
-            next.selection = state.target?.id == target.id ? state.selection.normalized(target) : api.trackPreferences.selection(target)
+            next.selection = state.target?.id == target.id ? state.selection.normalized(target) : defaultSelection(target)
         } else {
             next.selection = state.selection.normalized(item)
         }
@@ -89,7 +101,7 @@ struct Titles {
         next.item = item
         next.source = source
         next.target = target
-        next.selection = api.trackPreferences.selection(target ?? item)
+        next.selection = defaultSelection(target ?? item)
         return next
     }
 
@@ -118,10 +130,13 @@ struct Titles {
         return result
     }
 
-    /// A copy that cannot play is not shown first when another server's can.
-    func shownCopy(_ item: ItemDetail, source: ServerRef?, copies: [TitleCopy]) -> TitleCopy {
-        if item.playableVersion == nil, let playable = copies.first(where: { $0.item.playableVersion != nil }) { return playable }
-        return TitleCopy(source: source, item: item)
+    /// The copy a title opens on, holding the version selected first.
+    func shownCopy(_ item: ItemDetail, source: ServerRef?, copies: [TitleCopy], local: ServerRef?) -> TitleCopy {
+        defaultCopy(copies, localServerId: local?.serverId, directly: playsDirectly) ?? TitleCopy(source: source, item: item)
+    }
+
+    private func defaultSelection(_ item: ItemDetail) -> PlaybackSelection {
+        api.trackPreferences.defaultSelection(item, directly: playsDirectly)
     }
 
     /// Every server's copies of a top-level title, as a catalog card lists them: opened from anywhere else (watchlist,
@@ -166,7 +181,7 @@ struct Titles {
         }
         guard playable.playableVersion != nil else { throw ClientError(failure: .notFound) }
         let position = restart ? 0 : (target?.positionSeconds ?? playable.positionSeconds)
-        let selection = playable.id == chosenFor.id ? state.selection.normalized(playable) : api.trackPreferences.selection(playable)
+        let selection = playable.id == chosenFor.id ? state.selection.normalized(playable) : defaultSelection(playable)
         return PlaybackStart(item: playable, position: position, source: state.source, selection: selection)
     }
 }

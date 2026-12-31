@@ -98,6 +98,7 @@ class PlysApi(
     /** The accounts of the store, once read. */
     private var saved: SavedAccounts? = null
     private var localServerId: String? = null
+    private var localServerName: String? = null
     private val peerTokens = mutableMapOf<String, FederatedToken>()
     private val filterLabels = mutableMapOf<String, String>()
     private val filterCache = mutableMapOf<String, Pair<Long, FilterOptions>>()
@@ -243,6 +244,7 @@ class PlysApi(
         filterLabels.clear()
         synchronized(filterCache) { filterCache.clear() }
         localServerId = null
+        localServerName = null
     }
 
     /** Saves the auto next preference on the server, where the web player reads it too, and returns the saved value. */
@@ -276,7 +278,19 @@ class PlysApi(
 
     /** Public identity of the signed-in server, shown at the bottom of the side rail. */
     suspend fun serverInfo(): ServerInfo = locked {
-        decode<ServerInfo>(request("server", authenticated = false)).also { localServerId = it.id }
+        readServerInfo()
+    }
+
+    private suspend fun readServerInfo(): ServerInfo = decode<ServerInfo>(request("server", authenticated = false)).also {
+        localServerId = it.id
+        localServerName = it.name
+    }
+
+    /** The signed-in server, to name it on the items opened without their source. */
+    suspend fun localSource(): ServerRef = locked {
+        val id = localServerId
+        val name = localServerName
+        if (id != null && name != null) ServerRef(id, name) else readServerInfo().let { ServerRef(it.id, it.name) }
     }
 
     suspend fun libraries(): List<Library> = locked {

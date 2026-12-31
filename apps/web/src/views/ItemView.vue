@@ -6,7 +6,7 @@ import { Check, Ellipsis, Heart, Info, RotateCcw, X } from '@lucide/vue'
 import { downloadLink, startDownload } from '@/api/downloads'
 import { catalogApi, type CardSource, type ChildItem, type ExternalSubtitle, type ItemDetail, type PlaybackSelection, type Track, type Version } from '@/api/catalog'
 import { personCatalogRoute } from '@/api/catalogFilters'
-import { loadLocalServer, localServerId, serverApi, serverFromQuery, serverQuery, type ServerRef } from '@/api/federation'
+import { loadLocalServer, localServerId, localServerName, serverApi, serverFromQuery, serverQuery, type ServerRef } from '@/api/federation'
 import { watchlistApi } from '@/api/watchlist'
 import BaseButton from '@/components/BaseButton.vue'
 import CollapsibleText from '@/components/CollapsibleText.vue'
@@ -22,6 +22,8 @@ import TmdbCollectionRail from '@/components/TmdbCollectionRail.vue'
 import { useErrorMessage } from '@/composables/useErrorMessage'
 import { useMenuInViewport } from '@/composables/useMenuInViewport'
 import { useAuthStore } from '@/stores/auth'
+import { detectCaps } from '@/utils/caps'
+import { defaultChoice } from '@/utils/defaultVersion'
 import { channelLayout, formatBytes, formatRuntime, languageKey, languageName } from '@/utils/format'
 import { withServerImages } from '@/utils/itemImages'
 import { formatClock } from '@/utils/player'
@@ -48,10 +50,17 @@ interface VersionChoice {
   version: Version
 }
 
+/** A copy of a series or season, which switches server as a whole. */
+interface ServerChoice {
+  server: ServerRef
+  itemId: string
+}
+
 const item = ref<ItemDetail | null>(null)
 const error = ref('')
 const choices = ref<VersionChoice[]>([])
 const versionId = ref<string>('')
+const serverChoices = ref<ServerChoice[]>([])
 const matchOpen = ref(false)
 const editOpen = ref(false)
 const collectionOpen = ref(false)
@@ -71,7 +80,7 @@ function refOf(source: CardSource): ServerRef {
   return { serverId: source.serverId, serverName: source.serverName, baseUrl: source.serverUrl ?? null }
 }
 
-/** Lists the versions of the title across every server holding it, this server's first. */
+/** Lists the versions of the title across every server holding it, the heaviest first. */
 async function loadChoices(primary: ItemDetail): Promise<void> {
   let sources = primary.sources
   if (server && primary.tmdbId) {
@@ -87,11 +96,15 @@ async function loadChoices(primary: ItemDetail): Promise<void> {
   const localId = localServerId.value ?? ''
   const primaryRef: ServerRef = server ?? {
     serverId: localId,
-    serverName: sources.find((s) => s.serverId === localId)?.serverName ?? '',
+    serverName: sources.find((s) => s.serverId === localId)?.serverName ?? localServerName.value,
     baseUrl: null,
   }
 
-  // Series and seasons have no playable version: their other copies are not fetched.
+  // Series and seasons have no playable version: their other copies are offered as servers, without being fetched.
+  const copies = sources.map((s) => ({ server: refOf(s), itemId: s.itemId }))
+  if (!copies.some((c) => c.itemId === primary.id)) copies.unshift({ server: primaryRef, itemId: primary.id })
+  serverChoices.value = primary.children.length ? copies : []
+
   const seen = new Set([`${primaryRef.serverId}/${primary.id}`])
   const others = primary.children.length
     ? []
@@ -114,10 +127,10 @@ async function loadChoices(primary: ItemDetail): Promise<void> {
     if (res.status === 'fulfilled') add(refOf(others[i]), res.value)
   })
 
-  choices.value = list
   if (!list.some((c) => c.version.id === versionId.value)) {
-    versionId.value = list.find((c) => !c.version.error && c.positionSeconds > 0 && c.resumeSelection?.versionId === c.version.id)?.version.id ?? list[0]?.version.id ?? ''
+    versionId.value = defaultChoice(list, localId, detectCaps())?.version.id ?? ''
   }
+  choices.value = [...list].sort((a, b) => b.version.size - a.version.size)
 }
 
 async function load() {
@@ -146,6 +159,12 @@ onUnmounted(() => {
   document.removeEventListener('pointerdown', closeActionsOnOutsideClick)
   document.removeEventListener('keydown', closeActionsOnEscape)
 })
+
+/** Shows the series as another server holds it; closing the page still goes back to where it was opened from. */
+function onServerPicked(event: Event) {
+  const choice = serverChoices.value.find((c) => c.itemId === (event.target as HTMLSelectElement).value)
+  if (choice) void router.replace({ name: 'item', params: { id: choice.itemId }, query: serverQuery(choice.server) })
+}
 
 const selected = computed(() => choices.value.find((c) => c.version.id === versionId.value) ?? null)
 const version = computed(() => selected.value?.version ?? null)
@@ -204,6 +223,7 @@ const selectClass =
 // same padding) so every row has the same height and the values line up.
 const hasSelector = computed(
   () =>
+    serverChoices.value.length > 1 ||
     choices.value.length > 1 ||
     (version.value?.audio.length ?? 0) > 1 ||
     (version.value?.subtitles.length ?? 0) > 0 ||
@@ -214,7 +234,7 @@ const readonlyClass = computed(() =>
 )
 
 function versionLabel(c: VersionChoice): string {
-  return [multiServer.value ? c.server.serverName : null, c.version.label, formatBytes(c.version.size, locale.value)].filter(Boolean).join(' · ')
+  return [c.server.serverName, c.version.label, formatBytes(c.version.size, locale.value)].filter(Boolean).join(' · ')
 }
 
 function subtitleLabel(s: Track): string {
@@ -234,7 +254,6 @@ function externalLabel(s: ExternalSubtitle): string {
 /** File locations of this server's copy, only sent to admins. */
 const paths = computed(() => (server ? [] : (item.value?.versions.map((v) => v.path).filter((p): p is string => !!p) ?? [])))
 const hasLocation = computed(() => !server && (!!item.value?.folder || paths.value.length > 0))
-const multiServer = computed(() => new Set(choices.value.map((c) => c.server.serverId)).size > 1)
 const hasOwnMetadata = computed(() => ['movie', 'series', 'video'].includes(item.value?.kind ?? ''))
 // Movies and videos can be grouped with other titles in a collection.
 const collectable = computed(() => item.value?.kind === 'movie' || item.value?.kind === 'video')
@@ -594,8 +613,18 @@ async function onMatched(merged: boolean) {
               </div>
             </div>
 
-            <!-- One row per choice: a selector when there are several options, plain text otherwise. -->
-            <dl v-if="version" class="mt-6 grid max-w-3xl gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr] sm:items-center">
+            <!-- One row per choice: a selector when there are several options, plain text otherwise. Names sit on the first
+                 line of their value, whatever follows it. The version of a series or season is the server holding it. -->
+            <dl v-if="serverChoices.length" class="mt-6 grid max-w-3xl gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr] sm:items-baseline">
+              <dt id="item-server" class="text-slate-500">{{ t('catalog.version') }}</dt>
+              <dd class="min-w-0 text-slate-300">
+                <select v-if="serverChoices.length > 1" :value="item.id" aria-labelledby="item-server" :class="selectClass" @change="onServerPicked">
+                  <option v-for="c in serverChoices" :key="c.itemId" :value="c.itemId">{{ c.server.serverName }}</option>
+                </select>
+                <span v-else :class="readonlyClass">{{ serverChoices[0].server.serverName }}</span>
+              </dd>
+            </dl>
+            <dl v-else-if="version" class="mt-6 grid max-w-3xl gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr] sm:items-baseline">
               <dt id="item-version" class="text-slate-500">{{ t('catalog.version') }}</dt>
               <dd class="min-w-0 text-slate-300">
                 <select v-if="choices.length > 1" v-model="versionId" aria-labelledby="item-version" :class="selectClass">

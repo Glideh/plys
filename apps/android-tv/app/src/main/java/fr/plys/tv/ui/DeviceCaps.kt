@@ -15,6 +15,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import fr.plys.tv.data.ClientCaps
 import fr.plys.tv.data.Version
+import java.util.Locale
 
 fun playbackAudioAttributes(): AudioAttributes = AudioAttributes.Builder()
     .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
@@ -97,6 +98,20 @@ fun displaySupportsHdr10(context: Context): Boolean {
     val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) display.mode.supportedHdrTypes
     else display.hdrCapabilities?.supportedHdrTypes
     return types?.contains(Display.HdrCapabilities.HDR_TYPE_HDR10) == true
+}
+
+private val videoDecoders by lazy {
+    val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
+    videoMimes.mapNotNull { (codec, mime) -> videoDecoding(codecs, codec, mime) }
+}
+
+/** Whether the player will get [version] without a video conversion, HDR shown on an SDR screen by the device included. */
+fun playsDirectly(context: Context, version: Version): Boolean {
+    val displayHdr10 = displaySupportsHdr10(context)
+    val localHdr = !displayHdr10 &&
+        (toneMapRequest(version, Build.VERSION.SDK_INT) != null || supportsLocalHdrToSdr(Build.FINGERPRINT, version))
+    val caps = ClientCaps(videoCodecs = videoDecoders.map { it.codec }, audioCodecs = emptyList())
+    return version.playsDirectly(videoClientCaps(caps, videoDecoders, displayHdr10, if (localHdr) version.videoCodec.lowercase(Locale.ROOT) else null))
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)

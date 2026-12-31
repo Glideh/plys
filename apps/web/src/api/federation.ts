@@ -11,11 +11,14 @@ export interface ServerRef {
 
 /** Identity of the server serving this page; null until `loadLocalServer` resolves. */
 export const localServerId = ref<string | null>(null)
+/** Its display name; empty until `loadLocalServer` resolves. */
+export const localServerName = ref('')
 
 export async function loadLocalServer(): Promise<void> {
   if (localServerId.value) return
-  const info = await api<{ id: string }>('/server', { auth: false })
+  const info = await api<{ id: string; name: string }>('/server', { auth: false })
   localServerId.value = info.id
+  localServerName.value = info.name
 }
 
 export function isRemote(serverId: string): boolean {

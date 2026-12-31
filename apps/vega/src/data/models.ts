@@ -71,6 +71,23 @@ export interface Title {
   item: ItemDetail;
   /** Every known copy, the shown one included. Empty for seasons, episodes and titles without TMDB id. */
   sources: ServerRef[];
+  /** The server holding the copy shown, the user's own one included; empty when it is not known. */
+  serverName: string;
+  /** The episode that a series or a season plays next, on the same server. */
+  target: PlayTarget | null;
+}
+
+export interface PlayTarget {
+  ref: ItemRef;
+  item: ItemDetail;
+  position: number;
+}
+
+/** What a server holds for a title: its versions are offered with those of the other servers. */
+export interface TitleCopy {
+  ref: ItemRef;
+  item: ItemDetail;
+  serverName: string;
 }
 
 export interface ItemCard {
@@ -164,6 +181,15 @@ export interface ChildItem {
 
 export interface Version {
   id: string;
+  /** Resolution and codec, e.g. "1080p · H264". */
+  label?: string;
+  /** "2160p", "1080p", "720p" or "SD". */
+  resolution?: string;
+  /** "H.264", "HEVC", "AV1"... */
+  videoCodec?: string;
+  hdr?: boolean;
+  /** Bytes. */
+  size?: number;
   error?: string | null;
   durationSeconds?: number | null;
   audio?: Track[];
@@ -234,6 +260,8 @@ export interface ItemDetail extends ChildItem {
   children?: ChildItem[];
   /** The episode that follows, and where to start it. */
   next?: NextItem | null;
+  /** The episode that a series or a season plays, and where to start it. */
+  playTarget?: NextItem | null;
   inWatchlist?: boolean;
   /** The copies of a top-level title. A paired server does not tell them. */
   sources?: ServerRef[];

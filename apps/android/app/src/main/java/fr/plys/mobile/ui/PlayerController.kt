@@ -338,7 +338,7 @@ class PlayerController(
             try {
                 val item = api.item(next.id, source)
                 prepared = withContext(NonCancellable) {
-                    preparePlayback(item, api.trackPreferences.selection(item), next.positionSeconds)
+                    preparePlayback(item, defaultSelection(item), next.positionSeconds)
                 }
                 prefetched = prepared
                 currentCoroutineContext().ensureActive()
@@ -527,7 +527,7 @@ class PlayerController(
                     player.stop()
                     stopSession()
                     val prepared = prefetched?.takeIf {
-                        it.item.id == next.id && it.selection == api.trackPreferences.selection(it.item)
+                        it.item.id == next.id && it.selection == defaultSelection(it.item)
                     }
                     if (prepared != null) {
                         prefetched = null
@@ -536,9 +536,9 @@ class PlayerController(
                     } else cancelPreload()
                     preloadAttempt = null
                     val nextItem = prepared?.item ?: api.item(next.id, source)
-                    selection = api.trackPreferences.selection(nextItem)
+                    selection = defaultSelection(nextItem)
                     mutableState.value = PlayerState(
-                        nextItem, next.positionSeconds, nextItem.playableVersion?.durationSeconds ?: 0.0, selection = selection,
+                        nextItem, next.positionSeconds, selection.version(nextItem)?.durationSeconds ?: 0.0, selection = selection,
                         bandwidth = mutableState.value.bandwidth, detectedBandwidth = mutableState.value.detectedBandwidth,
                     )
                     lastReported = -1.0
@@ -593,6 +593,9 @@ class PlayerController(
         mutableState.value = mutableState.value.copy(selection = selection)
         attachPlayback(preparePlayback(mutableState.value.item, selection, position))
     }
+
+    private fun defaultSelection(item: ItemDetail): PlaybackSelection =
+        api.trackPreferences.defaultSelection(item) { playsDirectly(application, it) }
 
     private suspend fun preparePlayback(item: ItemDetail, selection: PlaybackSelection, position: Double): PreparedPlayback {
         val version = selection.version(item)

@@ -7,7 +7,7 @@ import {t} from '../../src/i18n';
 import {VegaEngine} from '../../src/playback/VegaEngine';
 import {Browser} from '../../src/ui/Browser';
 import {SEARCH_DELAY_MS} from '../../src/ui/SearchScreen';
-import {durationLabel, episodeCode, itemTitle, partialLabel} from '../../src/ui/format';
+import {durationLabel, episodeCode, itemTitle, partialLabel, sizeLabel} from '../../src/ui/format';
 import {pressKey} from '../mocks/kepler';
 import {fakeServer, SERVER, type Handler} from '../fakeServer';
 
@@ -540,52 +540,289 @@ describe('player', () => {
     expect(screen.getByTestId('player')).toBeTruthy();
   });
 
-  it('shows and plays the copy of the server picked on the page of a title', async () => {
-    const movie = (id: string, more: object = {}) => ({
-      json: {id, kind: 'movie', title: `Copy ${id}`, tmdbId: 7, versions: [{id: `v-${id}`}], ...more},
-    });
+  describe('choices of a page', () => {
     const sources = [
       {serverId: 'local', serverName: 'Home', itemId: 'm0'},
       {serverId: 'peer', serverName: 'Friend', serverUrl: 'https://peer.example', itemId: 'p0'},
     ];
-    const {calls} = await open({
-      'GET items/m0': () => movie('m0', {sources}),
-      'GET items/p0': () => movie('p0', {sources: []}),
-      'GET kinds/movie/titles/7/sources': () => ({json: {sources, inWatchlist: false}}),
+    const token: Record<string, Handler> = {
       'POST me/federation-token': () => ({json: {token: 'peer', expiresAt: new Date(Date.now() + 3e5).toISOString()}}),
-    });
-    await press('menu-movies');
-    await act(async () => fireEvent.press(screen.getByText('Movie 0')));
-    expect(screen.getByRole('button', {name: 'Home', selected: true})).toBeTruthy();
-    await press('server-peer');
-    expect(screen.getByText('Copy p0')).toBeTruthy();
-    expect(screen.getByRole('button', {name: 'Friend', selected: true})).toBeTruthy();
-    await press('play');
-    const started = calls.find((call) => call.url.endsWith('playback/sessions'));
-    expect(started?.url).toBe('https://peer.example/api/v1/playback/sessions');
-    expect(started?.body.versionId).toBe('v-p0');
-  });
+    };
+    const openMovie = async (extra: Record<string, Handler>) => {
+      const server = await open({...token, ...extra});
+      await press('menu-movies');
+      await act(async () => fireEvent.press(screen.getByText('Movie 0')));
+      return server;
+    };
+    const shown = (line: string) => screen.getByTestId(`choose-${line}`).props.accessibilityLabel;
+    const sessions = (calls: any[]) => calls.filter((call) => call.url.endsWith('playback/sessions'));
 
-  it('keeps the copy shown when the server picked does not answer', async () => {
-    const sources = [
-      {serverId: 'local', serverName: 'Home', itemId: 'm0'},
-      {serverId: 'peer', serverName: 'Friend', serverUrl: 'https://peer.example', itemId: 'p0'},
-    ];
-    const {count} = await open({
-      'GET items/m0': () => ({
-        json: {id: 'm0', kind: 'movie', title: 'Copy m0', tmdbId: 7, versions: [{id: 'v'}], sources},
-      }),
-      'POST items/m0/watched': () => ({status: 204, text: ''}),
-      'POST me/federation-token': () => ({json: {token: 'peer', expiresAt: new Date(Date.now() + 3e5).toISOString()}}),
+    it('names the server of the version when it is the only one', async () => {
+      await openMovie({
+        'GET server': () => ({json: {id: 'local', name: 'Home'}}),
+        'GET items/m0': () => ({
+          json: {id: 'm0', kind: 'movie', title: 'Copy m0', versions: [{id: 'v', label: '1080p · H264', size: 8.44e9}]},
+        }),
+      });
+      expect(screen.getByText(t.version)).toBeTruthy();
+      expect(screen.getByText(`Home · 1080p · H264 · ${sizeLabel(8.44e9)}`)).toBeTruthy();
+      expect(screen.queryByTestId('choose-version')).toBeNull();
     });
-    await press('menu-movies');
-    await act(async () => fireEvent.press(screen.getByText('Movie 0')));
-    await press('server-peer');
-    expect(screen.getByText(t.errors.network)).toBeTruthy();
-    expect(screen.getByRole('button', {name: 'Home', selected: true})).toBeTruthy();
-    await press('watched');
-    expect(screen.queryByText(t.errors.network)).toBeNull();
-    expect(count('items/p0')).toBe(1);
+
+    it('plays the version picked among those of one server', async () => {
+      const {calls} = await openMovie({
+        'GET server': () => ({json: {id: 'local', name: 'Home'}}),
+        'GET items/m0': () => ({
+          json: {
+            id: 'm0',
+            kind: 'movie',
+            title: 'Copy m0',
+            versions: [
+              {id: 'big', label: '2160p'},
+              {id: 'broken', label: '480p', error: 'unreadable'},
+              {id: 'small', label: '1080p'},
+            ],
+          },
+        }),
+      });
+      expect(shown('version')).toBe(`${t.version}, Home · 2160p`);
+      await press('choose-version');
+      expect(screen.queryByTestId('version-broken')).toBeNull();
+      await press('version-small');
+      expect(screen.queryByTestId('choices')).toBeNull();
+      expect(shown('version')).toBe(`${t.version}, Home · 1080p`);
+      await press('play');
+      expect(sessions(calls)[0].body.versionId).toBe('small');
+    });
+
+    it('offers the versions of every server for a movie, and plays the one picked', async () => {
+      const movie = (id: string, more: object = {}) => ({
+        json: {id, kind: 'movie', title: `Copy ${id}`, tmdbId: 7, versions: [{id: `v-${id}`, label: '1080p'}], ...more},
+      });
+      const {calls} = await openMovie({
+        'GET items/m0': () => movie('m0', {sources}),
+        'GET items/p0': () => movie('p0', {sources: []}),
+        'GET kinds/movie/titles/7/sources': () => ({json: {sources, inWatchlist: false}}),
+      });
+      expect(shown('version')).toBe(`${t.version}, Home · 1080p`);
+      await press('choose-version');
+      expect(screen.getByRole('radio', {name: 'Home · 1080p', checked: true})).toBeTruthy();
+      await press('version-v-p0');
+      expect(screen.getByText('Copy p0')).toBeTruthy();
+      expect(shown('version')).toBe(`${t.version}, Friend · 1080p`);
+      await press('play');
+      expect(sessions(calls)[0].url).toBe('https://peer.example/api/v1/playback/sessions');
+      expect(sessions(calls)[0].body.versionId).toBe('v-p0');
+    });
+
+    describe('with a version that needs no conversion on another server', () => {
+      const copy = (id: string, version: object, more: object = {}) => ({
+        json: {id, kind: 'movie', title: `Copy ${id}`, tmdbId: 7, versions: [{id: `v-${id}`, ...version}], ...more},
+      });
+      const hevc = {label: 'HEVC', videoCodec: 'HEVC', resolution: '2160p', size: 9e9};
+      const h264 = {label: 'H264', videoCodec: 'H.264', resolution: '1080p', size: 4e9};
+      const movieRoutes = (peer: Handler): Record<string, Handler> => ({
+        'GET items/m0': () => copy('m0', hevc, {sources}),
+        'GET items/p0': peer,
+        'GET kinds/movie/titles/7/sources': () => ({json: {sources, inWatchlist: false}}),
+      });
+
+      it('moves to its copy', async () => {
+        const {calls} = await openMovie(movieRoutes(() => copy('p0', h264)));
+        expect(shown('version')).toContain('Friend · H264');
+        await press('choose-version');
+        const ids = screen.getAllByRole('radio').map((option) => option.props.testID);
+        expect(ids).toEqual(['version-v-m0', 'version-v-p0']);
+        await press('version-v-m0');
+        expect(shown('version')).toContain('Home · HEVC');
+        await press('play');
+        expect(sessions(calls)[0].body.versionId).toBe('v-m0');
+      });
+
+      it('stays on the page as it is once the user did something', async () => {
+        let answer = () => {};
+        const waiting = new Promise<void>((resolve) => (answer = resolve));
+        await openMovie({
+          ...movieRoutes(async () => {
+            await waiting;
+            return copy('p0', h264);
+          }),
+          'POST items/m0/watchlist': () => ({status: 204, text: ''}),
+        });
+        await press('watchlist');
+        await act(async () => answer());
+        expect(shown('version')).toContain('Home · HEVC');
+      });
+    });
+
+    it('leaves out the versions of a server that does not answer', async () => {
+      await openMovie({
+        'GET items/m0': () => ({
+          json: {id: 'm0', kind: 'movie', title: 'Copy m0', tmdbId: 7, versions: [{id: 'v', label: '1080p'}], sources},
+        }),
+      });
+      expect(screen.getByTestId('value-version')).toBeTruthy();
+      expect(screen.getByText('Home · 1080p')).toBeTruthy();
+      expect(screen.queryByText(t.errors.network)).toBeNull();
+    });
+
+    it('picks the audio and the subtitles, plays them and learns them', async () => {
+      const {calls} = await openMovie({
+        'GET items/m0': () => ({
+          json: {
+            id: 'm0',
+            kind: 'movie',
+            title: 'Copy m0',
+            originalLanguage: 'en',
+            versions: [
+              {
+                id: 'v',
+                audio: [
+                  {index: 1, codec: 'aac', language: 'eng', channels: 2, default: true},
+                  {index: 2, codec: 'aac', language: 'fra', channels: 2},
+                ],
+                subtitles: [{index: 3, codec: 'subrip', language: 'eng', kind: 'text'}],
+              },
+            ],
+          },
+        }),
+        'PATCH me': () => ({json: {}}),
+      });
+      await press('choose-audio');
+      await press('audio-2');
+      // The usual subtitles for this audio.
+      expect(shown('subtitles')).not.toContain(t.noSubtitles);
+      await press('choose-subtitles');
+      await press('subtitles-off');
+      expect(shown('subtitles')).toContain(t.noSubtitles);
+      await press('play');
+      expect(sessions(calls)[0].body).toEqual(expect.objectContaining({audioIndex: 2, subtitleIndex: null}));
+      expect(calls.filter((call) => call.method === 'PATCH').map((call) => call.body)).toEqual([
+        {trackPreferences: {audio: {en: 'fr'}, subtitles: {}}},
+        {trackPreferences: {audio: {}, subtitles: {fr: 'off'}}},
+      ]);
+    });
+
+    it('closes with Back, which stays on the page', async () => {
+      await openMovie({
+        'GET items/m0': () => ({
+          json: {id: 'm0', kind: 'movie', title: 'Copy m0', versions: [{id: 'a', label: 'A'}, {id: 'b', label: 'B'}]},
+        }),
+      });
+      await press('choose-version');
+      await act(async () => {
+        expect(back()).toBe(true);
+      });
+      expect(screen.queryByTestId('choices')).toBeNull();
+      expect(shown('version')).toContain('A');
+    });
+
+    describe('of a series', () => {
+      const next = {id: 'e2', kind: 'episode', title: 'Two', seasonNumber: 1, episodeNumber: 2, positionSeconds: 30};
+      const series = (more: object = {}) => ({
+        json: {
+          id: 'm0',
+          kind: 'series',
+          title: 'Show',
+          tmdbId: 7,
+          sources,
+          children: [{id: 's1', kind: 'season', title: 'One'}],
+          ...more,
+        },
+      });
+      const episode = (id: string, versions: object[], more: object = {}) => ({
+        json: {id, kind: 'episode', title: `Episode ${id}`, seasonNumber: 1, episodeNumber: 2, versions, ...more},
+      });
+
+      it('names its server when nothing can be played', async () => {
+        await openMovie({'GET items/m0': () => series()});
+        expect(shown('version')).toBe(`${t.version}, Home`);
+        expect(screen.queryByTestId('play')).toBeNull();
+      });
+
+      it('plays the version picked of its next episode, and Back returns to it', async () => {
+        const {calls} = await openMovie({
+          'GET items/m0': () => series({playTarget: next}),
+          'GET items/e2': () =>
+            episode('e2', [
+              {id: 'big', label: '2160p'},
+              {id: 'small', label: '1080p'},
+            ]),
+          'PUT items/e2/progress': () => ({json: {}}),
+        });
+        expect(screen.getByText(/S1 · E2/)).toBeTruthy();
+        await press('choose-version');
+        expect(screen.getByTestId('server-peer')).toBeTruthy();
+        await press('version-small');
+        await press('play');
+        expect(sessions(calls)[0].body).toEqual(expect.objectContaining({versionId: 'small', start: 30}));
+        await act(async () => {
+          back();
+        });
+        expect(screen.queryByTestId('player')).toBeNull();
+        expect(screen.getByRole('header', {name: 'Show'})).toBeTruthy();
+      });
+
+      it('switches to another server, whose next episode plays', async () => {
+        const {calls} = await openMovie({
+          'GET items/m0': () => series({playTarget: next}),
+          'GET items/e2': () => episode('e2', [{id: 'v', label: '1080p'}]),
+          'GET items/p0': () => series({id: 'p0', sources: [], playTarget: {...next, id: 'p2'}}),
+          'GET items/p2': () => episode('p2', [{id: 'pv', label: '720p'}]),
+          'GET kinds/series/titles/7/sources': () => ({json: {sources, inWatchlist: false}}),
+        });
+        await press('choose-version');
+        await press('server-peer');
+        expect(shown('version')).toBe(`${t.version}, Friend · 720p`);
+        await press('play');
+        expect(sessions(calls)[0].url).toBe('https://peer.example/api/v1/playback/sessions');
+        expect(sessions(calls)[0].body.versionId).toBe('pv');
+      });
+
+      it('keeps the copy shown when the server picked does not answer', async () => {
+        const {count} = await openMovie({
+          'GET items/m0': () => series(),
+          'POST items/m0/watched': () => ({status: 204, text: ''}),
+        });
+        await press('choose-version');
+        await press('server-peer');
+        expect(screen.getByText(t.errors.network)).toBeTruthy();
+        expect(shown('version')).toBe(`${t.version}, Home`);
+        await press('watched');
+        expect(screen.queryByText(t.errors.network)).toBeNull();
+        expect(count('items/p0')).toBe(1);
+      });
+
+      it('comes back after its last episode played, or shows the page of the one that fails', async () => {
+        const start = async (following: Handler) => {
+          await openMovie({
+            ...playerRoutes(0),
+            'GET items/m0': () => series({playTarget: next}),
+            'GET items/e2': () => episode('e2', [{id: 'v'}], {next: {...next, id: 'e3', positionSeconds: 0}}),
+            'GET items/e3': following,
+            'PUT items/e2/progress': () => ({json: {}}),
+            'PUT items/e3/progress': () => ({json: {}}),
+          });
+          await press('play');
+          await act(async () => engines[engines.length - 1].events.onReady());
+          await act(async () => pressKey('down'));
+          await press('play-next');
+        };
+        const leave = () =>
+          act(async () => {
+            back();
+          });
+        await start(() => episode('e3', [{id: 'v3'}]));
+        await leave();
+        expect(screen.queryByTestId('player')).toBeNull();
+        expect(screen.getByRole('header', {name: 'Show'})).toBeTruthy();
+        screen.unmount();
+        await start(() => ({status: 404, json: {}}));
+        expect(screen.getByText(t.errors.notFound)).toBeTruthy();
+        await leave();
+        expect(screen.getByRole('header', {name: 'Show'})).toBeTruthy();
+      });
+    });
   });
 
   describe('next episode', () => {

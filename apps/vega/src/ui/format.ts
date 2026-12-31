@@ -1,4 +1,4 @@
-import type {ItemCard} from '../data/models';
+import type {ItemCard, Version} from '../data/models';
 import {fill, t} from '../i18n';
 
 /** "1 h 05" or "42 min". */
@@ -15,6 +15,18 @@ export function clock(seconds: number): string {
   return value >= 3600
     ? `${Math.floor(value / 3600)}:${String(minutes).padStart(2, '0')}:${rest}`
     : `${minutes}:${rest}`;
+}
+
+/** "18.4 GB" or "700 MB", in decimal units like the other apps. */
+export function sizeLabel(bytes: number): string {
+  return bytes >= 1e9
+    ? fill(t.gigabytes, {size: String(Math.round(bytes / 1e8) / 10).replace('.', t.decimalMark)})
+    : fill(t.megabytes, {size: Math.max(1, Math.round(bytes / 1e6))});
+}
+
+/** "Home · 1080p · H264 · 8 GB": the server holding the version comes first. A series has no version of its own. */
+export function versionLabel(serverName: string, version: Version | null): string {
+  return [serverName, version?.label, version?.size ? sizeLabel(version.size) : null].filter(Boolean).join(' · ');
 }
 
 export function episodeCode(season?: number | null, episode?: number | null): string | null {
