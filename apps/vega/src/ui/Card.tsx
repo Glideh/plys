@@ -14,7 +14,7 @@ export const Card = ({width, children}: PropsWithChildren<{width: number}>) => (
 );
 
 const styles = StyleSheet.create({
-  screen: {flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: color.surface950},
+  screen: {flex: 1, alignItems: 'center', justifyContent: 'center'},
   card: {
     gap: 14,
     paddingHorizontal: 40,

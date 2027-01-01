@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useReducer, useState} from 'react';
-import {BackHandler, StyleSheet, View} from 'react-native';
+import {BackHandler, Image, StyleSheet, View} from 'react-native';
 import {toClientError, type ClientError, type Failure} from './data/errors';
 import type {DeviceLogin, User} from './data/models';
 import {PlysApi} from './data/PlysApi';
@@ -184,6 +184,7 @@ export const App = ({api}: {api: PlysApi}) => {
   };
   return (
     <View style={styles.app}>
+      <Image fadeDuration={0} source={require('./images/background.png')} style={styles.background} />
       {content()}
       <SplashScreen visible={saved === 'restoring'} />
     </View>
@@ -192,6 +193,8 @@ export const App = ({api}: {api: PlysApi}) => {
 
 const styles = StyleSheet.create({
   app: {flex: 1, backgroundColor: color.surface950},
+  /** Behind every screen: they have no background of their own. */
+  background: {...StyleSheet.absoluteFillObject, width: '100%', height: '100%'},
   title: {color: color.muted, fontSize: 16},
   error: {color: color.error, fontSize: 16},
 });

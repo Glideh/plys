@@ -54,6 +54,11 @@ Output, one package per architecture:
 (`assets/raw/SplashScreenImages.zip`), then the app itself until the session is restored (`src/images/splash.png`). The
 simulator shows a black screen in place of the first one.
 
+## Background
+
+`scripts/background.py` draws the radial glow and the watermark of the other clients as a picture
+(`src/images/background.png`), shown by `App` behind every screen.
+
 ## Simulator
 
 The Vega Virtual Device runs in a container, on Linux with KVM. It has no window: take screenshots to see the app.

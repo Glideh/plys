@@ -160,7 +160,7 @@ export const Browser = ({api, onSignOut, onAddAccount, onAccountsChanged, onSess
 };
 
 const styles = StyleSheet.create({
-  browser: {flex: 1, backgroundColor: color.surface950},
+  browser: {flex: 1},
   screens: {flex: 1, marginLeft: MENU_WIDTH},
   full: {marginLeft: 0},
   accounts: {gap: 14, paddingHorizontal: GUTTER, paddingTop: 20},

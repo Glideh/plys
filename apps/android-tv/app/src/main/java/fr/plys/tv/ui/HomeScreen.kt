@@ -501,7 +501,9 @@ private fun HomeTile(title: String, subtitle: String, kind: CatalogKind?, icon: 
     val pictures = latest.mapNotNull { it.posterUrl }.take(if (slim || video) 2 else 3)
     val size = if (video) { if (slim) DpSize(72.dp, 40.dp) else DpSize(80.dp, 45.dp) } else if (slim) DpSize(46.dp, 69.dp) else DpSize(70.dp, 105.dp)
     val shift = if (video) 12.dp else if (slim) 20.dp else 16.dp
-    PlysButton(onClick = onClick, modifier = modifier.height(if (slim) 64.dp else 112.dp), shape = Plys.Card, contentPadding = PaddingValues(0.dp)) {
+    // The colours of the button and of the gradient are translucent: the watermark of the screen must not show through them.
+    PlysButton(onClick = onClick, modifier = modifier.height(if (slim) 64.dp else 112.dp).background(Plys.Surface950, Plys.Card),
+        shape = Plys.Card, contentPadding = PaddingValues(0.dp)) {
         Box(Modifier.fillMaxSize().background(kindGradient(kind)).clipToBounds()) {
             if (pictures.isEmpty()) Icon(icon, contentDescription = null, tint = LocalContentColor.current.copy(alpha = 0.85f),
                 modifier = Modifier.align(if (slim) Alignment.CenterEnd else Alignment.TopEnd).padding(16.dp).size(30.dp))

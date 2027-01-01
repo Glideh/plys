@@ -8,15 +8,28 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -78,6 +91,20 @@ private fun TextStyle.nunito() = copy(fontFamily = nunito, letterSpacing = 0.sp,
 /** Headings are bold and slightly tightened, like the web's `h1`–`h3`. */
 private fun TextStyle.heading(weight: Int = 700) = nunito().copy(fontWeight = FontWeight(weight), letterSpacing = (-0.01).em)
 
+/** The watermark behind the screens: the brand mark, white, in staggered rows, like the web's `brand-mosaic.svg`. */
+private fun CacheDrawScope.brandMosaic(mark: ImageBitmap): Brush {
+    val cell = 64.dp.roundToPx()
+    val side = 32.dp.roundToPx()
+    val tile = ImageBitmap(2 * cell, 2 * cell)
+    CanvasDrawScope().draw(this, layoutDirection, Canvas(tile), Size(2f * cell, 2f * cell)) {
+        for (start in listOf(0, cell)) {
+            drawImage(mark, dstOffset = IntOffset(start + (cell - side) / 2, start + (cell - side) / 2), dstSize = IntSize(side, side),
+                colorFilter = ColorFilter.tint(Color.White), filterQuality = FilterQuality.High)
+        }
+    }
+    return ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated))
+}
+
 @Composable
 fun PlysTheme(content: @Composable () -> Unit) {
     val base = androidx.compose.material3.Typography()
@@ -103,12 +130,17 @@ fun PlysTheme(content: @Composable () -> Unit) {
         ),
     ) {
         Surface(color = Plys.Surface950, contentColor = Plys.Text) {
+            val mark = ImageBitmap.imageResource(R.drawable.brand_mark)
             Box(Modifier.fillMaxSize().drawWithCache {
                 val glow = Brush.radialGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.035f), Color.Transparent),
+                    colors = listOf(Plys.Accent600.copy(alpha = 0.15f), Plys.Accent600.copy(alpha = 0f)),
                     radius = hypot(size.width, size.height) / 2f,
                 )
-                onDrawBehind { drawRect(glow) }
+                val mosaic = brandMosaic(mark)
+                onDrawBehind {
+                    drawRect(glow)
+                    drawRect(mosaic, alpha = 0.04f)
+                }
             }) {
                 CompositionLocalProvider(
                     LocalContentColor provides Plys.Text,

@@ -138,7 +138,7 @@ export const DetailScreen = ({item: opened}: {item: ItemRef}) => {
   const canWatchlist = !item.ancestors?.length && ['movie', 'series', 'video'].includes(item.kind);
   const failure = actionError ?? error;
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, backdrop && styles.plain]}>
       {backdrop && <Image resizeMode="cover" source={{uri: backdrop}} style={styles.backdrop} />}
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
@@ -310,6 +310,8 @@ function facts(item: ItemDetail): string {
 
 const styles = StyleSheet.create({
   screen: {flex: 1},
+  /** The watermark of the app must not show through the backdrop. */
+  plain: {backgroundColor: color.surface950},
   backdrop: {...StyleSheet.absoluteFillObject, opacity: 0.15},
   content: {gap: 18, paddingVertical: 20},
   header: {flexDirection: 'row', gap: 28, paddingHorizontal: GUTTER},
