@@ -253,16 +253,12 @@ private struct HomeTile: View {
     let action: () -> Void
 
     private let picturesEnd: CGFloat = 10
-    private var video: Bool { kind == .other }
     private var pictures: [String] { Array(latest.compactMap(\.posterUrl).prefix(2)) }
-    private var size: CGSize {
-        if video { return slim ? CGSize(width: 64, height: 36) : CGSize(width: 72, height: 40) }
-        return slim ? CGSize(width: 42, height: 63) : CGSize(width: 58, height: 87)
-    }
-    private var shift: CGFloat { video ? 12 : 18 }
-    /// A name goes under the thumbnails of a full tile, and stops before the other pictures.
+    private var size: CGSize { slim ? CGSize(width: 42, height: 63) : CGSize(width: 58, height: 87) }
+    private let shift: CGFloat = 18
+    /// The name stops before the pictures.
     private var taken: CGFloat {
-        pictures.isEmpty || (video && !slim) ? 8 : picturesEnd + shift * CGFloat(pictures.count - 1) + size.width + 4
+        pictures.isEmpty ? 8 : picturesEnd + shift * CGFloat(pictures.count - 1) + size.width + 4
     }
 
     var body: some View {
@@ -275,7 +271,7 @@ private struct HomeTile: View {
                 .overlay(alignment: slim ? .leading : .bottomLeading) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(title).font(titleFont.weight(.bold)).foregroundStyle(Plys.text)
-                            .lineLimit(slim || (video && !pictures.isEmpty) ? 1 : 2).multilineTextAlignment(.leading)
+                            .lineLimit(slim ? 1 : 2).multilineTextAlignment(.leading)
                         Text(subtitle).font(.plysCaption).foregroundStyle(Plys.text.opacity(0.75)).lineLimit(1)
                     }
                     .padding(.leading, 12).padding(.trailing, taken).padding(.bottom, slim ? 0 : 12)
@@ -289,7 +285,7 @@ private struct HomeTile: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    /// The newest title in front. Posters run off the bottom of the tile, thumbnails fit in it.
+    /// The newest title in front, running off the bottom of the tile. Thumbnails of videos are cropped to the shape of a poster.
     private var fan: some View {
         ZStack(alignment: .topTrailing) {
             ForEach(Array(pictures.enumerated().reversed()), id: \.offset) { index, path in
@@ -297,7 +293,7 @@ private struct HomeTile: View {
                     .frame(width: size.width, height: size.height)
                     .clipShape(RoundedRectangle(cornerRadius: Plys.small, style: .continuous))
                     .shadow(color: .black.opacity(0.5), radius: 5, y: 2)
-                    .padding(.top, video ? (slim ? 12 : 8) : 10 + 5 * CGFloat(index))
+                    .padding(.top, 10 + 5 * CGFloat(index))
                     .padding(.trailing, picturesEnd + shift * CGFloat(index))
             }
         }

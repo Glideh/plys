@@ -497,25 +497,24 @@ internal fun LibraryTile(library: Library, latest: ItemPage?, api: PlysApi, modi
 @Composable
 private fun HomeTile(title: String, subtitle: String, kind: CatalogKind?, icon: ImageVector, latest: List<ItemCard>, api: PlysApi, modifier: Modifier,
     slim: Boolean = false, titleStyle: TextStyle = MaterialTheme.typography.titleLarge, onClick: () -> Unit) {
-    val video = kind == CatalogKind.OTHER
-    val pictures = latest.mapNotNull { it.posterUrl }.take(if (slim || video) 2 else 3)
-    val size = if (video) { if (slim) DpSize(72.dp, 40.dp) else DpSize(80.dp, 45.dp) } else if (slim) DpSize(46.dp, 69.dp) else DpSize(70.dp, 105.dp)
-    val shift = if (video) 12.dp else if (slim) 20.dp else 16.dp
+    val pictures = latest.mapNotNull { it.posterUrl }.take(if (slim) 2 else 3)
+    val size = if (slim) DpSize(46.dp, 69.dp) else DpSize(70.dp, 105.dp)
+    val shift = if (slim) 20.dp else 16.dp
     // The colours of the button and of the gradient are translucent: the watermark of the screen must not show through them.
     PlysButton(onClick = onClick, modifier = modifier.height(if (slim) 64.dp else 112.dp).background(Plys.Surface950, Plys.Card),
         shape = Plys.Card, contentPadding = PaddingValues(0.dp)) {
         Box(Modifier.fillMaxSize().background(kindGradient(kind)).clipToBounds()) {
             if (pictures.isEmpty()) Icon(icon, contentDescription = null, tint = LocalContentColor.current.copy(alpha = 0.85f),
                 modifier = Modifier.align(if (slim) Alignment.CenterEnd else Alignment.TopEnd).padding(16.dp).size(30.dp))
-            // The newest title in front. Posters run off the bottom of the tile, thumbnails fit in it.
+            // The newest title in front, running off the bottom of the tile. Thumbnails of videos are cropped to the shape of a poster.
             for (index in pictures.indices.reversed()) Poster(pictures[index], api, Modifier.align(Alignment.TopEnd)
-                .padding(top = if (video) (if (slim) 12.dp else 8.dp) else 10.dp + 5.dp * index, end = PicturesEnd + shift * index)
+                .padding(top = 10.dp + 5.dp * index, end = PicturesEnd + shift * index)
                 .wrapContentHeight(Alignment.Top, unbounded = true).size(size).shadow(6.dp, Plys.Small).clip(Plys.Small))
-            // A name goes under the thumbnails of a full tile, and stops before the other pictures.
-            val taken = if (pictures.isEmpty() || video && !slim) 0.dp else PicturesEnd + shift * (pictures.size - 1) + size.width + 4.dp
+            // The name stops before the pictures.
+            val taken = if (pictures.isEmpty()) 0.dp else PicturesEnd + shift * (pictures.size - 1) + size.width + 4.dp
             Column(Modifier.align(if (slim) Alignment.CenterStart else Alignment.BottomStart).padding(start = 16.dp, end = maxOf(taken, 8.dp), bottom = if (slim) 0.dp else 16.dp)) {
                 Text(title, style = titleStyle, fontWeight = FontWeight.Bold,
-                    maxLines = if (slim || video && pictures.isNotEmpty()) 1 else 2, overflow = TextOverflow.Ellipsis)
+                    maxLines = if (slim) 1 else 2, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall,
                     color = LocalContentColor.current.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
