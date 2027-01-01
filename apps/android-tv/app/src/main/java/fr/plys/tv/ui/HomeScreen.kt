@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -189,11 +191,13 @@ private fun Modifier.homeFocus(navigation: HomeNavigation?, row: String, item: S
 }
 
 /**
- * Full-width rows stacked vertically, the TV convention: up and down change row, left and right browse it.
+ * Rows stacked vertically, the TV convention: up and down change row, left and right browse it. Only the resume and next
+ * episode rails share a row, while both fit in it.
  * The search field comes first; from [MIN_SEARCH_LENGTH] characters one row per kind of matches replaces the
  * other rows. Otherwise what the viewer was watching comes first, then the libraries and what was added lately,
  * so the home stays useful even before anything has been watched.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     data: HomeResponse, model: CatalogViewModel, catalogCounts: Map<CatalogKind, CatalogCount>,
@@ -229,11 +233,15 @@ fun HomeScreen(
             Text(partialResults(data.unavailableServers, data.unavailableServerNames), color = Plys.Warning, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = FocusGutter))
         }
-        if (data.continueWatching.isNotEmpty()) item("continue") {
-            HomeRail(R.string.continue_watching, data.continueWatching, model, navigation, "continue", requestInitial = !navigation.typed)
-        }
-        if (data.nextUp.isNotEmpty()) item("next") {
-            HomeRail(R.string.next_up, data.nextUp, model, navigation, "next", requestInitial = !navigation.typed && data.continueWatching.isEmpty())
+        // Both rails share a row while they fit, otherwise the second one wraps. Always in the same item, so the focused
+        // card stays composed when a refresh moves them.
+        if (firstRail.isNotEmpty()) item("watching") {
+            FlowRow(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (data.continueWatching.isNotEmpty())
+                    HomeRail(R.string.continue_watching, data.continueWatching, model, navigation, "continue", requestInitial = !navigation.typed)
+                if (data.nextUp.isNotEmpty())
+                    HomeRail(R.string.next_up, data.nextUp, model, navigation, "next", requestInitial = !navigation.typed && data.continueWatching.isEmpty())
+            }
         }
         item("libraries") {
             Column {
@@ -515,11 +523,15 @@ private fun HomeTile(title: String, subtitle: String, kind: CatalogKind?, icon: 
 
 private val PicturesEnd = 10.dp
 
+private val HomeCardWidth = 232.dp
+private val HomeCardGap = 20.dp
+
+/** As wide as its cards, up to the whole row, so that short rails can share one. */
 @Composable
 private fun HomeRail(title: Int, entries: List<HomeItem>, model: CatalogViewModel, navigation: HomeNavigation, row: String, requestInitial: Boolean, modifier: Modifier = Modifier) {
-    Column(modifier) {
+    Column(modifier.width(FocusGutter * 2 + HomeCardWidth * entries.size + HomeCardGap * (entries.size - 1))) {
         RailTitle(title)
-        LazyRow(Modifier.glowBleed(), state = navigation.row(row), horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = HomeRowPadding) {
+        LazyRow(Modifier.glowBleed(), state = navigation.row(row), horizontalArrangement = Arrangement.spacedBy(HomeCardGap), contentPadding = HomeRowPadding) {
             items(entries, key = { it.source.serverId + it.id }) { item ->
                 val episode = episodeCode(item.seasonNumber, item.episodeNumber)
                 val left = (item.durationSeconds - item.positionSeconds).takeIf { item.positionSeconds > 0 && item.durationSeconds > 0 }
@@ -528,7 +540,7 @@ private fun HomeRail(title: Int, entries: List<HomeItem>, model: CatalogViewMode
                     whole = item.backdropUrl == null && item.kind != "video",
                     // The landscape image alone hardly tells the title. A poster shown in its place already carries it.
                     logo = item.logoUrl?.takeIf { item.backdropUrl != null }, labelOnTop = true,
-                    modifier = Modifier.width(232.dp).homeFocus(navigation, row, item.source.serverId + item.id, requestInitial && item == entries.first()), landscape = true,
+                    modifier = Modifier.width(HomeCardWidth).homeFocus(navigation, row, item.source.serverId + item.id, requestInitial && item == entries.first()), landscape = true,
                     label = episode,
                     subtitle = listOfNotNull(
                         item.title.takeIf { item.showTitle.isNotBlank() },

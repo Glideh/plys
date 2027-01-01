@@ -78,21 +78,35 @@ class CatalogJourneyTest {
         output.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @Test fun homeRowsStackVertically() {
+    private fun showHomeRails(resumed: Int, next: Int) {
         val data = HomeResponse(
-            continueWatching = listOf(HomeItem("resume", "movie", "Resume fixture", ServerRef("local"))),
-            nextUp = listOf(HomeItem("next", "episode", "Next fixture", ServerRef("local"))),
+            continueWatching = List(resumed) { HomeItem("resume-$it", "movie", "Resume fixture $it", ServerRef("local")) },
+            nextUp = List(next) { HomeItem("next-$it", "episode", "Next fixture $it", ServerRef("local")) },
         )
         rule.runOnUiThread {
             val model = ViewModelProvider(rule.activity)[CatalogViewModel::class.java]
             rule.activity.setContent { PlysTheme { HomeScreen(data, model, emptyMap()) } }
         }
+    }
+
+    @Test fun shortHomeRailsShareARow() {
+        showHomeRails(resumed = 1, next = 2)
         val continued = rule.onNodeWithText(text(R.string.continue_watching)).getUnclippedBoundsInRoot()
         val next = rule.onNodeWithText(text(R.string.next_up)).getUnclippedBoundsInRoot()
-        // Full-width rows, one under the other: up and down change row, left and right browse it.
+        assertEquals(continued.top, next.top)
+        assertTrue(next.left > continued.right)
+        rule.onNodeWithText("Next fixture 1").assertIsDisplayed()
+        screenshot("home-rails-side-by-side")
+    }
+
+    @Test fun longHomeRailsStackVertically() {
+        showHomeRails(resumed = 3, next = 1)
+        val continued = rule.onNodeWithText(text(R.string.continue_watching)).getUnclippedBoundsInRoot()
+        val next = rule.onNodeWithText(text(R.string.next_up)).getUnclippedBoundsInRoot()
+        // One under the other: up and down change row, left and right browse it.
         assertTrue(next.top > continued.bottom)
         assertEquals(continued.left, next.left)
-        screenshot("home-rows")
+        screenshot("home-rails-stacked")
     }
 
     @Test fun homeBackRestoresBothScrollAxesAndFocusAfterRefresh() {
@@ -134,8 +148,10 @@ class CatalogJourneyTest {
             rule.waitUntil(10000) { !model.state.value.loading }
             rule.runOnIdle { model.login(serverAddress, "viewer", "fixture-password") }
             rule.waitUntil(10000) { !model.state.value.loading && model.state.value.recent[CatalogKind.MOVIES]?.size == 20 }
+            // Both rails share a row: left and right go from one to the other.
+            rule.onNodeWithText("Resume 1").assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+            rule.onNodeWithText("Next episode").assertIsFocused().performKeyInput { pressKey(Key.DirectionLeft) }
             rule.onNodeWithText("Resume 1").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
-            rule.onNodeWithText("Next episode").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
             rule.onNodeWithText(text(R.string.movies)).assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
             rule.onNodeWithText("Recent movie 0").assertIsFocused()
             repeat(19) { rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) } }

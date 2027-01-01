@@ -88,10 +88,12 @@ onMounted(async () => {
   <main class="mx-auto max-w-screen-2xl space-y-12 px-4 py-10 sm:px-8">
     <h1 class="sr-only">{{ t('app.name') }}</h1>
     <PartialResultsNotice :count="unavailableServers" :names="unavailableServerNames" />
-    <template v-if="!railsLoading">
+    <!-- Each rail is as wide as its cards: they share a row while both fit, otherwise the next one wraps, and a rail only
+         scrolls once it fills the row. The column gap covers the rails' edge-to-edge scroll bleed (-mx-4 / sm:-mx-8). -->
+    <div v-if="!railsLoading && (continueItems.length > 0 || nextItems.length > 0)" class="flex flex-wrap gap-x-8 gap-y-12 sm:gap-x-16">
       <HomeRail v-if="continueItems.length > 0" :title="t('home.continueWatching')" :items="continueItems" resume />
       <HomeRail v-if="nextItems.length > 0" :title="t('home.nextUp')" :items="nextItems" />
-    </template>
+    </div>
 
     <RecentRail v-for="kind in recentKinds" :key="kind" :kind="kind" :items="recentItems[kind] ?? []" :loading="!recentItems[kind]" />
 

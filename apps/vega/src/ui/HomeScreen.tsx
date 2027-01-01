@@ -1,5 +1,5 @@
 import React, {useCallback} from 'react';
-import {ScrollView, StyleSheet} from 'react-native';
+import {ScrollView, StyleSheet, View} from 'react-native';
 import {cardRef} from '../data/Catalog';
 import type {HomeItem, ItemCard} from '../data/models';
 import {fill, t} from '../i18n';
@@ -42,30 +42,35 @@ export const HomeScreen = () => {
   return (
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <Notice text={partialLabel(data.home)} />
-      {watching.map((rail, row) => (
-        <Rail
-          items={rail.items}
-          key={rail.title}
-          keyOf={(item) => item.source.serverId + item.id}
-          landscape
-          renderItem={(item: HomeItem, index) => (
-            <PosterTile
-              autoFocus={row === 0 && index === 0}
-              image={homeImage(item) ? catalog.mediaUrl(homeImage(item)!, item.source) : null}
+      {watching.length > 0 && (
+        <View style={styles.watching}>
+          {watching.map((rail, row) => (
+            <Rail
+              fit
+              items={rail.items}
+              key={rail.title}
+              keyOf={(item) => item.source.serverId + item.id}
               landscape
-              // The landscape image alone hardly tells the title. A poster shown in its place already carries it.
-              logo={item.backdropUrl && item.logoUrl ? catalog.mediaUrl(item.logoUrl, item.source) : null}
-              onPress={() => open({name: 'detail', item: {id: item.id, source: item.source}})}
-              progress={item.durationSeconds ? (item.positionSeconds ?? 0) / item.durationSeconds : 0}
-              subtitle={homeSubtitle(item)}
-              title={item.showTitle || item.title}
-              // Without a landscape image, only videos have a thumbnail that fills the frame: posters are portrait.
-              whole={!item.backdropUrl && item.kind !== 'video'}
+              renderItem={(item: HomeItem, index) => (
+                <PosterTile
+                  autoFocus={row === 0 && index === 0}
+                  image={homeImage(item) ? catalog.mediaUrl(homeImage(item)!, item.source) : null}
+                  landscape
+                  // The landscape image alone hardly tells the title. A poster shown in its place already carries it.
+                  logo={item.backdropUrl && item.logoUrl ? catalog.mediaUrl(item.logoUrl, item.source) : null}
+                  onPress={() => open({name: 'detail', item: {id: item.id, source: item.source}})}
+                  progress={item.durationSeconds ? (item.positionSeconds ?? 0) / item.durationSeconds : 0}
+                  subtitle={homeSubtitle(item)}
+                  title={item.showTitle || item.title}
+                  // Without a landscape image, only videos have a thumbnail that fills the frame: posters are portrait.
+                  whole={!item.backdropUrl && item.kind !== 'video'}
+                />
+              )}
+              title={rail.title}
             />
-          )}
-          title={rail.title}
-        />
-      ))}
+          ))}
+        </View>
+      )}
       {recent.map((rail, row) => (
         <Rail
           items={rail.items}
@@ -107,5 +112,7 @@ function homeSubtitle(item: HomeItem): string {
 
 const styles = StyleSheet.create({
   content: {gap: 24, paddingVertical: 28},
+  /** Both rails share a row while they fit, otherwise the second one wraps. */
+  watching: {flexDirection: 'row', flexWrap: 'wrap', rowGap: 24},
   empty: {paddingHorizontal: GUTTER, color: color.muted, fontSize: 16},
 });
