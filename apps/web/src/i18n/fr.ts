@@ -308,7 +308,7 @@ export default {
       duration: 'Durée de lecture',
       averageSpeed: 'Vitesse moyenne : {speed}',
       slow: 'FFmpeg a été en moyenne plus lent que la lecture',
-      platforms: { web: 'Web', androidtv: 'Android TV', android: 'Android', ios: 'iOS', other: 'Autre' },
+      platforms: { web: 'Web', androidtv: 'Android TV', fire: 'Fire TV (Fire OS)', android: 'Android', ios: 'iOS', vega: 'Fire TV (Vega OS)', other: 'Autre' },
       transcoded: { video: 'Vidéo transcodée', audio: 'Audio transcodé' },
     },
   },

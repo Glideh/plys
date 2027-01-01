@@ -310,7 +310,7 @@ export default {
       duration: 'Playback duration',
       averageSpeed: 'Average speed: {speed}',
       slow: 'FFmpeg was slower than playback on average',
-      platforms: { web: 'Web', androidtv: 'Android TV', android: 'Android', ios: 'iOS', other: 'Other' },
+      platforms: { web: 'Web', androidtv: 'Android TV', fire: 'Fire TV (Fire OS)', android: 'Android', ios: 'iOS', vega: 'Fire TV (Vega OS)', other: 'Other' },
       transcoded: { video: 'Video transcoded', audio: 'Audio transcoded' },
     },
   },

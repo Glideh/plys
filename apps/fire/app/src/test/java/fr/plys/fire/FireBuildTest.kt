@@ -1,6 +1,7 @@
 package fr.plys.fire
 
 import fr.plys.tv.BuildConfig
+import fr.plys.tv.data.USER_AGENT
 import fr.plys.tv.update.AvailableUpdate
 import fr.plys.tv.update.GithubAsset
 import fr.plys.tv.update.GithubRelease
@@ -25,6 +26,10 @@ class FireBuildTest {
 
     @Test fun watchNextIsOff() {
         assertFalse(BuildConfig.WATCH_NEXT)
+    }
+
+    @Test fun namesItselfToTheServer() {
+        assertEquals("Plys-Fire/${BuildConfig.VERSION_NAME}", USER_AGENT)
     }
 
     @Test fun hasItsOwnApplicationId() {

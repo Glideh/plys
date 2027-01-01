@@ -1644,7 +1644,8 @@ paths:
 
         The session is recorded in the admin playback history, with the client platform read from the
         `User-Agent`: browsers are `web`, `Plys-TV/<version>` (and OkHttp's default) `androidtv`,
-        `Plys-Android/<version>` `android`, `Plys-iOS/<version>` `ios`.
+        `Plys-Fire/<version>` `fire`, `Plys-Android/<version>` `android`, `Plys-iOS/<version>` `ios`,
+        `Plys-Vega/<version>` `vega`.
       requestBody:
         required: true
         content:
@@ -2255,7 +2256,7 @@ components:
                 episodeNumber: { type: integer }
             platform:
               type: string
-              enum: [web, androidtv, android, ios, other]
+              enum: [web, androidtv, fire, android, ios, vega, other]
               description: Client platform, read from the User-Agent of the request that started the session
             startedAt: { type: string, format: date-time }
             lastActiveAt: { type: string, format: date-time }

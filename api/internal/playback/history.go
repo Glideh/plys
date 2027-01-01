@@ -18,8 +18,10 @@ const (
 const (
 	PlatformWeb       = "web"
 	PlatformAndroidTV = "androidtv"
+	PlatformFire      = "fire"
 	PlatformAndroid   = "android"
 	PlatformIOS       = "ios"
+	PlatformVega      = "vega"
 	PlatformOther     = "other"
 )
 

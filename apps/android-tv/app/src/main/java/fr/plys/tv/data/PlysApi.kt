@@ -56,7 +56,7 @@ interface SessionStore {
 }
 
 /** Sent with every API request; the server records the platform of playback sessions from it. */
-val USER_AGENT = "Plys-TV/${BuildConfig.VERSION_NAME}"
+val USER_AGENT = "${BuildConfig.CLIENT_NAME}/${BuildConfig.VERSION_NAME}"
 
 fun serverUrl(value: String): HttpUrl {
     val url = value.trim().toHttpUrlOrNull() ?: throw ClientException(Failure.URL)

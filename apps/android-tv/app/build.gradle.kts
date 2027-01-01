@@ -23,6 +23,8 @@ android {
         buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("plys.updateRepo").getOrElse("Glideh/plys")}\"")
         // This app's APK among the release assets (the Fire TV app, fire/, builds these sources as plys-fire.apk).
         buildConfigField("String", "RELEASE_APK", "\"plys-tv.apk\"")
+        // Name of the app in its User-Agent, from which the server tells the clients apart.
+        buildConfigField("String", "CLIENT_NAME", "\"Plys-TV\"")
         // Publishes the resume and next-up rails to the Android TV / Google TV launcher's Watch Next row.
         buildConfigField("boolean", "WATCH_NEXT", "true")
     }

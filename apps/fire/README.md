@@ -14,6 +14,7 @@ What differs from the TV app, all set in `app/build.gradle.kts`:
 | Application id | `fr.plys.tv` | `fr.plys.fire` |
 | Launcher label | Plys TV | Plys |
 | Release asset (in-app updates) | `plys-tv.apk` | `plys-fire.apk` |
+| `User-Agent` (playback history) | `Plys-TV/<version>` | `Plys-Fire/<version>` |
 | Deep link scheme | `plys` | `plys-fire` |
 | Launcher *Watch Next* row | published | off (`BuildConfig.WATCH_NEXT`): the Fire TV launcher has none |
 

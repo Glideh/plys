@@ -35,6 +35,8 @@ android {
         buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("plys.updateRepo").getOrElse("Glideh/plys")}\"")
         // Updates come from this asset of the GitHub release, never from the TV app's.
         buildConfigField("String", "RELEASE_APK", "\"plys-fire.apk\"")
+        // The playback history shows it apart from the TV app.
+        buildConfigField("String", "CLIENT_NAME", "\"Plys-Fire\"")
         // The Fire TV launcher has no Watch Next row (Android TV provider).
         buildConfigField("boolean", "WATCH_NEXT", "false")
     }

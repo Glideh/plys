@@ -86,7 +86,7 @@ function mediaTitle({ media }: PlaybackHistoryEntry) {
   return [media.seriesTitle, number, title].filter(Boolean).join(' · ')
 }
 
-const PLATFORM_ICONS = { web: Globe, androidtv: Tv, android: Smartphone, ios: Smartphone, other: MonitorPlay }
+const PLATFORM_ICONS = { web: Globe, androidtv: Tv, fire: Tv, android: Smartphone, ios: Smartphone, vega: Tv, other: MonitorPlay }
 
 const flagged = (entry: PlaybackHistoryEntry) => tooSlow(entry) || transcodedTracks(entry).length > 0
 
