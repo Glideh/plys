@@ -1376,8 +1376,14 @@ paths:
       operationId: searchItemMatch
       summary: TMDB candidates for a movie or series (admin)
       parameters:
-        - { name: query, in: query, required: false, schema: { type: string }, description: Defaults to the item title }
-        - { name: year, in: query, required: false, schema: { type: integer } }
+        - name: query
+          in: query
+          required: false
+          schema: { type: string }
+          description: >-
+            A title, or an IMDb or TMDB link or ID. A plain number is searched as a title first, then as a TMDB ID.
+            Defaults to the item title
+        - { name: year, in: query, required: false, schema: { type: integer }, description: Ignored for links and IDs }
       responses:
         "200":
           description: Candidates

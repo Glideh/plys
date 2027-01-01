@@ -229,16 +229,14 @@ func (s *Service) SetFanKaiMatch(ctx context.Context, itemID uuid.UUID, fanKaiID
 }
 
 // Search lists TMDB candidates for the manual matching screen, in the language of the item's library.
+// The query is a title, or an IMDb or TMDB link or ID.
 func (s *Service) Search(ctx context.Context, lib store.Library, kind, query string, year int) ([]SearchResult, error) {
 	client, lang, err := s.Client(ctx)
 	if err != nil {
 		return nil, err
 	}
 	lang = libraryLanguage(lib, lang)
-	if kind == "series" {
-		return client.SearchTV(ctx, query, year, lang)
-	}
-	return client.SearchMovie(ctx, query, year, lang)
+	return client.candidates(ctx, kind, query, year, lang)
 }
 
 func (s *Service) refreshMovie(ctx context.Context, c *TMDB, lang string, lib store.Library, itemID uuid.UUID, forced *int) error {

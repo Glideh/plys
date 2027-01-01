@@ -94,6 +94,7 @@ watch(open, (isOpen) => {
       </button>
     </div>
     <p v-if="provider === 'fankai'" class="mb-4 text-sm text-slate-400">{{ t('catalog.matchFanKaiHelp') }}</p>
+    <p v-else class="mb-4 text-sm text-slate-400">{{ t('catalog.matchTmdbHelp') }}</p>
     <ItemLocation v-if="folder || paths?.length" class="mb-4 rounded-xl border border-white/5 bg-surface-800/40 p-3" :folder="folder" :paths="paths ?? []" />
     <form class="flex flex-col gap-2 sm:flex-row" @submit.prevent="search">
       <input

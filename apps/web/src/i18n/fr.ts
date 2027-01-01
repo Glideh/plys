@@ -199,6 +199,7 @@ export default {
     matchProviderTmdb: 'TMDB',
     matchProviderFanKai: 'FanKai',
     matchFanKaiHelp: 'FanKai ne sera interrogé qu’après le lancement explicite de cette recherche.',
+    matchTmdbHelp: 'Vous pouvez aussi coller un lien ou un identifiant IMDb ou TMDB.',
     matchHelp: 'Choisissez la bonne fiche : ce choix ne sera plus modifié automatiquement.',
     collection: 'Collection',
     tmdbCollection: 'Dans la même saga',

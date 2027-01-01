@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 const (
@@ -278,27 +280,44 @@ func (c *TMDB) Validate(ctx context.Context) error {
 }
 
 func (c *TMDB) SearchMovie(ctx context.Context, query string, year int, lang string) ([]SearchResult, error) {
-	p := url.Values{"query": {query}, "language": {lang}, "include_adult": {"false"}}
-	if year > 0 {
-		p.Set("year", strconv.Itoa(year))
-	}
-	var out struct {
-		Results []SearchResult `json:"results"`
-	}
-	err := c.get(ctx, "/search/movie", p, &out)
-	return out.Results, err
+	return c.search(ctx, "/search/movie", "year", query, year, lang)
 }
 
 func (c *TMDB) SearchTV(ctx context.Context, query string, year int, lang string) ([]SearchResult, error) {
+	return c.search(ctx, "/search/tv", "first_air_date_year", query, year, lang)
+}
+
+// search retries without accents when nothing is found: TMDB misses some exact accented titles, such as
+// "L'Invasion des profanateurs de sépultures". The query goes as typed first, because accents affect the ranking.
+func (c *TMDB) search(ctx context.Context, path, yearParam, query string, year int, lang string) ([]SearchResult, error) {
 	p := url.Values{"query": {query}, "language": {lang}, "include_adult": {"false"}}
 	if year > 0 {
-		p.Set("first_air_date_year", strconv.Itoa(year))
+		p.Set(yearParam, strconv.Itoa(year))
 	}
 	var out struct {
 		Results []SearchResult `json:"results"`
 	}
-	err := c.get(ctx, "/search/tv", p, &out)
+	err := c.get(ctx, path, p, &out)
+	if err != nil || len(out.Results) > 0 {
+		return out.Results, err
+	}
+	plain := stripAccents(query)
+	if plain == norm.NFC.String(query) {
+		return out.Results, nil
+	}
+	p.Set("query", plain)
+	err = c.get(ctx, path, p, &out)
 	return out.Results, err
+}
+
+// stripAccents removes the combining diacritical marks block only, so that Japanese voiced kana stay intact.
+func stripAccents(s string) string {
+	return norm.NFC.String(strings.Map(func(r rune) rune {
+		if r >= 0x0300 && r <= 0x036F {
+			return -1
+		}
+		return r
+	}, norm.NFD.String(s)))
 }
 
 func (c *TMDB) Movie(ctx context.Context, id int, lang string) (Movie, error) {
