@@ -79,7 +79,7 @@ import fr.plys.tv.data.CatalogKind
 import fr.plys.tv.data.CatalogQuery
 import fr.plys.tv.data.ClientException
 import fr.plys.tv.data.FilterOption
-import fr.plys.tv.data.Library
+import fr.plys.tv.data.KindLibrary
 import fr.plys.tv.data.MIN_SEARCH_LENGTH
 import fr.plys.tv.data.SEARCH_ONLY_FILTERS
 import fr.plys.tv.data.searchFilterOptions
@@ -229,7 +229,7 @@ fun SearchField(
 
 @Composable
 fun CatalogToolbar(
-    screen: Screen.Catalog, model: CatalogViewModel, libraries: List<Library>, firstCard: FocusRequester? = null,
+    screen: Screen.Catalog, model: CatalogViewModel, libraries: List<KindLibrary>, firstCard: FocusRequester? = null,
     searchFocus: FocusRequester = remember { FocusRequester() }, onSearchFocus: (Boolean) -> Unit = {},
 ) {
     // Saveable: the toolbar scrolls out of the grid with the header, which must not drop a search still being debounced.
@@ -245,8 +245,9 @@ fun CatalogToolbar(
         SearchField(search, { search = it }, stringResource(R.string.search), Modifier.weight(1f).focusRequester(searchFocus).onFocusChanged { onSearchFocus(it.hasFocus) }
             // The active filters' row, when shown, comes first below the field.
             .focusProperties { if (firstCard != null && screen.query.filters.count == 0) down = firstCard })
-        if (libraries.count { it.kind == screen.query.kind.value } > 1) ToolbarButton(Icons.Outlined.VideoLibrary,
-            libraries.firstOrNull { it.id == screen.query.libraryId }?.name ?: stringResource(R.string.all_libraries)) { dialog = "library" }
+        if (libraries.size > 1 || screen.query.libraryId != null) ToolbarButton(Icons.Outlined.VideoLibrary,
+            libraries.firstOrNull { it.id == screen.query.libraryId }?.label
+                ?: stringResource(if (screen.query.libraryId == null) R.string.all_libraries else R.string.libraries)) { dialog = "library" }
         ToolbarButton(Icons.AutoMirrored.Outlined.Sort, sortButtonLabel(stringResource(R.string.sort), stringResource(sortLabel(screen.query.sort)),
             stringResource(R.string.sort_reversed).takeIf { screen.query.reverse }), highlighted = screen.query.reverse) { dialog = "sort" }
         if (screen.query.kind != CatalogKind.OTHER) ToolbarButton(Icons.Outlined.FilterList, stringResource(R.string.filters_count, screen.query.filters.count),
@@ -288,9 +289,18 @@ fun CatalogToolbar(
     }
     when (dialog) {
         "library" -> ChoiceDialog(stringResource(R.string.libraries), { dialog = "" }) {
-            item { Choice(stringResource(R.string.all_libraries), screen.query.libraryId == null) { model.changeQuery(screen.query.copy(libraryId = null, offset = 0)); dialog = "" } }
-            items(libraries.filter { it.kind == screen.query.kind.value }, key = { it.id }) { library ->
-                Choice(library.name, library.id == screen.query.libraryId) { model.changeQuery(screen.query.copy(libraryId = library.id, offset = 0)); dialog = "" }
+            item { Choice(stringResource(R.string.all_libraries), screen.query.libraryId == null) { model.changeQuery(screen.query.copy(libraryId = null, serverId = null, offset = 0)); dialog = "" } }
+            // Named by server once a paired one shares some.
+            val servers = libraries.groupBy { it.serverId }.values
+            servers.forEach { group ->
+                if (servers.size > 1 || !group.first().local) item(key = "server:${group.first().serverId}") {
+                    Text(group.first().serverName, style = MaterialTheme.typography.titleSmall, color = Plys.Muted, modifier = Modifier.padding(top = 8.dp))
+                }
+                items(group, key = { "${it.serverId}:${it.id}" }) { library ->
+                    Choice(library.name, library.id == screen.query.libraryId) {
+                        model.changeQuery(screen.query.copy(libraryId = library.id, serverId = library.remoteServerId, offset = 0)); dialog = ""
+                    }
+                }
             }
         }
         // Reverse order, beside Back, applies at once and keeps the dialog open; it stays on when another sort is chosen.
@@ -516,8 +526,8 @@ private fun FilterPickerDialog(query: CatalogQuery, category: String, draft: Cat
         }
         // Servers released before pt-BR support reject that locale: fall back to English names.
         suspend fun fetch(term: String, selection: List<String>) =
-            try { api.filterOptions(query.kind, apiCategory, term, query.libraryId, selection, locale) }
-            catch (failure: ClientException) { if (locale == "pt-BR") api.filterOptions(query.kind, apiCategory, term, query.libraryId, selection, "en") else throw failure }
+            try { api.filterOptions(query.kind, apiCategory, term, query.libraryId, selection, locale, query.serverId) }
+            catch (failure: ClientException) { if (locale == "pt-BR") api.filterOptions(query.kind, apiCategory, term, query.libraryId, selection, "en", query.serverId) else throw failure }
         try {
             options = if (searchOnly) {
                 delay(300)

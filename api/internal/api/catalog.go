@@ -120,14 +120,9 @@ func (s *Server) listKindItems(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "validation", "kind must be one of: movies, series, other")
 		return
 	}
-	var libraryID *uuid.UUID
-	if raw := r.URL.Query().Get("library"); raw != "" {
-		id, err := uuid.Parse(raw)
-		if err != nil {
-			httpx.Error(w, http.StatusBadRequest, "validation", "library must be a uuid")
-			return
-		}
-		libraryID = &id
+	scope, ok := s.parseLibraryScope(w, r)
+	if !ok {
+		return
 	}
 	params, ok := parseItemListParams(w, r, maxPageSize)
 	if !ok {
@@ -152,10 +147,13 @@ func (s *Server) listKindItems(w http.ResponseWriter, r *http.Request) {
 		httpx.InternalError(w, r, err)
 		return
 	}
-	local, _, err := s.kindCards(ctx, p.UserID, isAdmin, kind, libraryID, params.query, params.sort, 0, allRows, params.filters)
-	if err != nil {
-		httpx.InternalError(w, r, err)
-		return
+	var local []federatedCard
+	if scope.peer == nil {
+		local, _, err = s.kindCards(ctx, p.UserID, isAdmin, kind, scope.libraryID, params.query, params.sort, 0, allRows, params.filters)
+		if err != nil {
+			httpx.InternalError(w, r, err)
+			return
+		}
 	}
 	cards := make([]sourcedCard, 0, len(local))
 	for _, c := range local {
@@ -164,10 +162,9 @@ func (s *Server) listKindItems(w http.ResponseWriter, r *http.Request) {
 		}})
 	}
 	unavailable := []string{}
-	// A library filter names a local library, so peers are not asked.
-	if libraryID == nil && !localOnlyFilters(params.filters) {
+	if scope.asksPeers() && !localOnlyFilters(params.filters) {
 		raw := strings.TrimSpace(r.URL.Query().Get("query"))
-		peerCards, failed, err := s.peerKindCards(ctx, p.UserID, kind, raw, params.sort, params.filters)
+		peerCards, failed, err := s.peerKindCards(ctx, scope, p.UserID, kind, raw, params.sort, params.filters)
 		if err != nil {
 			httpx.InternalError(w, r, err)
 			return

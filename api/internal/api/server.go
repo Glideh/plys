@@ -68,6 +68,8 @@ type Server struct {
 	peerCatalogs *peerCache[[]sourcedCard]
 	peerFilters  *peerCache[catalogOptionsResponse]
 	peerHomes    *peerCache[homeResponse]
+	// Libraries of one kind that each peer shares with a user.
+	peerLibraries *peerCache[[]peerLibraryDTO]
 }
 
 func New(d Deps) *Server {
@@ -86,6 +88,7 @@ func New(d Deps) *Server {
 		peerCatalogs:     newPeerCache[[]sourcedCard](peerCatalogCacheTTL, d.PeerCacheTTL, peerCatalogCacheSize),
 		peerFilters:      newPeerCache[catalogOptionsResponse](peerFilterCacheTTL, d.PeerCacheTTL, peerFilterCacheSize),
 		peerHomes:        newPeerCache[homeResponse](peerHomeCacheTTL, d.PeerCacheTTL, peerHomeCacheSize),
+		peerLibraries:    newPeerCache[[]peerLibraryDTO](peerFilterCacheTTL, d.PeerCacheTTL, peerFilterCacheSize),
 	}
 }
 
@@ -127,6 +130,7 @@ func (s *Server) Routes() http.Handler {
 		r.Get("/federation/home", s.peerHome)
 		r.Get("/federation/catalog/kinds/{kind}/items", s.peerKindItems)
 		r.Get("/federation/catalog/kinds/{kind}/filters", s.peerCatalogFilterOptions)
+		r.Get("/federation/catalog/kinds/{kind}/libraries", s.peerKindLibraries)
 		r.Get("/federation/catalog/titles/{kind}/{tmdbId}", s.peerTitleIDs)
 		r.Get("/federation/watchlist", s.peerWatchlist)
 		// Signed links, opened by the browser without a bearer token (see createDownload).
@@ -186,6 +190,7 @@ func (s *Server) Routes() http.Handler {
 			r.Get("/libraries/{id}/items", s.listLibraryItems)
 			r.Get("/kinds/{kind}/items", s.listKindItems)
 			r.Get("/kinds/{kind}/filters", s.listCatalogFilterOptions)
+			r.Get("/kinds/{kind}/libraries", s.listKindLibraries)
 			r.Get("/kinds/{kind}/titles/{tmdbId}/sources", s.listTitleSources)
 			r.Delete("/kinds/{kind}/titles/{tmdbId}/watchlist", s.deleteTitleFromWatchlist)
 			r.Get("/search", s.search)

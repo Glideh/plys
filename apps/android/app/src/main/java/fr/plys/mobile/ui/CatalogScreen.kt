@@ -48,10 +48,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import fr.plys.mobile.R
 import fr.plys.mobile.data.ClientException
-import fr.plys.mobile.data.Library
+import fr.plys.mobile.data.KindLibrary
 
 @Composable
-fun CatalogScreen(screen: Screen.Catalog, model: CatalogViewModel, libraries: List<Library>) {
+fun CatalogScreen(screen: Screen.Catalog, model: CatalogViewModel, libraries: List<KindLibrary>) {
+    LaunchedEffect(screen.query.kind) { model.loadKindLibraries(screen.query.kind) }
     // Each listing has its own pages and scroll: back to a catalog shows its titles where they were left, a new filter starts at the top.
     val items = screen.list.pages.collectAsLazyPagingItems()
     val columns = catalogColumns(LocalConfiguration.current.screenWidthDp.dp)

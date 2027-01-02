@@ -4,12 +4,12 @@ import { useI18n } from 'vue-i18n'
 import { ChevronDown, Search } from '@lucide/vue'
 import { catalogApi } from '@/api/catalog'
 import type { FilterCategory, FilterOption } from '@/api/catalogFilters'
-import type { LibraryKind } from '@/api/libraries'
+import type { LibraryKind, LibraryScope } from '@/api/libraries'
 import { useErrorMessage } from '@/composables/useErrorMessage'
 
 const props = defineProps<{
   kind?: LibraryKind
-  library?: string
+  scope?: LibraryScope
   category?: FilterCategory
   label: string
   labelAbove?: boolean
@@ -57,7 +57,7 @@ async function load() {
   if (!props.kind || !props.category) return
   loading.value = true
   try {
-    const page = await catalogApi.filterOptions(props.kind, props.library, props.category, query.value.trim(), model.value, locale.value)
+    const page = await catalogApi.filterOptions(props.kind, props.scope, props.category, query.value.trim(), model.value, locale.value)
     if (current !== generation) return
     options.value = page.options[props.category] ?? []
     for (const option of options.value) known.value[option.id] = option.label
@@ -80,7 +80,7 @@ function closeOnEscape(event: KeyboardEvent) {
   if (event.key === 'Escape') open.value = false
 }
 watch(query, () => { ++generation; clearTimeout(timer); timer = setTimeout(load, 300) })
-watch(() => [props.kind, props.library, props.category, locale.value, props.staticOptions], load, { immediate: true })
+watch(() => [props.kind, props.scope, props.category, locale.value, props.staticOptions], load, { immediate: true })
 onMounted(() => {
   document.addEventListener('pointerdown', closeOnOutsideClick)
   document.addEventListener('keydown', closeOnEscape)

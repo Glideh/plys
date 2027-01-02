@@ -6,7 +6,7 @@ import type { LocationQuery, RouteRecordNameGeneric } from 'vue-router'
  */
 export type SearchScope = 'catalog' | 'all'
 
-const catalogRoutes: RouteRecordNameGeneric[] = ['kind', 'library']
+const catalogRoutes: RouteRecordNameGeneric[] = ['kind', 'library', 'peer-library']
 
 export function isCatalogRoute(name: RouteRecordNameGeneric | null | undefined): boolean {
   return name != null && catalogRoutes.includes(name)

@@ -210,6 +210,11 @@ final class PlysApi {
         try await locked { try decode(LibraryList.self, try await request("libraries")).items }
     }
 
+    /// The libraries of one kind on every server, local ones first; older servers answer 404.
+    func kindLibraries(_ kind: CatalogKind) async throws -> [KindLibrary] {
+        try await locked { try decode(KindLibraryList.self, try await request("kinds/\(kind.rawValue)/libraries")).items }
+    }
+
     /// The latest titles of a library of this server, with its number of titles.
     func latest(libraryId: String, limit: Int) async throws -> ItemPage {
         try await locked { try decode(ItemPage.self, try await request("libraries/\(libraryId)/items?sort=added&limit=\(limit)")) }
@@ -256,6 +261,7 @@ final class PlysApi {
                 URLQueryItem(name: "offset", value: String(offset)), URLQueryItem(name: "limit", value: String(limit)),
             ]
             if let library = query.libraryId { items.append(URLQueryItem(name: "library", value: library)) }
+            if let server = query.serverId { items.append(URLQueryItem(name: "server", value: server)) }
             if query.reverse { items.append(URLQueryItem(name: "reverse", value: "true")) }
             if query.filters.count > 0 {
                 items.append(URLQueryItem(name: "filters", value: String(decoding: try encoder.encode(query.filters), as: UTF8.self)))
@@ -309,13 +315,14 @@ final class PlysApi {
         return card
     }
 
-    func filterOptions(kind: CatalogKind, category: String, query: String, library: String?, selected: [String], locale: String) async throws -> FilterOptions {
+    func filterOptions(kind: CatalogKind, category: String, query: String, library: String?, server: String? = nil, selected: [String], locale: String) async throws -> FilterOptions {
         try await locked {
             var items = [
                 URLQueryItem(name: "category", value: category), URLQueryItem(name: "query", value: query),
                 URLQueryItem(name: "locale", value: locale), URLQueryItem(name: "selected", value: selected.joined(separator: ",")),
             ]
             if let library { items.append(URLQueryItem(name: "library", value: library)) }
+            if let server { items.append(URLQueryItem(name: "server", value: server)) }
             let result = try decode(FilterOptions.self, try await request("kinds/\(kind.rawValue)/filters?\(queryString(items))"))
             for (key, options) in result.options { for option in options { filterLabels["\(key):\(option.id)"] = option.label } }
             return result

@@ -520,6 +520,46 @@ func (q *Queries) ListKindItems(ctx context.Context, arg ListKindItemsParams) ([
 	return items, nil
 }
 
+const listKindLibraries = `-- name: ListKindLibraries :many
+SELECT l.id, l.name FROM libraries l
+WHERE l.kind = $1
+  AND ($2::bool OR NOT l.restricted
+       OR EXISTS (SELECT 1 FROM library_access a WHERE a.library_id = l.id AND a.user_id = $3))
+ORDER BY lower(l.name), l.id
+`
+
+type ListKindLibrariesParams struct {
+	Kind    string
+	IsAdmin bool
+	UserID  uuid.UUID
+}
+
+type ListKindLibrariesRow struct {
+	ID   uuid.UUID
+	Name string
+}
+
+// Libraries of one kind readable by the caller.
+func (q *Queries) ListKindLibraries(ctx context.Context, arg ListKindLibrariesParams) ([]ListKindLibrariesRow, error) {
+	rows, err := q.db.Query(ctx, listKindLibraries, arg.Kind, arg.IsAdmin, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListKindLibrariesRow
+	for rows.Next() {
+		var i ListKindLibrariesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLibraryAccess = `-- name: ListLibraryAccess :many
 SELECT library_id, user_id FROM library_access
 `

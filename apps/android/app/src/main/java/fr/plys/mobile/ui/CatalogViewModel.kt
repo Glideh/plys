@@ -12,6 +12,7 @@ import fr.plys.mobile.data.ClientException
 import fr.plys.mobile.data.Failure
 import fr.plys.mobile.data.ItemDetail
 import fr.plys.mobile.data.ItemPage
+import fr.plys.mobile.data.KindLibrary
 import fr.plys.mobile.data.Library
 import fr.plys.mobile.data.CatalogKind
 import fr.plys.mobile.data.CatalogCount
@@ -95,6 +96,8 @@ data class CatalogState(
     val playbackSource: ServerRef? = null,
     val playbackSelection: PlaybackSelection = PlaybackSelection(),
     val libraries: List<Library> = emptyList(),
+    /** Libraries offered by the catalog of each kind, those of the paired servers included. */
+    val kindLibraries: Map<CatalogKind, List<KindLibrary>> = emptyMap(),
     val catalogCounts: Map<CatalogKind, CatalogCount> = emptyMap(),
     /** Latest additions of each kind, shown on the home screen. */
     val recent: Map<CatalogKind, List<ItemCard>> = emptyMap(),
@@ -124,6 +127,7 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
     private var activeJob: Job? = null
     private var countsJob: Job? = null
     private var libraryLatestJob: Job? = null
+    private var kindLibrariesJob: Job? = null
     private var searchJob: Job? = null
     private var generation = 0
     /** Every catalog list created and not closed yet; one is closed as soon as no screen reachable with back holds it. */
@@ -162,7 +166,8 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
         countsJob?.cancel()
         libraryLatestJob?.cancel()
         clearSearch()
-        mutableState.value = mutableState.value.copy(libraries = emptyList(), catalogCounts = emptyMap(), recent = emptyMap(), libraryLatest = emptyMap(), serverVersion = "", user = null)
+        kindLibrariesJob?.cancel()
+        mutableState.value = mutableState.value.copy(libraries = emptyList(), kindLibraries = emptyMap(), catalogCounts = emptyMap(), recent = emptyMap(), libraryLatest = emptyMap(), serverVersion = "", user = null)
         clearCatalogState()
     }
 
@@ -231,6 +236,17 @@ class CatalogViewModel(application: Application, private val savedState: SavedSt
     private suspend fun refreshLibraries() {
         val libraries = api.libraries()
         mutableState.value = mutableState.value.copy(libraries = libraries)
+    }
+
+    /** Without an answer (older server, network), the catalog offers the libraries of the user's own server. */
+    fun loadKindLibraries(kind: CatalogKind) {
+        kindLibrariesJob?.cancel()
+        kindLibrariesJob = viewModelScope.launch {
+            try {
+                val libraries = api.kindLibraries(kind)
+                mutableState.value = mutableState.value.let { it.copy(kindLibraries = it.kindLibraries + (kind to libraries)) }
+            } catch (_: ClientException) {}
+        }
     }
 
     fun setLibraryPinned(library: Library, pinned: Boolean) = perform {

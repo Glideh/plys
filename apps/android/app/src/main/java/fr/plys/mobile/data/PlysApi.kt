@@ -238,6 +238,11 @@ class PlysApi(
         decode<LibraryList>(request("libraries")).items
     }
 
+    /** The libraries of one kind on every server, local ones first; older servers answer 404. */
+    suspend fun kindLibraries(kind: CatalogKind): List<KindLibrary> = locked {
+        decode<KindLibraryList>(request("kinds/${kind.value}/libraries")).items
+    }
+
     suspend fun setLibraryPinned(id: String, pinned: Boolean) = locked {
         request("libraries/$id/pin", if (pinned) "PUT" else "DELETE")
         Unit
@@ -293,6 +298,7 @@ class PlysApi(
             .addQueryParameter("sort", query.sort).addQueryParameter("offset", query.offset.toString())
             .addQueryParameter("limit", limit.toString())
         query.libraryId?.let { params.addQueryParameter("library", it) }
+        query.serverId?.let { params.addQueryParameter("server", it) }
         if (query.reverse) params.addQueryParameter("reverse", "true")
         if (query.filters.count > 0) params.addQueryParameter("filters", Json.encodeToString(query.filters))
         val page = decode<ItemPage>(request("kinds/${query.kind.value}/items?${params.build().encodedQuery}"))
@@ -321,11 +327,12 @@ class PlysApi(
         if (source.serverId == localServerId) source.copy(serverUrl = null) else source
     })
 
-    suspend fun filterOptions(kind: CatalogKind, category: String, query: String, library: String?, selected: List<String>, locale: String): FilterOptions = locked {
+    suspend fun filterOptions(kind: CatalogKind, category: String, query: String, library: String?, selected: List<String>, locale: String, server: String? = null): FilterOptions = locked {
         val params = checkNotNull(base).newBuilder().addQueryParameter("category", category)
             .addQueryParameter("query", query).addQueryParameter("locale", locale)
             .addQueryParameter("selected", selected.joinToString(","))
         library?.let { params.addQueryParameter("library", it) }
+        server?.let { params.addQueryParameter("server", it) }
         decode<FilterOptions>(request("kinds/${kind.value}/filters?${params.build().encodedQuery}")).also { result ->
             result.options.forEach { (key, options) -> options.forEach { filterLabels["$key:${it.id}"] = it.label } }
         }

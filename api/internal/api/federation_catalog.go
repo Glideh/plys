@@ -137,11 +137,15 @@ func (s *Server) peerKindItems(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	libraryID, ok := libraryParam(w, r)
+	if !ok {
+		return
+	}
 	params, ok := parseItemListParams(w, r, maxPeerPageSize)
 	if !ok {
 		return
 	}
-	cards, total, err := s.kindCards(r.Context(), userID, false, kind, nil, params.query, params.sort, params.offset, params.limit, params.filters)
+	cards, total, err := s.kindCards(r.Context(), userID, false, kind, libraryID, params.query, params.sort, params.offset, params.limit, params.filters)
 	if err != nil {
 		httpx.InternalError(w, r, err)
 		return
@@ -149,12 +153,12 @@ func (s *Server) peerKindItems(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{"items": cards, "total": total})
 }
 
-// peerKindCards reads every visible card of one kind from each paired peer; the names of the unavailable peers are returned.
-func (s *Server) peerKindCards(ctx context.Context, userID uuid.UUID, kind, query, sort string, filters json.RawMessage) ([]sourcedCard, []string, error) {
-	results, unavailable, err := fanOutPeers(ctx, s, "catalog", func(ctx context.Context, p store.Peer) ([]sourcedCard, error) {
-		key := strings.Join([]string{userID.String(), kind, query, sort, string(filters)}, "\x00")
+// peerKindCards reads every visible card of one kind from the peers of the scope; the names of the unavailable peers are returned.
+func (s *Server) peerKindCards(ctx context.Context, scope libraryScope, userID uuid.UUID, kind, query, sort string, filters json.RawMessage) ([]sourcedCard, []string, error) {
+	results, unavailable, err := fanOutScope(ctx, s, scope, "catalog", func(ctx context.Context, p store.Peer) ([]sourcedCard, error) {
+		key := strings.Join([]string{userID.String(), kind, scope.libraryKey(), query, sort, string(filters)}, "\x00")
 		return cachedPeerCall(ctx, s, s.peerCatalogs, p, key, func(ctx context.Context) ([]sourcedCard, error) {
-			return s.fetchPeerCards(ctx, p, userID, kind, query, sort, filters)
+			return s.fetchPeerCards(ctx, p, userID, kind, scope.libraryKey(), query, sort, filters)
 		})
 	})
 	if err != nil {
@@ -174,13 +178,14 @@ type peerCardPage struct {
 
 // fetchPeerCards reads the whole listing of one peer, with a federated token for the user. It asks for every card
 // in pages of maxPeerPageSize, the pages after the first read in parallel.
-func (s *Server) fetchPeerCards(ctx context.Context, p store.Peer, userID uuid.UUID, kind, query, sort string, filters json.RawMessage) ([]sourcedCard, error) {
+func (s *Server) fetchPeerCards(ctx context.Context, p store.Peer, userID uuid.UUID, kind, library, query, sort string, filters json.RawMessage) ([]sourcedCard, error) {
 	token, err := s.federatedTokenFor(p.ID, userID)
 	if err != nil {
 		return nil, err
 	}
 	fetch := func(ctx context.Context, offset, limit int) (peerCardPage, error) {
 		target := p.Url + "/api/v1/federation/catalog/kinds/" + url.PathEscape(kind) + "/items?" + url.Values{
+			"library": {library},
 			"sort":    {sort},
 			"query":   {query},
 			"filters": {string(filters)},

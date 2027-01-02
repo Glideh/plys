@@ -5,6 +5,7 @@ describe('search scope', () => {
   it('searches the catalog shown, and all of Plys elsewhere', () => {
     expect(isCatalogRoute('kind')).toBe(true)
     expect(isCatalogRoute('library')).toBe(true)
+    expect(isCatalogRoute('peer-library')).toBe(true)
     expect(routeScope('kind', {})).toBe('catalog')
     expect(routeScope('library', { q: 'alien' })).toBe('catalog')
     expect(routeScope('home', {})).toBe('all')

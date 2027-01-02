@@ -4,12 +4,12 @@ import { useI18n } from 'vue-i18n'
 import { Check, CircleQuestionMark, Filter, X } from '@lucide/vue'
 import { catalogApi } from '@/api/catalog'
 import { choiceKeys, choiceValues, filterCount, numberKeys, parseFilters, selectionKeys, serializeFilters, type CatalogFilters, type ChoiceKey, type FilterCategory, type FilterOption, type NumberKey, type SelectionKey } from '@/api/catalogFilters'
-import type { LibraryKind } from '@/api/libraries'
+import type { LibraryKind, LibraryScope } from '@/api/libraries'
 import { useAuthStore } from '@/stores/auth'
 import BaseButton from './BaseButton.vue'
 import CatalogFilterPicker from './CatalogFilterPicker.vue'
 
-const props = defineProps<{ kind: LibraryKind; library?: string }>()
+const props = defineProps<{ kind: LibraryKind; scope?: LibraryScope }>()
 const model = defineModel<CatalogFilters>({ required: true })
 const { t, locale } = useI18n()
 const auth = useAuthStore()
@@ -112,7 +112,7 @@ async function restoreLabels() {
     const selected = model.value[key]
     if (!selected?.length) return
     try {
-      const page = await catalogApi.filterOptions(props.kind, props.library, category(key), '', selected.map(String), locale.value)
+      const page = await catalogApi.filterOptions(props.kind, props.scope, category(key), '', selected.map(String), locale.value)
       remember(category(key), page.options[category(key)] ?? [])
     } catch {}
   }))
@@ -141,7 +141,7 @@ watch(() => serializeFilters(model.value), restoreLabels)
           <button type="button" class="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-white/5" :aria-label="t('common.close')" :title="t('common.close')" @click="open = false"><X class="size-5" aria-hidden="true" /></button>
         </header>
         <div class="grid min-h-0 min-w-0 flex-1 items-start gap-5 overflow-y-auto sm:grid-cols-2 sm:overflow-visible lg:grid-cols-3">
-          <CatalogFilterPicker v-for="key in pickerKeys" :key="key" :kind="kind" :library="library" :category="category(key)" :label="fieldLabel(key)" :model-value="values(key)" @update:model-value="setValues(key, $event)" @options="remember" />
+          <CatalogFilterPicker v-for="key in pickerKeys" :key="key" :kind="kind" :scope="scope" :category="category(key)" :label="fieldLabel(key)" :model-value="values(key)" @update:model-value="setValues(key, $event)" @options="remember" />
           <CatalogFilterPicker
             v-for="key in choiceKeys" :key="key" :label="fieldLabel(key)"
             :static-options="choiceValues[key].map(value => ({ id: value, label: choiceLabel(key, value) }))"
@@ -153,7 +153,7 @@ watch(() => serializeFilters(model.value), restoreLabels)
             <div class="grid grid-cols-2 gap-3">
               <CatalogFilterPicker
                 v-for="key in (['genres', 'excludeGenres'] as const)" :key="key"
-                :kind="kind" :library="library" :category="category(key)" :label="fieldLabel(key)" label-above :model-value="values(key)"
+                :kind="kind" :scope="scope" :category="category(key)" :label="fieldLabel(key)" label-above :model-value="values(key)"
                 :disabled-values="key === 'genres' ? values('excludeGenres') : values('genres')"
                 @update:model-value="setValues(key, $event)" @options="remember"
               />
@@ -175,7 +175,8 @@ watch(() => serializeFilters(model.value), restoreLabels)
         </div>
         <p v-if="validation" class="mt-4 text-sm text-red-300" role="alert">{{ validation }}</p>
         <footer class="mt-4 flex shrink-0 flex-wrap justify-end gap-2 border-t border-white/5 pt-4">
-          <BaseButton v-if="auth.isAdmin" class="mr-auto" :class="{ 'bg-accent-500/15! text-accent-300! ring-1 ring-accent-500': model.unidentified }" :aria-pressed="!!model.unidentified" @click="toggleUnidentified">
+          <!-- A match is fixed on the server holding the title. -->
+          <BaseButton v-if="auth.isAdmin && !scope?.server" class="mr-auto" :class="{ 'bg-accent-500/15! text-accent-300! ring-1 ring-accent-500': model.unidentified }" :aria-pressed="!!model.unidentified" @click="toggleUnidentified">
             <CircleQuestionMark class="size-4" aria-hidden="true" />{{ t('filters.unidentified') }}
           </BaseButton>
           <BaseButton @click="open = false">{{ t('common.cancel') }}</BaseButton>

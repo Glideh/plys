@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { ItemKind, LibraryKind } from './libraries'
+import type { ItemKind, LibraryKind, LibraryScope } from './libraries'
 import { serializeFilters, type CatalogFilters, type FilterCategory, type FilterOptionsPage } from './catalogFilters'
 
 export const itemSorts = ['title', 'year', 'added', 'rating', 'imdbRating', 'watched', 'duration'] as const
@@ -266,7 +266,7 @@ export const catalogApi = {
     for (const [key, value] of Object.entries({ ...params, reverse: params.reverse || undefined, filters: params.filters && serializeFilters(params.filters) })) if (value !== undefined && value !== '') qs.set(key, String(value))
     return api<ItemPage>(`/libraries/${libraryId}/items?${qs}`, { signal })
   },
-  listKind: (kind: LibraryKind, params: { library?: string; query?: string; sort?: ItemSort; reverse?: boolean; offset?: number; limit?: number; filters?: CatalogFilters }, signal?: AbortSignal) => {
+  listKind: (kind: LibraryKind, params: { library?: string; server?: string; query?: string; sort?: ItemSort; reverse?: boolean; offset?: number; limit?: number; filters?: CatalogFilters }, signal?: AbortSignal) => {
     const qs = new URLSearchParams()
     for (const [key, value] of Object.entries({ ...params, reverse: params.reverse || undefined, filters: params.filters && serializeFilters(params.filters) })) if (value !== undefined && value !== '') qs.set(key, String(value))
     return api<ItemPage>(`/kinds/${kind}/items?${qs}`, { signal })
@@ -277,9 +277,10 @@ export const catalogApi = {
     return api<SearchResult>(`/search?${qs}`)
   },
   get: (id: string) => api<ItemDetail>(`/items/${id}`),
-  filterOptions: (kind: LibraryKind, library?: string, category?: FilterCategory, query = '', selected: string[] = [], locale = 'fr') => {
+  filterOptions: (kind: LibraryKind, scope?: LibraryScope, category?: FilterCategory, query = '', selected: string[] = [], locale = 'fr') => {
     const params = new URLSearchParams({ query, locale })
-    if (library) params.set('library', library)
+    if (scope) params.set('library', scope.library)
+    if (scope?.server) params.set('server', scope.server)
     if (category) params.set('category', category)
     if (selected.length) params.set('selected', selected.join(','))
     return api<FilterOptionsPage>(`/kinds/${kind}/filters?${params}`)

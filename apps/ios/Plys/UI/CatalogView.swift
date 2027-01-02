@@ -100,6 +100,7 @@ struct CatalogView: View {
         .background(Plys.surface950)
         .navigationBarTitleDisplayMode(.inline)
         .task { if !catalog.loaded { await catalog.loadMore(model) } }
+        .task { await model.loadKindLibraries(catalog.query.kind) }
         .task(id: search) {
             guard search != catalog.query.query else { return }
             try? await Task.sleep(nanoseconds: 350_000_000)
@@ -141,9 +142,10 @@ struct CatalogView: View {
                     }
                     toolbarButton("arrow.up.arrow.down", sortButtonLabel(L("sort"), sortLabel(catalog.query.sort), reversed: catalog.query.reverse ? L("sort_reversed") : nil),
                                   highlighted: catalog.query.reverse) { sheet = .sort }
-                    let libraries = model.libraries.filter { $0.kind == catalog.query.kind.rawValue }
-                    if libraries.count > 1 {
-                        toolbarButton("square.stack", libraries.first { $0.id == catalog.query.libraryId }?.name ?? L("all_libraries")) { sheet = .library }
+                    let libraries = model.catalogLibraries(catalog.query.kind)
+                    if libraries.count > 1 || catalog.query.libraryId != nil {
+                        toolbarButton("square.stack", libraries.first { $0.id == catalog.query.libraryId }?.label
+                                      ?? L(catalog.query.libraryId == nil ? "all_libraries" : "libraries")) { sheet = .library }
                     }
                 }
                 .padding(.horizontal, Plys.gutter)
@@ -165,10 +167,22 @@ struct CatalogView: View {
     }
 
     private var librarySheet: some View {
-        ChoiceSheet(title: L("libraries")) {
+        let libraries = model.catalogLibraries(catalog.query.kind)
+        // Named by server once a paired one shares some.
+        let grouped = libraries.contains { !$0.local }
+        var servers: [String] = []
+        for library in libraries where !servers.contains(library.serverId) { servers.append(library.serverId) }
+        return ChoiceSheet(title: L("libraries")) {
             ChoiceRow(label: L("all_libraries"), selected: catalog.query.libraryId == nil) { setLibrary(nil) }
-            ForEach(model.libraries.filter { $0.kind == catalog.query.kind.rawValue }) { library in
-                ChoiceRow(label: library.name, selected: library.id == catalog.query.libraryId) { setLibrary(library.id) }
+            ForEach(servers, id: \.self) { server in
+                let shared = libraries.filter { $0.serverId == server }
+                Section {
+                    ForEach(shared) { library in
+                        ChoiceRow(label: library.name, selected: library.id == catalog.query.libraryId) { setLibrary(library) }
+                    }
+                } header: {
+                    if grouped { Text(shared.first?.serverName ?? "") }
+                }
             }
         }
     }
@@ -199,9 +213,10 @@ struct CatalogView: View {
         }
     }
 
-    private func setLibrary(_ id: String?) {
+    private func setLibrary(_ library: KindLibrary?) {
         var query = catalog.query
-        query.libraryId = id
+        query.libraryId = library?.id
+        query.serverId = library?.remoteServerId
         sheet = nil
         Task { await catalog.change(query, model) }
     }

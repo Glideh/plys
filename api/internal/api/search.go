@@ -81,7 +81,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 					ServerID: s.Identity.ID, ServerName: serverName, ServerURL: publicURL, ItemID: c.ID,
 				}})
 			}
-			peerCards, unavailable, err := s.peerKindCards(ctx, p.UserID, kind, raw, "title", noFilters)
+			peerCards, unavailable, err := s.peerKindCards(ctx, libraryScope{}, p.UserID, kind, raw, "title", noFilters)
 			results[i] = kindResult{cards: append(cards, peerCards...), unavailable: unavailable, err: err}
 		}()
 	}

@@ -783,6 +783,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/CatalogFilters"
         - { name: library, in: query, required: false, schema: { type: string, format: uuid }, description: Restrict to one library of this kind }
+        - { name: server, in: query, required: false, schema: { type: string, format: uuid }, description: "Server holding the library, as listed by /kinds/{kind}/libraries; this server when omitted. Requires library. Only that server is asked; it is counted in unavailableServers when it cannot answer, paused included. Older servers ignore it" }
         - name: preferMetadataLanguage
           in: query
           schema: { type: string, pattern: "^[a-z]{2}-[A-Z]{2}$", example: fr-FR }
@@ -854,7 +855,8 @@ paths:
       operationId: listCatalogFilterOptions
       summary: Suggestions from accessible titles with available media, including compatible peers
       parameters:
-        - { name: library, in: query, schema: { type: string, format: uuid }, description: Limit to a local library and do not query peers }
+        - { name: library, in: query, schema: { type: string, format: uuid }, description: "Limit to one library; without server, a local one, and peers are not queried" }
+        - { name: server, in: query, required: false, schema: { type: string, format: uuid }, description: "Server holding the library, as listed by /kinds/{kind}/libraries; this server when omitted. Requires library. Only that server is asked; it is counted in unavailableServers when it cannot answer, paused included. Older servers ignore it" }
         - $ref: "#/components/parameters/FilterCategory"
         - $ref: "#/components/parameters/FilterSearch"
         - $ref: "#/components/parameters/SelectedFilters"
@@ -868,6 +870,67 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /kinds/{kind}/libraries:
+    parameters:
+      - { name: kind, in: path, required: true, schema: { type: string, enum: [movies, series, other] } }
+    get:
+      operationId: listKindLibraries
+      summary: Readable libraries of one kind on this server and on compatible paired servers
+      description: >
+        Local libraries come first, then those of each paired server, by name. Pass the id as library, and serverId as
+        server, to the listings of the kind. A peer too old to list its libraries adds nothing and is not counted as
+        unavailable; neither are paused peers.
+      responses:
+        "200":
+          description: Libraries a catalog can be narrowed to
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, unavailableServers, unavailableServerNames]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, serverId, serverName, local]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        serverId: { type: string, format: uuid }
+                        serverName: { type: string }
+                        local: { type: boolean, description: Held by this server }
+                  unavailableServers: { type: integer }
+                  unavailableServerNames: { type: array, items: { type: string } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /federation/catalog/kinds/{kind}/libraries:
+    parameters:
+      - { name: kind, in: path, required: true, schema: { type: string, enum: [movies, series, other] } }
+    get:
+      operationId: peerKindLibraries
+      summary: Local libraries of one kind that the shadow user named by a compatible peer's federated token can read
+      responses:
+        "200":
+          description: Local libraries only, by name
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+
   /federation/catalog/kinds/{kind}/items:
     parameters:
       - { name: kind, in: path, required: true, schema: { type: string, enum: [movies, series, other] } }
@@ -878,6 +941,7 @@ paths:
         Serves pages of up to 20000 entries, so that a peer reads a whole catalog in one call. The origin keeps the merged answer for a short time (90 s) and pages through it.
       parameters:
         - $ref: "#/components/parameters/CatalogFilters"
+        - { name: library, in: query, required: false, schema: { type: string, format: uuid }, description: Restrict to one local library; one the user cannot read lists nothing }
         - { name: query, in: query, required: false, schema: { type: string }, description: Substring of the title or original title, ignoring case and accents }
         - { name: sort, in: query, required: false, schema: { type: string, enum: [title, year, added, rating, imdbRating, watched, release, duration], default: title }, description: "rating: TMDB rating; imdbRating: IMDb public rating, unrated last; watched: most recently played first (the title or an episode), never played last. Origins ask for title order and sort the merged entries themselves" }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
@@ -917,6 +981,7 @@ paths:
       operationId: peerCatalogFilterOptions
       summary: Local suggestions for the shadow user named by a compatible peer's federated token
       parameters:
+        - { name: library, in: query, schema: { type: string, format: uuid }, description: Limit to one local library; one the user cannot read suggests nothing }
         - $ref: "#/components/parameters/FilterCategory"
         - $ref: "#/components/parameters/FilterSearch"
         - $ref: "#/components/parameters/SelectedFilters"

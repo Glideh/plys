@@ -47,6 +47,18 @@ data class Library(val id: String, val name: String, val kind: String, val pinne
 @Serializable
 data class LibraryList(val items: List<Library>)
 
+/** A library to narrow a catalog to, on the user's server ([local]) or a paired one. */
+@Serializable
+data class KindLibrary(val id: String, val name: String, val serverId: String = "", val serverName: String = "", val local: Boolean = true) {
+    /** The server to name in a query: none for a library of the user's own server. */
+    val remoteServerId: String? get() = serverId.takeUnless { local }
+    /** The name alone for a local library; paired servers may use the same names. */
+    val label: String get() = if (local) name else "$name · $serverName"
+}
+
+@Serializable
+data class KindLibraryList(val items: List<KindLibrary>)
+
 @Serializable
 data class ItemCard(
     val id: String,
@@ -162,6 +174,8 @@ data class CatalogFilters(
 @Serializable
 data class CatalogQuery(
     val kind: CatalogKind, val libraryId: String? = null,
+    /** The paired server holding the library; null when it is on the user's own server. */
+    val serverId: String? = null,
     val query: String = "", val sort: String = "title",
     /** Reverses the default order of [sort]; kept when another sort is chosen. */
     val reverse: Boolean = false,

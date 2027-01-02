@@ -6,6 +6,14 @@ SELECT EXISTS (
            OR EXISTS (SELECT 1 FROM library_access a WHERE a.library_id = l.id AND a.user_id = @user_id))
 );
 
+-- name: ListKindLibraries :many
+-- Libraries of one kind readable by the caller.
+SELECT l.id, l.name FROM libraries l
+WHERE l.kind = @kind
+  AND (@is_admin::bool OR NOT l.restricted
+       OR EXISTS (SELECT 1 FROM library_access a WHERE a.library_id = l.id AND a.user_id = @user_id))
+ORDER BY lower(l.name), l.id;
+
 -- name: ListLibraryAccess :many
 SELECT library_id, user_id FROM library_access;
 

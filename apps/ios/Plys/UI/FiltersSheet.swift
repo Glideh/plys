@@ -163,9 +163,9 @@ private struct FilterPicker: View {
         // Servers released before pt-BR support reject that locale: fall back to English names.
         func fetch(_ term: String, _ selection: [String]) async throws -> FilterOptions {
             do {
-                return try await model.api.filterOptions(kind: query.kind, category: apiCategory, query: term, library: query.libraryId, selected: selection, locale: locale)
+                return try await model.api.filterOptions(kind: query.kind, category: apiCategory, query: term, library: query.libraryId, server: query.serverId, selected: selection, locale: locale)
             } catch where locale == "pt-BR" {
-                return try await model.api.filterOptions(kind: query.kind, category: apiCategory, query: term, library: query.libraryId, selected: selection, locale: "en")
+                return try await model.api.filterOptions(kind: query.kind, category: apiCategory, query: term, library: query.libraryId, server: query.serverId, selected: selection, locale: "en")
             }
         }
         do {

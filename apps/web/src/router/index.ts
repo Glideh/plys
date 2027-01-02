@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { libraryKinds, type LibraryKind } from '@/api/libraries'
 import { safeRedirect } from './redirect'
@@ -10,6 +10,8 @@ declare module 'vue-router' {
     admin?: boolean
   }
 }
+
+const knownKind = (to: RouteLocationNormalized) => (libraryKinds.includes(to.params.kind as LibraryKind) ? true : { name: 'home' })
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -32,7 +34,15 @@ export const router = createRouter({
           name: 'kind',
           component: () => import('@/views/KindView.vue'),
           props: true,
-          beforeEnter: (to) => (libraryKinds.includes(to.params.kind as LibraryKind) ? true : { name: 'home' }),
+          beforeEnter: knownKind,
+        },
+        {
+          // A library of a paired server; the local ones have their own page.
+          path: 'kinds/:kind/servers/:server/libraries/:library',
+          name: 'peer-library',
+          component: () => import('@/views/KindView.vue'),
+          props: true,
+          beforeEnter: knownKind,
         },
         { path: 'watchlist', name: 'watchlist', component: () => import('@/views/WatchlistView.vue') },
         { path: 'items/:id', name: 'item', component: () => import('@/views/ItemView.vue'), props: true },

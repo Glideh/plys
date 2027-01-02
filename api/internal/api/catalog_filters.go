@@ -92,34 +92,43 @@ func (s *Server) catalogFilterOptions(w http.ResponseWriter, r *http.Request, fe
 		}
 		isAdmin = false
 	}
-	var libraryID *uuid.UUID
-	if raw := r.URL.Query().Get("library"); raw != "" {
-		parsed, err := uuid.Parse(raw)
-		if err != nil || federated {
-			httpx.Error(w, http.StatusBadRequest, "validation", "invalid library")
+	var scope libraryScope
+	var ok bool
+	if federated {
+		// The query applies the access rules of the shadow user: a library it cannot read suggests nothing.
+		if scope.libraryID, ok = libraryParam(w, r); !ok {
 			return
 		}
-		allowed, err := s.canAccessLibrary(r, parsed)
-		if err != nil {
-			httpx.InternalError(w, r, err)
+	} else {
+		if scope, ok = s.parseLibraryScope(w, r); !ok {
 			return
 		}
-		if !allowed {
-			httpx.Error(w, http.StatusNotFound, "not_found", "library not found")
-			return
+		if scope.peer == nil && scope.libraryID != nil {
+			allowed, err := s.canAccessLibrary(r, *scope.libraryID)
+			if err != nil {
+				httpx.InternalError(w, r, err)
+				return
+			}
+			if !allowed {
+				httpx.Error(w, http.StatusNotFound, "not_found", "library not found")
+				return
+			}
 		}
-		libraryID = &parsed
 	}
 	pattern := ""
 	if query != "" {
 		pattern = "%" + likeEscaper.Replace(query) + "%"
 	}
-	rows, err := s.q.ListCatalogFilterOptions(r.Context(), store.ListCatalogFilterOptionsParams{
-		Kind: kind, LibraryID: libraryID, UserID: userID, IsAdmin: isAdmin, Category: category, Query: pattern, Selected: selected,
-	})
-	if err != nil {
-		httpx.InternalError(w, r, err)
-		return
+	var rows []store.ListCatalogFilterOptionsRow
+	if scope.peer == nil {
+		var err error
+		rows, err = s.q.ListCatalogFilterOptions(r.Context(), store.ListCatalogFilterOptionsParams{
+			Kind: kind, LibraryID: scope.libraryID, UserID: userID, IsAdmin: isAdmin, Category: category, Query: pattern, Selected: selected,
+		})
+		if err != nil {
+			httpx.InternalError(w, r, err)
+			return
+		}
 	}
 	response := catalogOptionsResponse{Options: make(map[string][]metadata.FilterOption), UnavailableServerNames: []string{}}
 	for _, row := range rows {
@@ -129,11 +138,11 @@ func (s *Server) catalogFilterOptions(w http.ResponseWriter, r *http.Request, fe
 		}
 		response.Options[row.Category] = append(response.Options[row.Category], metadata.FilterOption{ID: row.ID, Label: label})
 	}
-	if !federated && libraryID == nil {
-		results, unavailable, err := fanOutPeers(r.Context(), s, "filter options", func(ctx context.Context, peer store.Peer) (catalogOptionsResponse, error) {
-			key := strings.Join([]string{userID.String(), kind, category, query, strings.Join(selected, ","), locale}, "\x00")
+	if !federated && scope.asksPeers() {
+		results, unavailable, err := fanOutScope(r.Context(), s, scope, "filter options", func(ctx context.Context, peer store.Peer) (catalogOptionsResponse, error) {
+			key := strings.Join([]string{userID.String(), kind, scope.libraryKey(), category, query, strings.Join(selected, ","), locale}, "\x00")
 			return cachedPeerCall(ctx, s, s.peerFilters, peer, key, func(ctx context.Context) (catalogOptionsResponse, error) {
-				return s.peerFilterOptions(ctx, peer, userID, kind, category, query, selected, locale)
+				return s.peerFilterOptions(ctx, peer, userID, kind, scope.libraryKey(), category, query, selected, locale)
 			})
 		})
 		if err != nil {
@@ -211,13 +220,13 @@ func localizedFilterLabel(category, id, stored, locale string) string {
 }
 
 // peerFilterOptions reads the filter suggestions of one peer for the user; callers go through callPeer.
-func (s *Server) peerFilterOptions(ctx context.Context, peer store.Peer, userID uuid.UUID, kind, category, query string, selected []string, locale string) (catalogOptionsResponse, error) {
+func (s *Server) peerFilterOptions(ctx context.Context, peer store.Peer, userID uuid.UUID, kind, library, category, query string, selected []string, locale string) (catalogOptionsResponse, error) {
 	var response catalogOptionsResponse
 	token, err := s.federatedTokenFor(peer.ID, userID)
 	if err != nil {
 		return response, err
 	}
-	target := peer.Url + "/api/v1/federation/catalog/kinds/" + kind + "/filters?" + url.Values{"category": {category}, "query": {query}, "selected": {strings.Join(selected, ",")}, "locale": {locale}}.Encode()
+	target := peer.Url + "/api/v1/federation/catalog/kinds/" + kind + "/filters?" + url.Values{"library": {library}, "category": {category}, "query": {query}, "selected": {strings.Join(selected, ",")}, "locale": {locale}}.Encode()
 	err = s.getPeerCatalog(ctx, target, token, &response)
 	return response, err
 }

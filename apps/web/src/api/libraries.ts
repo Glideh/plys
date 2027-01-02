@@ -25,6 +25,22 @@ export interface Library {
   createdAt: string
 }
 
+/** A library of one kind as a catalog filter, on this server or a paired one. */
+export interface KindLibrary {
+  id: string
+  name: string
+  serverId: string
+  serverName: string
+  /** Set for the libraries of the user's own server. */
+  local: boolean
+}
+
+/** One library to narrow a catalog to; `server` is the paired server holding it, absent for a local library. */
+export interface LibraryScope {
+  library: string
+  server?: string
+}
+
 export interface ScanStatus {
   libraryId: string
   state: 'queued' | 'running' | 'done' | 'failed'
@@ -77,6 +93,8 @@ export const librariesApi = {
   ) =>
     api<Library>(`/libraries/${id}`, { method: 'PATCH', body }),
   get: (id: string) => api<Library>(`/libraries/${id}`),
+  /** The libraries of one kind on every server: local ones first, then those of each paired server. */
+  ofKind: (kind: LibraryKind) => api<{ items: KindLibrary[] }>(`/kinds/${kind}/libraries`).then((r) => r.items),
   setPinned: (id: string, pinned: boolean) => api<void>(`/libraries/${id}/pin`, { method: pinned ? 'PUT' : 'DELETE' }),
   remove: (id: string) => api<void>(`/libraries/${id}`, { method: 'DELETE' }),
   browse: (path: string | null) =>

@@ -187,6 +187,7 @@ export default {
     episodeCount: '{n} épisode | {n} épisodes',
     libraryFilter: 'Bibliothèque',
     allLibraries: 'Toutes les bibliothèques',
+    libraryUnavailable: 'Bibliothèque indisponible',
     unidentified: 'Non identifié',
     download: 'Télécharger le fichier',
     fixMatch: 'Corriger l’identification',

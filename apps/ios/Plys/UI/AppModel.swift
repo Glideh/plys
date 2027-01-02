@@ -30,6 +30,8 @@ final class AppModel {
     /// The signed-in user, whose avatar opens the menu.
     var user: User?
     var libraries: [Library] = []
+    /// Libraries offered by the catalog of each kind, those of the paired servers included.
+    private(set) var kindLibraries: [CatalogKind: [KindLibrary]] = [:]
     var catalogCounts: [CatalogKind: CatalogCount] = [:]
     /// Latest additions of each kind, shown on the home screen.
     var recent: [CatalogKind: [ItemCard]] = [:]
@@ -97,6 +99,7 @@ final class AppModel {
 
     private func resetForSignIn() {
         libraries = []
+        kindLibraries = [:]
         catalogCounts = [:]
         recent = [:]
         libraryLatest = [:]
@@ -131,6 +134,15 @@ final class AppModel {
                 await loadLibraryLatest(library)
             }
         }
+    }
+
+    /// Without an answer (older server, network), the catalog offers the libraries of the user's own server.
+    func loadKindLibraries(_ kind: CatalogKind) async {
+        if let loaded = try? await api.kindLibraries(kind), !Task.isCancelled { kindLibraries[kind] = loaded }
+    }
+
+    func catalogLibraries(_ kind: CatalogKind) -> [KindLibrary] {
+        kindLibraries[kind] ?? libraries.filter { $0.kind == kind.rawValue }.map { KindLibrary(id: $0.id, name: $0.name) }
     }
 
     /// The pictures of the libraries page, which shows them all.

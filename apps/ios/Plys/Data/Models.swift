@@ -120,6 +120,24 @@ struct LibraryList: Decodable {
     var items: [Library]
 }
 
+/// A library to narrow a catalog to, on the user's server (`local`) or a paired one.
+struct KindLibrary: Decodable, Equatable, Hashable, Identifiable {
+    var id: String
+    var name: String
+    var serverId: String = ""
+    var serverName: String = ""
+    var local: Bool = true
+
+    /// The server to name in a query: none for a library of the user's own server.
+    var remoteServerId: String? { local ? nil : serverId }
+    /// The name alone for a local library; paired servers may use the same names.
+    var label: String { local ? name : "\(name) · \(serverName)" }
+}
+
+struct KindLibraryList: Decodable {
+    var items: [KindLibrary]
+}
+
 enum CatalogKind: String, Codable, CaseIterable, Hashable, Identifiable {
     case movies, series, other
     var id: String { rawValue }
@@ -486,6 +504,8 @@ struct CatalogFilters: Codable, Equatable, Hashable {
 struct CatalogQuery: Codable, Equatable, Hashable {
     var kind: CatalogKind
     var libraryId: String? = nil
+    /// The paired server holding the library; nil when it is on the user's own server.
+    var serverId: String? = nil
     var query: String = ""
     var sort: String = "title"
     /// Reverses the default order of `sort`; kept when another sort is chosen.

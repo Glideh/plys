@@ -530,6 +530,23 @@ class PlysApiTest {
         assertEquals("Bearer access-1", request.getHeader("Authorization"))
     }
 
+    @Test fun `a library of a paired server is listed and queried with its server`() = runBlocking {
+        login()
+        json("""{"items":[{"id":"films","name":"Films","serverId":"origin","serverName":"Home","local":true},{"id":"remote","name":"Films","serverId":"peer","serverName":"Friend","local":false}],"unavailableServers":0,"unavailableServerNames":[]}""")
+        val (local, remote) = api.kindLibraries(CatalogKind.MOVIES)
+        assertEquals("/api/v1/kinds/movies/libraries", server.takeRequest().requestUrl?.encodedPath)
+        assertEquals("Films" to null, local.label to local.remoteServerId)
+        assertEquals("Films · Friend" to "peer", remote.label to remote.remoteServerId)
+        json("""{"id":"origin"}""")
+        json("""{"items":[],"total":0,"offset":0,"limit":40}""")
+        api.catalog(CatalogQuery(CatalogKind.MOVIES, libraryId = remote.id, serverId = remote.remoteServerId))
+        server.takeRequest()
+        server.takeRequest().requestUrl.let { assertEquals("remote" to "peer", it?.queryParameter("library") to it?.queryParameter("server")) }
+        json("""{"options":{}}""")
+        api.filterOptions(CatalogKind.MOVIES, "genres", "", remote.id, emptyList(), "fr", remote.remoteServerId)
+        server.takeRequest().requestUrl.let { assertEquals("remote" to "peer", it?.queryParameter("library") to it?.queryParameter("server")) }
+    }
+
     @Test fun `global search trims the query, normalizes local sources and skips unknown kinds`() = runBlocking {
         login()
         json("""{"id":"origin"}""")
