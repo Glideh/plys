@@ -124,11 +124,10 @@ fun DetailScreen(screen: Screen.Detail, model: CatalogViewModel) {
                                 if (item.canWatchlist) Action(if (item.inWatchlist) R.string.remove_from_watchlist else R.string.add_to_watchlist, iconOnly = true) { model.toggleWatchlist() }
                                 item.next?.let { next -> Action(R.string.next_episode, iconOnly = true) { model.openItem(next.id, source) } }
                             }
+                            // Beside the poster, not below it: a short synopsis would leave a gap down to the poster's bottom.
+                            PlaybackSelectionControls(screen, model)
                         }
                     }
-                } }
-                item("tracks") { CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalScroll) {
-                    Box(Modifier.fillMaxWidth().padding(start = 172.dp + 32.dp).then(showTop)) { PlaybackSelectionControls(screen, model) }
                 } }
                 if (item.children.isNotEmpty()) item("children") {
                     ChildrenRow(item, model, source, focusFirst = !canPlay)
@@ -186,8 +185,10 @@ private fun isCurrent(card: ItemCard, itemId: String) = card.id == itemId || car
 /** The backdrop, faded towards the left where the text is and towards the bottom where the rows scroll. */
 @Composable
 private fun Backdrop(path: String?, model: CatalogViewModel, screen: Screen.Detail) {
+    // Without a picture, the fades would only darken the glow behind the screens.
+    if (path == null) return
     Box(Modifier.fillMaxSize()) {
-        if (path != null) AsyncImage(model = model.api.posterUrl(path, screen.source), contentDescription = null,
+        AsyncImage(model = model.api.posterUrl(path, screen.source), contentDescription = null,
             modifier = Modifier.fillMaxWidth().fillMaxHeight(0.85f).align(Alignment.TopEnd).alpha(0.5f), contentScale = ContentScale.Crop)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Plys.Surface950, 0.35f to Plys.Surface950.copy(alpha = 0.85f), 1f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 0.85f to Plys.Surface950)))

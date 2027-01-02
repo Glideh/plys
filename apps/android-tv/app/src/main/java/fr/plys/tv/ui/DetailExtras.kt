@@ -230,7 +230,7 @@ fun PlaybackSelectionControls(screen: Screen.Detail, model: CatalogViewModel) {
     // Once one line holds a button, every line takes its height so the values line up; without any, the lines are compact.
     val selectable = servers.isNotEmpty() || choices.size > 1 || audio.size > 1 || subtitles.isNotEmpty() || downloaded.isNotEmpty()
     val none = stringResource(R.string.none)
-    Column(Modifier.fillMaxWidth().padding(FocusGutter), verticalArrangement = Arrangement.spacedBy(if (selectable) 8.dp else 4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = FocusGutter), verticalArrangement = Arrangement.spacedBy(if (selectable) 8.dp else 4.dp)) {
         SelectionLine(stringResource(R.string.version), if (version == null) serverName else versionChoiceLabel(current ?: VersionChoice(TitleCopy(screen.source, item), version)),
             selectable, onClick = if (choices.size + servers.size > 1 || (version == null && servers.isNotEmpty())) ({ menu = "version" }) else null)
         if (version != null) {

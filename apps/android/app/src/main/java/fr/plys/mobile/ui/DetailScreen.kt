@@ -191,8 +191,10 @@ private fun isCurrent(card: ItemCard, itemId: String) = card.id == itemId || car
  */
 @Composable
 private fun Backdrop(path: String?, model: CatalogViewModel, screen: Screen.Detail, height: Dp, wide: Boolean, modifier: Modifier = Modifier) {
+    // Without a picture, the fades would only darken the glow behind the screens.
+    if (path == null) return
     Box(modifier.fillMaxWidth().height(height)) {
-        if (path != null) AsyncImage(model = model.api.posterUrl(path, screen.source), contentDescription = null,
+        AsyncImage(model = model.api.posterUrl(path, screen.source), contentDescription = null,
             modifier = Modifier.fillMaxSize().alpha(if (wide) 0.5f else 0.75f), contentScale = ContentScale.Crop)
         if (wide) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Plys.Surface950, 0.35f to Plys.Surface950.copy(alpha = 0.85f), 1f to Color.Transparent)))
         // Darkens the status bar's icons' background and fades into the page below.

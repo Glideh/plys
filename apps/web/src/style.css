@@ -43,9 +43,10 @@
     line-height: 1.6;
     font-optical-sizing: auto;
     @apply bg-surface-950 text-slate-200 antialiased;
+    /* Opaque colours: a translucent glow is rounded twice, once on its own and once over the background, which shows as rings. */
     background-image:
       url('/brand-mosaic.svg'),
-      radial-gradient(circle farthest-corner at center, color-mix(in oklch, var(--color-accent-600) 15%, transparent), transparent);
+      radial-gradient(circle farthest-corner at center in srgb, color-mix(in srgb, var(--color-accent-600) 15%, var(--color-surface-950)), var(--color-surface-950));
     background-attachment: fixed;
   }
 

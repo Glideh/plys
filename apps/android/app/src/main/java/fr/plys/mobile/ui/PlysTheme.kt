@@ -1,5 +1,6 @@
 package fr.plys.mobile.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -7,6 +8,11 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.drawWithCache
@@ -20,7 +26,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -35,6 +44,9 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import fr.plys.mobile.R
 import kotlin.math.hypot
+import kotlin.math.sqrt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Width of the focus ring that buttons, cards and chips share. Focus is shown by this accent ring (white on a
@@ -105,6 +117,49 @@ private fun CacheDrawScope.brandMosaic(mark: ImageBitmap): Brush {
     return ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated))
 }
 
+/** Strength of the accent glow at the centre of the screens, like the web's. */
+private const val GlowAlpha = 0.15f
+
+/** Thresholds of an 8x8 Bayer matrix, between 0 and 1. */
+private val ditherThresholds = FloatArray(64) { index ->
+    val x = index and 7
+    val y = index shr 3
+    var rank = 0
+    for (bit in 0..2) rank = (rank shl 2) or ((((x xor y) shr bit) and 1) shl 1) or ((y shr bit) and 1)
+    (rank + 0.5f) / 64
+}
+
+/**
+ * The glow behind the screens as an opaque picture. It spans a dozen dark levels over the whole screen and Android does not
+ * dither gradients, which showed as bands: here each pixel takes one of its two nearest levels, like in a browser.
+ */
+private fun ditheredGlow(size: IntSize): ImageBitmap {
+    val (width, height) = size
+    val from = Plys.Surface950.toArgb()
+    val to = Plys.Accent600.toArgb()
+    val radius = hypot(width.toFloat(), height.toFloat()) / 2
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    bitmap.setHasAlpha(false)
+    val row = IntArray(width)
+    for (y in 0 until height) {
+        val dy = y + 0.5f - height / 2f
+        for (x in 0 until width) {
+            val dx = x + 0.5f - width / 2f
+            val glow = GlowAlpha * (1 - sqrt(dx * dx + dy * dy) / radius)
+            val threshold = ditherThresholds[((y and 7) shl 3) or (x and 7)]
+            var pixel = 0xFF
+            for (shift in 16 downTo 0 step 8) {
+                val start = (from shr shift) and 0xFF
+                val end = (to shr shift) and 0xFF
+                pixel = (pixel shl 8) or (start + (end - start) * glow + threshold).toInt()
+            }
+            row[x] = pixel
+        }
+        bitmap.setPixels(row, 0, width, 0, y, width, 1)
+    }
+    return bitmap.asImageBitmap()
+}
+
 @Composable
 fun PlysTheme(content: @Composable () -> Unit) {
     val base = androidx.compose.material3.Typography()
@@ -131,15 +186,21 @@ fun PlysTheme(content: @Composable () -> Unit) {
     ) {
         Surface(color = Plys.Surface950, contentColor = Plys.Text) {
             val mark = ImageBitmap.imageResource(R.drawable.brand_mark)
-            Box(Modifier.fillMaxSize().drawWithCache {
+            var screen by remember { mutableStateOf(IntSize.Zero) }
+            val picture by produceState<ImageBitmap?>(null, screen) {
+                if (screen.width > 0 && screen.height > 0) value = withContext(Dispatchers.Default) { ditheredGlow(screen) }
+            }
+            Box(Modifier.fillMaxSize().onSizeChanged { screen = it }.drawWithCache {
+                // Stands in for the picture while it is computed.
                 val glow = Brush.radialGradient(
-                    colors = listOf(Plys.Accent600.copy(alpha = 0.15f), Plys.Accent600.copy(alpha = 0f)),
+                    colors = listOf(Plys.Accent600.copy(alpha = GlowAlpha), Plys.Accent600.copy(alpha = 0f)),
                     radius = hypot(size.width, size.height) / 2f,
                 )
                 val mosaic = brandMosaic(mark)
                 onDrawBehind {
-                    drawRect(glow)
-                    drawRect(mosaic, alpha = 0.04f)
+                    val dithered = picture?.takeIf { it.width == size.width.toInt() && it.height == size.height.toInt() }
+                    if (dithered != null) drawImage(dithered) else drawRect(glow)
+                    drawRect(mosaic, alpha = 0.02f)
                 }
             }) {
                 CompositionLocalProvider(

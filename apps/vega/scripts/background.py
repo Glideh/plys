@@ -9,7 +9,7 @@ from PIL import Image
 W, H = 1920, 1080
 SURFACE_950 = np.array([0x10, 0x14, 0x1B], dtype=np.float64)
 ACCENT_600 = np.array([0x3D, 0x94, 0xBA], dtype=np.float64)
-GLOW, WATERMARK = 0.15, 0.04
+GLOW, WATERMARK = 0.15, 0.02
 CELL, MARK = 88, 44
 
 y, x = np.mgrid[0:H, 0:W] + 0.5
@@ -23,4 +23,11 @@ for start in (0, CELL):
 rows, columns = -(-H // tile.height), -(-W // tile.width)
 watermark = WATERMARK * np.tile(np.asarray(tile) / 255, (rows, columns))[:H, :W, None]
 picture = picture * (1 - watermark) + 255 * watermark
-Image.fromarray(np.round(picture).astype(np.uint8), "RGB").save("src/images/background.png", optimize=True)
+
+# The glow spans a dozen dark levels over the whole screen, which shows as bands once rounded: each pixel takes one of its two
+# nearest levels instead, through an 8x8 Bayer matrix.
+bayer = np.zeros((1, 1))
+for _ in range(3):
+    bayer = np.block([[4 * bayer, 4 * bayer + 2], [4 * bayer + 3, 4 * bayer + 1]])
+threshold = np.tile((bayer + 0.5) / 64, (H // 8, W // 8))[..., None]
+Image.fromarray(np.floor(picture + threshold).astype(np.uint8), "RGB").save("src/images/background.png", optimize=True)
