@@ -17,6 +17,8 @@ services:
     environment:
       DATABASE_URL: postgres://plys:plys@db:5432/plys?sslmode=disable
       COOKIE_SECURE: "false"
+      # Time between periodic scans of the libraries, with its unit (30m, 1h, 6h); 0 disables them.
+      SCAN_INTERVAL: 6h
     volumes:
       # The videos, must be mounted from this /media path.
       - /path/to/the/videos:/media:ro

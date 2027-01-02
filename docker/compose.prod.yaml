@@ -31,6 +31,8 @@ services:
       PLYS_FEDERATION_REQUIRE_HTTPS: ${PLYS_FEDERATION_REQUIRE_HTTPS:-true}
       # How many videos may be converted at the same time.
       MAX_TRANSCODES: ${MAX_TRANSCODES:-2}
+      # Time between periodic scans of the libraries, with its unit (30m, 1h, 6h); 0 disables them.
+      SCAN_INTERVAL: ${SCAN_INTERVAL:-6h}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       # Proxies allowed to set X-Forwarded-For (CIDRs, comma-separated); empty means the compose network.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}

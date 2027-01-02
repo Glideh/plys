@@ -50,6 +50,8 @@ services:
     environment:
       DATABASE_URL: postgres://plys:plys@db:5432/plys?sslmode=disable
       COOKIE_SECURE: "false"
+      # Time between periodic scans of the libraries, with its unit (30m, 1h, 6h); 0 disables them.
+      SCAN_INTERVAL: 6h
     volumes:
       # The videos, must be mounted from this /media path.
       - /path/to/the/videos:/media:ro
@@ -114,6 +116,8 @@ services:
       PLYS_FEDERATION_REQUIRE_HTTPS: ${PLYS_FEDERATION_REQUIRE_HTTPS:-true}
       # How many videos may be converted at the same time.
       MAX_TRANSCODES: ${MAX_TRANSCODES:-2}
+      # Time between periodic scans of the libraries, with its unit (30m, 1h, 6h); 0 disables them.
+      SCAN_INTERVAL: ${SCAN_INTERVAL:-6h}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       # Proxies allowed to set X-Forwarded-For (CIDRs, comma-separated); empty means the compose network.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
@@ -213,6 +217,7 @@ Set these in `.env` when needed (complete installation):
 | `PLYS_FEDERATION_REQUIRE_HTTPS` | `true` | Refuses paired servers whose public URL is not `https://`; set `false` only for pairing over plain http on a trusted network |
 | `PLYS_VERSION` | `latest` | Image version, e.g. `1.1.2` to stay on a release |
 | `MAX_TRANSCODES` | `2` | Videos converted at the same time |
+| `SCAN_INTERVAL` | `6h` | Time between periodic scans of every library, counted from the start of the API, with its unit (`30m`, `1h`); `0` disables them. Each scan goes through all the folders, so a short interval can keep disks awake |
 | `RENDER_GID` | | Group of the GPU render node, for hardware transcoding (see the comment in the compose file) |
 | `TRUSTED_PROXIES` | compose network | Proxies allowed to set `X-Forwarded-For`, as comma-separated CIDRs or addresses (`none` trusts none) |
 | `PLYS_UPDATE_CHECK` | `true` | Checks GitHub once a day for a newer release and shows it in the footer of the web interface; `false` disables it |
