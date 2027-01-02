@@ -186,6 +186,13 @@ duration, with icons for audio and video transcoding and whether FFmpeg kept up 
 
 Files are easiest to recognize when named like `Movie Title (2020).mkv` and `Series Name/Season 01/Series Name S01E02.mkv`. A wrong match can be fixed from the title's page.
 
+### New files
+
+- **On a disk of the server**, the folders are watched: a library is scanned once its videos have stopped changing for a minute.
+- **On a network share** (Samba, NFS) mounted on the server, files added by other machines cannot be noticed: they appear at the next periodic scan, every 6 hours by default. Set a shorter `SCAN_INTERVAL`, such as `30m` or `1h`, or start a scan in *Administration → Libraries*. The same goes for FUSE mounts (mergerfs, rclone) when files are added without going through the mount, and for Docker Desktop on Windows and macOS.
+
+Files added while Plys is stopped also wait for the next scan. If the API logs `too many folders to watch them all`, raise `fs.inotify.max_user_watches` on the host.
+
 ### Updating
 
 ```sh
@@ -217,7 +224,7 @@ Set these in `.env` when needed (complete installation):
 | `PLYS_FEDERATION_REQUIRE_HTTPS` | `true` | Refuses paired servers whose public URL is not `https://`; set `false` only for pairing over plain http on a trusted network |
 | `PLYS_VERSION` | `latest` | Image version, e.g. `1.1.2` to stay on a release |
 | `MAX_TRANSCODES` | `2` | Videos converted at the same time |
-| `SCAN_INTERVAL` | `6h` | Time between periodic scans of every library, counted from the start of the API, with its unit (`30m`, `1h`); `0` disables them. Each scan goes through all the folders, so a short interval can keep disks awake |
+| `SCAN_INTERVAL` | `6h` | Time between periodic scans of every library, counted from the start of the API, with its unit (`30m`, `1h`); `0` disables them. Each scan goes through all the folders, so a short interval can keep disks awake (see [New files](#new-files)) |
 | `RENDER_GID` | | Group of the GPU render node, for hardware transcoding (see the comment in the compose file) |
 | `TRUSTED_PROXIES` | compose network | Proxies allowed to set `X-Forwarded-For`, as comma-separated CIDRs or addresses (`none` trusts none) |
 | `PLYS_UPDATE_CHECK` | `true` | Checks GitHub once a day for a newer release and shows it in the footer of the web interface; `false` disables it |

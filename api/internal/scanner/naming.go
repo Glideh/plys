@@ -59,6 +59,11 @@ func isVideo(name string) bool {
 	return videoExtensions[strings.ToLower(filepath.Ext(name))] && !sampleRe.MatchString(stem(name))
 }
 
+// isVideoFile also leaves out hidden files, such as the "._" ones of macOS.
+func isVideoFile(name string) bool {
+	return !strings.HasPrefix(name, ".") && isVideo(name)
+}
+
 func isIgnoredDir(name string) bool {
 	return strings.HasPrefix(name, ".") || ignoredDirs[strings.ToLower(name)]
 }

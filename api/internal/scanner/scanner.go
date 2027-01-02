@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -68,22 +67,28 @@ type Scanner struct {
 	prober   Prober
 	enricher Enricher
 	interval time.Duration
+	watch    *watcher
 
 	mu       sync.Mutex
 	statuses map[uuid.UUID]*Status
-	queue    chan uuid.UUID
+	// again holds the libraries whose files changed during their scan: it may have missed the change.
+	again map[uuid.UUID]bool
+	queue chan uuid.UUID
 }
 
 func New(pool *pgxpool.Pool, prober Prober, enricher Enricher, interval time.Duration) *Scanner {
-	return &Scanner{
+	s := &Scanner{
 		pool:     pool,
 		q:        store.New(pool),
 		prober:   prober,
 		enricher: enricher,
 		interval: interval,
 		statuses: map[uuid.UUID]*Status{},
+		again:    map[uuid.UUID]bool{},
 		queue:    make(chan uuid.UUID, queueSize),
 	}
+	s.watch = newWatcher(s.filesChanged)
+	return s
 }
 
 // Enqueue schedules a scan unless one is already queued or running for this library.
@@ -104,6 +109,27 @@ func (s *Scanner) Enqueue(id uuid.UUID) Status {
 	return *st
 }
 
+// filesChanged schedules a scan of a library whose files changed, after the current one if it is being scanned.
+func (s *Scanner) filesChanged(id uuid.UUID) {
+	s.mu.Lock()
+	if st := s.statuses[id]; st != nil && st.State == StateRunning {
+		s.again[id] = true
+		s.mu.Unlock()
+		return
+	}
+	s.mu.Unlock()
+	slog.Info("library files changed", "library_id", id)
+	s.Enqueue(id)
+}
+
+func (s *Scanner) takeAgain(id uuid.UUID) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	again := s.again[id]
+	delete(s.again, id)
+	return again
+}
+
 func (s *Scanner) Statuses() []Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -115,13 +141,21 @@ func (s *Scanner) Statuses() []Status {
 }
 
 func (s *Scanner) Forget(id uuid.UUID) {
+	s.watch.setRoots(id, nil)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.statuses, id)
+	delete(s.again, id)
 }
 
-// Run processes the queue and, when an interval is set, rescans every library periodically.
+// Run processes the queue, scans the libraries whose local folders change and, when an interval is set,
+// rescans every library periodically.
 func (s *Scanner) Run(ctx context.Context) {
+	if paths, err := s.q.ListAllLibraryPaths(ctx); err != nil {
+		slog.Error("list library folders to watch", "err", err)
+	} else {
+		s.watch.start(ctx, paths)
+	}
 	var tick <-chan time.Time
 	if s.interval > 0 {
 		t := time.NewTicker(s.interval)
@@ -137,6 +171,9 @@ func (s *Scanner) Run(ctx context.Context) {
 		case id := <-s.queue:
 			if err := s.ScanLibrary(ctx, id); err != nil && ctx.Err() == nil {
 				slog.Error("library scan failed", "library_id", id, "err", err)
+			}
+			if s.takeAgain(id) {
+				s.Enqueue(id)
 			}
 		}
 	}
@@ -204,10 +241,12 @@ func (s *Scanner) ScanLibrary(ctx context.Context, id uuid.UUID) (err error) {
 		known[r.Path] = r
 	}
 
+	// The walk also watches each folder before listing it, so no later change is missed.
+	s.watch.setRoots(id, roots)
 	var found []foundFile
 	complete := true
 	for _, root := range roots {
-		files, ok := walk(ctx, root)
+		files, ok := walk(ctx, root, func(dir string) { s.watch.watchDir(dir) })
 		if !ok {
 			slog.Warn("library folder unavailable or incomplete, missing files will not be flagged", "library_id", id, "path", root)
 			complete = false
@@ -414,9 +453,9 @@ type foundFile struct {
 	mtime time.Time
 }
 
-// walk lists video files below root. ok is false when the root is unreachable or empty, or when a
+// walk lists video files below root and calls onDir for each folder before listing it. ok is false when the root is unreachable or empty, or when a
 // subfolder could not be read: an unmounted share must never look like a library whose files were deleted.
-func walk(ctx context.Context, root string) (files []foundFile, ok bool) {
+func walk(ctx context.Context, root string, onDir func(dir string)) (files []foundFile, ok bool) {
 	entries, err := os.ReadDir(root)
 	if err != nil || len(entries) == 0 {
 		return nil, false
@@ -437,9 +476,10 @@ func walk(ctx context.Context, root string) (files []foundFile, ok bool) {
 			if p != root && isIgnoredDir(d.Name()) {
 				return filepath.SkipDir
 			}
+			onDir(p)
 			return nil
 		}
-		if strings.HasPrefix(d.Name(), ".") || !isVideo(d.Name()) {
+		if !isVideoFile(d.Name()) {
 			return nil
 		}
 		info, err := os.Stat(p)
