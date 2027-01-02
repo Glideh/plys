@@ -229,6 +229,7 @@ func (s *Server) Routes() http.Handler {
 				r.Get("/items/{id}/match/fankai/search", s.searchFanKaiMatch)
 				r.Post("/items/{id}/match/fankai", s.setFanKaiMatch)
 				r.Post("/items/{id}/match", s.setMatch)
+				r.Delete("/items/{id}/match", s.removeMatch)
 				r.Post("/items/{id}/refresh", s.refreshItem)
 				r.Patch("/items/{id}/metadata", s.editItem)
 				r.Get("/items/{id}/collection", s.getCollection)

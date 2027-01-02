@@ -65,6 +65,7 @@ const matchOpen = ref(false)
 const editOpen = ref(false)
 const collectionOpen = ref(false)
 const revertOpen = ref(false)
+const removeMatchOpen = ref(false)
 const infoOpen = ref(false)
 const refreshing = ref(false)
 const actionsOpen = ref(false)
@@ -267,6 +268,22 @@ const backdrop = computed(() => item.value?.backdropUrl ?? (item.value?.kind ===
 const poster = computed(() => (item.value?.kind === 'episode' || item.value?.kind === 'video' ? null : item.value?.posterUrl))
 
 const displayTitle = computed(() => (item.value ? itemTitle(item.value) : ''))
+/** Seasons and episodes are titled by their series, their own name coming below. */
+const seriesAncestor = computed(() => item.value?.ancestors.find((a) => a.kind === 'series'))
+const seasonAncestor = computed(() => item.value?.ancestors.find((a) => a.kind === 'season'))
+/** The season above an episode, always by number: its own name is on its page. */
+const seasonLabel = computed(() => {
+  const n = seasonAncestor.value?.seasonNumber ?? item.value?.seasonNumber
+  if (n === undefined) return seasonAncestor.value?.title ?? ''
+  return n === 0 ? t('catalog.specials') : t('catalog.season', { n })
+})
+/** Number of an episode, left out when its title only repeats it ("Episode 4"). */
+const episodeLabel = computed(() => {
+  const it = item.value
+  if (it?.kind !== 'episode' || it.episodeNumber === undefined) return ''
+  if (!it.episodeNumberEnd && displayTitle.value === t('catalog.episode', { n: it.episodeNumber })) return ''
+  return `E${String(it.episodeNumber).padStart(2, '0')}${it.episodeNumberEnd ? `-E${String(it.episodeNumberEnd).padStart(2, '0')}` : ''}`
+})
 
 function itemTitle(it: Pick<ItemDetail, 'kind' | 'title' | 'seasonNumber' | 'episodeNumber'>): string {
   if (it.kind === 'season') return it.seasonNumber === 0 ? t('catalog.specials') : it.title || t('catalog.season', { n: it.seasonNumber })
@@ -281,7 +298,8 @@ const metaLine = computed(() => {
   const it = item.value
   if (!it) return []
   const parts: string[] = []
-  if (it.kind === 'episode' && it.seasonNumber !== undefined) {
+  // Under the title of the series, the season and episode numbers are already in the subtitle.
+  if (it.kind === 'episode' && it.seasonNumber !== undefined && !seriesAncestor.value) {
     parts.push(`S${String(it.seasonNumber).padStart(2, '0')}E${String(it.episodeNumber).padStart(2, '0')}${it.episodeNumberEnd ? `-E${String(it.episodeNumberEnd).padStart(2, '0')}` : ''}`)
   }
   if (it.releaseDate && it.kind === 'episode') parts.push(d(new Date(it.releaseDate)))
@@ -437,6 +455,16 @@ async function revertEdits() {
   await load()
 }
 
+function askRemoveMatch() {
+  editOpen.value = false
+  removeMatchOpen.value = true
+}
+
+async function removeMatch() {
+  await catalogApi.removeMatch(props.id)
+  await load()
+}
+
 async function onMatched(merged: boolean) {
   if (merged) return router.replace({ name: 'library', params: { id: item.value!.libraryId } })
   await load()
@@ -476,15 +504,30 @@ async function onMatched(merged: boolean) {
             class="w-40 shrink-0 rounded-xl shadow-2xl shadow-black/60 ring-1 ring-white/10 md:w-56"
           />
           <div class="min-w-0 flex-1 md:pr-12">
-            <nav v-if="item.ancestors.length" class="mb-2 flex flex-wrap gap-1 text-sm text-slate-400" aria-label="breadcrumb">
-              <template v-for="(a, i) in item.ancestors" :key="a.id">
-                <RouterLink :to="{ name: 'item', params: { id: a.id }, query: serverQuery(server) }" class="hover:text-white">
-                  {{ a.kind === 'season' ? itemTitle({ ...a, episodeNumber: undefined }) : a.title }}
-                </RouterLink>
-                <span v-if="i < item.ancestors.length - 1" aria-hidden="true">›</span>
+            <!-- Without a poster, the title is level with the close button on narrow screens. -->
+            <h1 class="text-3xl font-bold tracking-tight break-words md:text-5xl" :class="poster ? '' : 'pr-12 md:pr-0'">
+              <RouterLink
+                v-if="seriesAncestor"
+                :to="{ name: 'item', params: { id: seriesAncestor.id }, query: serverQuery(server) }"
+                class="decoration-2 underline-offset-4 hover:underline"
+              >{{ seriesAncestor.title }}</RouterLink>
+              <template v-else>{{ displayTitle }}</template>
+            </h1>
+            <p v-if="seriesAncestor" class="mt-2 text-xl font-semibold break-words text-slate-200 md:text-2xl">
+              <template v-if="item.kind === 'episode'">
+                <span class="font-medium text-slate-400">
+                  <template v-if="seasonAncestor">
+                    <RouterLink
+                      :to="{ name: 'item', params: { id: seasonAncestor.id }, query: serverQuery(server) }"
+                      class="underline-offset-4 hover:text-white hover:underline"
+                    >{{ seasonLabel }}</RouterLink>
+                    ·
+                  </template>
+                  <template v-if="episodeLabel">{{ episodeLabel }} · </template>
+                </span>
               </template>
-            </nav>
-            <h1 class="text-3xl font-bold tracking-tight md:text-5xl">{{ displayTitle }}</h1>
+              {{ displayTitle }}
+            </p>
             <p v-if="item.originalTitle && item.originalTitle !== item.title" class="mt-1 text-slate-400">{{ item.originalTitle }}</p>
             <p class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-300">
               <span v-for="(m, i) in metaLine" :key="i">{{ m }}</span>
@@ -784,7 +827,7 @@ async function onMatched(merged: boolean) {
         @matched="onMatched"
       />
       <template v-if="auth.isAdmin && !server && hasOwnMetadata">
-        <ItemEditDialog v-model:open="editOpen" :item="item" @saved="load" @revert="askRevert" />
+        <ItemEditDialog v-model:open="editOpen" :item="item" @saved="load" @revert="askRevert" @remove-match="askRemoveMatch" />
         <CollectionDialog v-if="collectable" v-model:open="collectionOpen" :item-id="item.id" :title="item.title" @saved="load" />
         <ConfirmDialog
           v-model:open="revertOpen"
@@ -792,6 +835,13 @@ async function onMatched(merged: boolean) {
           :message="t('catalog.editRevertConfirm')"
           :confirm-label="t('catalog.editRevertButton')"
           :action="revertEdits"
+        />
+        <ConfirmDialog
+          v-model:open="removeMatchOpen"
+          :title="t('catalog.matchRemove')"
+          :message="t('catalog.matchRemoveConfirm', { provider: item.fankaiId != null ? t('catalog.matchProviderFanKai') : t('catalog.matchProviderTmdb') })"
+          :confirm-label="t('catalog.matchRemoveButton')"
+          :action="removeMatch"
         />
       </template>
       <ItemInfoDialog v-if="hasLocation" v-model:open="infoOpen" :folder="item.folder" :paths="paths" />

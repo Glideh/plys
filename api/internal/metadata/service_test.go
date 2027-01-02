@@ -3,10 +3,12 @@ package metadata
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -80,6 +82,8 @@ func fakeTMDB(t *testing.T) *httptest.Server {
 			respond(w, map[string]any{"results": []map[string]any{
 				{"id": 1429, "name": "L'Attaque des Titans", "original_name": "Shingeki no Kyojin", "first_air_date": "2013-04-07"},
 			}})
+		case r.URL.Path == "/search/tv" && q == "Fairy Tail":
+			respond(w, map[string]any{"results": []map[string]any{{"id": 46261, "name": "Fairy Tail", "original_name": "Fairy Tail", "first_air_date": "2009-10-12"}}})
 		case r.URL.Path == "/search/tv":
 			respond(w, map[string]any{"results": []any{}})
 		case r.URL.Path == "/tv/1429":
@@ -88,6 +92,14 @@ func fakeTMDB(t *testing.T) *httptest.Server {
 			respond(w, map[string]any{"season_number": 1, "name": "Saison 1", "episodes": []map[string]any{
 				{"episode_number": 1, "name": "À toi, dans 2000 ans", "still_path": "/e1.jpg"},
 				{"episode_number": 2, "name": "Ce jour-là"},
+			}})
+		case r.URL.Path == "/tv/46261":
+			respond(w, map[string]any{"id": 46261, "name": "Fairy Tail", "first_air_date": "2009-10-12", "seasons": []map[string]any{
+				{"season_number": 0, "episode_count": 9}, {"season_number": 1, "episode_count": 2}, {"season_number": 2, "episode_count": 3},
+			}})
+		case r.URL.Path == "/tv/46261/season/2":
+			respond(w, map[string]any{"season_number": 2, "name": "Saison 2", "episodes": []map[string]any{
+				{"episode_number": 1, "name": "Un", "still_path": "/s2e1.jpg"}, {"episode_number": 2, "name": "Deux", "still_path": "/s2e2.jpg"}, {"episode_number": 3, "name": "Trois", "still_path": "/s2e3.jpg"},
 			}})
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -351,6 +363,66 @@ func TestSeriesAreMatchedMergedAndEpisodesFilled(t *testing.T) {
 	}
 }
 
+func TestContinuousEpisodeNumbersAreMatched(t *testing.T) {
+	env := newEnv(t, "good-key")
+	library := env.library(t, "series", "Fairy Tail/Fairy.Tail.S02E03.mkv", "Fairy Tail/Fairy.Tail.S02E04.mkv", "Fairy Tail/Fairy.Tail.S02E05.mkv")
+	rows, err := env.pool.Query(context.Background(), `SELECT episode_number, title, coalesce(thumb_path, ''), match_status FROM items WHERE library_id = $1 AND kind = 'episode' ORDER BY episode_number`, library)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var number int
+		var title, thumb, status string
+		if err := rows.Scan(&number, &title, &thumb, &status); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, fmt.Sprintf("%d %s %s %s", number, title, thumb, status))
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	// The files keep their numbers; only the metadata is looked up with TMDB's.
+	want := []string{"3 Un /s2e1.jpg matched", "4 Deux /s2e2.jpg matched", "5 Trois /s2e3.jpg matched"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("episodes: %q, want %q", got, want)
+	}
+}
+
+func TestContinuousOffset(t *testing.T) {
+	summaries := []TVSeasonSummary{{SeasonNumber: 0, EpisodeCount: 9}, {SeasonNumber: 1, EpisodeCount: 12}, {SeasonNumber: 2, EpisodeCount: 24}, {SeasonNumber: 3, EpisodeCount: 24}}
+	span := func(from, to int) (out []int) {
+		for n := from; n <= to; n++ {
+			out = append(out, n)
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name          string
+		numbers, tmdb []int
+		season, want  int
+	}{
+		{"numbered per season", span(1, 24), span(1, 24), 2, 0},
+		{"final in two parts", span(1, 25), span(1, 24), 2, 0},
+		{"continuous", span(37, 60), span(1, 24), 3, 36},
+		{"continuous, overlapping TMDB's numbers", span(13, 36), span(1, 24), 2, 12},
+		{"continuous on TMDB too", span(13, 36), span(13, 36), 2, 0},
+		{"as many either way", span(13, 20), span(1, 24), 2, 0},
+		{"first season", span(1, 12), span(1, 12), 1, 0},
+		{"specials", span(1, 9), span(1, 9), 0, 0},
+		{"found in neither", span(90, 95), span(1, 24), 2, 0},
+	} {
+		byNumber := map[int]Episode{}
+		for _, n := range c.tmdb {
+			byNumber[n] = Episode{EpisodeNumber: n}
+		}
+		if got := continuousOffset(c.numbers, byNumber, summaries, c.season); got != c.want {
+			t.Errorf("%s: offset %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
 func TestWithoutKeyItemsStayPending(t *testing.T) {
 	e := newEnv(t, "")
 	lib := e.library(t, "movies", "Alien.1979.1080p.BluRay.mkv")
@@ -597,5 +669,105 @@ func TestEditedFieldsSurviveRefresh(t *testing.T) {
 	}
 	if it.Overview == nil || *it.Overview == "old" || it.RuntimeMinutes == nil || *it.RuntimeMinutes != 117 {
 		t.Errorf("fields that were not edited must be refreshed: %v %v", it.Overview, it.RuntimeMinutes)
+	}
+}
+
+func TestRemovedSeriesMatchIsNotIdentifiedAgain(t *testing.T) {
+	e := newEnv(t, "good-key")
+	ctx := context.Background()
+	lib := e.library(t, "series",
+		"L.Attaque.des.Titans.S01E01.mkv",
+		"Shingeki No Kyojin (L'Attaque des Titans)/Shingeki.No.Kyojin.S01E02.mkv",
+	)
+	var id uuid.UUID
+	var key, name string
+	if err := e.pool.QueryRow(ctx, `SELECT id, match_key FROM items WHERE library_id = $1 AND kind = 'series'`, lib).Scan(&id, &key); err != nil {
+		t.Fatal(err)
+	}
+	// Two folders were merged: the name of the one the series was created from comes back.
+	for _, title := range []string{"L Attaque des Titans", "Shingeki No Kyojin"} {
+		if scanner.MatchKey(title) == key {
+			name = title
+		}
+	}
+	// FanKai also replaces the sort titles of the seasons and episodes, which hold their order.
+	if _, err := e.pool.Exec(ctx, `UPDATE items SET sort_title = 'zzz', imdb_id = 'tt1', imdb_rating = 9 WHERE library_id = $1`, lib); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.RemoveMatch(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	check := func(step string, episodes int) {
+		t.Helper()
+		it, err := e.q.GetItem(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name == "" || it.Title != name || it.SortTitle != scanner.SortTitle(name) || it.MatchStatus != "unmatched" {
+			t.Errorf("%s: title %q (want %q), sort %q, status %s", step, it.Title, name, it.SortTitle, it.MatchStatus)
+		}
+		if it.TmdbID != nil || it.ImdbID != nil || it.ImdbRating != nil || it.Year != nil || it.Overview != nil || it.PosterPath != nil {
+			t.Errorf("%s: TMDB metadata left: %+v", step, it)
+		}
+		var total, clean int
+		if err := e.pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE title = '' AND thumb_path IS NULL AND match_status <> 'matched'
+			AND sort_title = lpad(coalesce(episode_number, season_number)::text, 4, '0'))
+			FROM items WHERE library_id = $1 AND kind IN ('season', 'episode')`, lib).Scan(&total, &clean); err != nil {
+			t.Fatal(err)
+		}
+		if total != episodes+1 || clean != total {
+			t.Errorf("%s: %d of %d seasons and episodes are back to their number, want %d", step, clean, total, episodes+1)
+		}
+	}
+	check("removed", 2)
+
+	// A new episode makes scans look at a series again, but not at this one.
+	if err := os.WriteFile(filepath.Join(e.root, "L.Attaque.des.Titans.S01E03.mkv"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if key != scanner.MatchKey("L Attaque des Titans") {
+		if err := os.Rename(filepath.Join(e.root, "L.Attaque.des.Titans.S01E03.mkv"), filepath.Join(e.root, "Shingeki.No.Kyojin.S01E03.mkv")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.scan.ScanLibrary(ctx, lib); err != nil {
+		t.Fatal(err)
+	}
+	check("scanned again", 3)
+
+	// Choosing an entry by hand puts the series back under automatic updates.
+	tmdbID := 1429
+	if err := e.svc.RefreshItem(ctx, id, &tmdbID); err != nil {
+		t.Fatal(err)
+	}
+	if it, err := e.q.GetItem(ctx, id); err != nil || it.MatchRemoved || it.MatchStatus != "manual" || it.Title != "L'Attaque des Titans" {
+		t.Errorf("manual match after a removal: %+v (%v)", it, err)
+	}
+}
+
+func TestRemovedMovieMatchKeepsEdits(t *testing.T) {
+	e := newEnv(t, "good-key")
+	ctx := context.Background()
+	lib := e.library(t, "movies", "Alien.1979.1080p.BluRay.mkv")
+	var id uuid.UUID
+	if err := e.pool.QueryRow(ctx, `UPDATE items SET overview = 'Mon résumé', poster_path = 'local/custom.jpg', locked_fields = '{overview,poster}'
+		WHERE library_id = $1 AND kind = 'movie' RETURNING id`, lib).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.RemoveMatch(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	it, err := e.q.GetItem(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if it.Title != "Alien" || it.Year == nil || *it.Year != 1979 || it.ReleaseDate != nil {
+		t.Errorf("title and year must come from the file name: %q %v %v", it.Title, it.Year, it.ReleaseDate)
+	}
+	if it.Overview == nil || *it.Overview != "Mon résumé" || it.PosterPath == nil || *it.PosterPath != "local/custom.jpg" {
+		t.Errorf("edited fields must be kept: %v %v", it.Overview, it.PosterPath)
+	}
+	if it.TmdbID != nil || it.TmdbCollectionID != nil || it.LogoPath != nil || len(it.Genres) != 0 || len(it.GenreIds) != 0 || string(it.CastMembers) != "[]" {
+		t.Errorf("TMDB metadata left: %+v", it)
 	}
 }

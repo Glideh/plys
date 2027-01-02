@@ -11,7 +11,7 @@ import ErrorAlert from './ErrorAlert.vue'
 const MAX_POSTER_BYTES = 10 * 1024 * 1024
 
 const props = defineProps<{ item: ItemDetail }>()
-const emit = defineEmits<{ saved: []; revert: [] }>()
+const emit = defineEmits<{ saved: []; revert: []; removeMatch: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
 const errorMessage = useErrorMessage()
@@ -46,6 +46,7 @@ const hasPoster = computed(() => props.item.kind !== 'video')
 const edited = computed(() => new Set<EditedField>(props.item.editedFields ?? []))
 // Videos have no online metadata to go back to; neither have titles TMDB did not identify.
 const canRevert = computed(() => edited.value.size > 0 && props.item.kind !== 'video' && props.item.tmdbId != null)
+const canRemoveMatch = computed(() => props.item.kind !== 'video' && (props.item.tmdbId != null || props.item.fankaiId != null))
 const directorsLabel = computed(() => (props.item.kind === 'series' ? t('catalog.createdBy') : t('catalog.directedBy')))
 
 function emptyForm(): Form {
@@ -262,9 +263,16 @@ const labelClass = 'mb-1.5 flex items-center gap-2 text-sm font-medium text-slat
     </form>
 
     <template #footer>
-      <BaseButton v-if="canRevert" class="mr-auto" :disabled="saving" @click="emit('revert')">{{ t('catalog.editRevert') }}</BaseButton>
-      <BaseButton :disabled="saving" @click="open = false">{{ t('common.cancel') }}</BaseButton>
-      <BaseButton type="submit" variant="primary" :form="`${uid}-form`" :loading="saving">{{ t('common.save') }}</BaseButton>
+      <div class="flex w-full flex-wrap justify-end gap-3">
+        <div v-if="canRemoveMatch || canRevert" class="mr-auto flex flex-wrap gap-3">
+          <BaseButton v-if="canRemoveMatch" variant="danger" :disabled="saving" @click="emit('removeMatch')">{{ t('catalog.matchRemove') }}</BaseButton>
+          <BaseButton v-if="canRevert" :disabled="saving" @click="emit('revert')">{{ t('catalog.editRevert') }}</BaseButton>
+        </div>
+        <div class="flex gap-3">
+          <BaseButton :disabled="saving" @click="open = false">{{ t('common.cancel') }}</BaseButton>
+          <BaseButton type="submit" variant="primary" :form="`${uid}-form`" :loading="saving">{{ t('common.save') }}</BaseButton>
+        </div>
+      </div>
     </template>
   </BaseDialog>
 </template>

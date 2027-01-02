@@ -238,6 +238,9 @@ export default {
     editRevert: 'Restore TMDB metadata',
     editRevertConfirm: 'Every manual edit of this title, including its poster, will be replaced by the TMDB metadata.',
     editRevertButton: 'Restore',
+    matchRemove: 'Remove identification',
+    matchRemoveConfirm: 'The title, poster and every other detail from {provider} will be removed, for its seasons and episodes too. Your manual edits are kept, and the title goes back to its file name. It will no longer be identified automatically during scans.',
+    matchRemoveButton: 'Remove',
   },
   admin: { libraries: 'Libraries', users: 'Users', playback: 'Playback sessions', servers: 'Servers', settings: 'Settings' },
   adminPlayback: {

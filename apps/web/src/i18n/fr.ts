@@ -236,6 +236,9 @@ export default {
     editRevert: 'Restaurer les métadonnées TMDB',
     editRevertConfirm: 'Toutes les modifications manuelles de ce titre, affiche comprise, seront remplacées par les métadonnées TMDB.',
     editRevertButton: 'Restaurer',
+    matchRemove: 'Supprimer l’identification',
+    matchRemoveConfirm: 'Le titre, l’affiche et toutes les autres informations venant de {provider} seront supprimés, y compris pour les saisons et les épisodes. Vos modifications manuelles sont conservées, et le titre redevient celui du nom de fichier. Il ne sera plus identifié automatiquement lors des analyses.',
+    matchRemoveButton: 'Supprimer',
   },
   admin: { libraries: 'Bibliothèques', users: 'Utilisateurs', playback: 'Lectures en cours', servers: 'Serveurs', settings: 'Réglages' },
   adminPlayback: {

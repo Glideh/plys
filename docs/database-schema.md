@@ -79,6 +79,7 @@ erDiagram
         uuid collection_id
         integer tmdb_collection_id
         text match_status
+        boolean match_removed
         integer enrichment_version
     }
     MEDIA_FILES {

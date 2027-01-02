@@ -1431,6 +1431,19 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      operationId: removeItemMatch
+      summary: Remove the TMDB or FanKai identification of a movie or series (admin)
+      description: |
+        Everything the provider brought is dropped, for the seasons and episodes of a series too: the title and year
+        are read from the file names again, and the `editedFields` keep their value. The item becomes `unmatched` and
+        scans no longer identify it on their own, even when episodes are added. `setItemMatch`, `setItemFanKaiMatch`
+        and `refreshItem` still can.
+      responses:
+        "200": { description: Updated item }
+        "400": { description: "`not_matchable`: videos, seasons and episodes have no identification of their own", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
 
   /items/{id}/match/fankai/search:
     parameters:

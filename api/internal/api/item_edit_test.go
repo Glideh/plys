@@ -174,3 +174,32 @@ func TestVideoEditsAndRevert(t *testing.T) {
 		t.Errorf("revert must unlock the fields: %v", item["editedFields"])
 	}
 }
+
+func TestRemoveMatch(t *testing.T) {
+	e := newTestEnv(t)
+	admin := setupAdmin(t, e.h).body["accessToken"].(string)
+	writeFiles(t, e.root, "films/Alien.1979.mkv", "videos/Vacances.mkv")
+	films := e.createScannedLibrary(t, admin, "Films", "movies", "films", nil)
+	videos := e.createScannedLibrary(t, admin, "Videos", "other", "videos", nil)
+	if _, err := e.srv.Pool.Exec(context.Background(), `UPDATE items SET title = 'Autre film', tmdb_id = 1, match_status = 'matched' WHERE library_id = $1`, films); err != nil {
+		t.Fatal(err)
+	}
+	first := func(lib string) string {
+		return do(t, e.h, http.MethodGet, "/api/v1/libraries/"+lib+"/items", admin, nil).body["items"].([]any)[0].(map[string]any)["id"].(string)
+	}
+	path := "/api/v1/items/" + first(films) + "/match"
+
+	do(t, e.h, http.MethodPost, "/api/v1/users", admin, map[string]any{"username": "bob", "password": "password123"})
+	bob := do(t, e.h, http.MethodPost, "/api/v1/auth/login", "", map[string]any{"username": "bob", "password": "password123"}).body["accessToken"].(string)
+	if r := do(t, e.h, http.MethodDelete, path, bob, nil); r.status != http.StatusForbidden {
+		t.Errorf("as user: expected 403, got %d", r.status)
+	}
+	if r := do(t, e.h, http.MethodDelete, "/api/v1/items/"+first(videos)+"/match", admin, nil); r.status != http.StatusBadRequest {
+		t.Errorf("video: expected 400, got %d", r.status)
+	}
+	// No TMDB key is needed.
+	r := do(t, e.h, http.MethodDelete, path, admin, nil)
+	if r.status != http.StatusOK || r.body["title"] != "Alien" || r.body["tmdbId"] != nil || r.body["matchStatus"] != "unmatched" {
+		t.Errorf("remove: %d %v", r.status, r.body)
+	}
+}

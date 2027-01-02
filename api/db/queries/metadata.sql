@@ -2,7 +2,7 @@
 -- Series are revisited while any of their seasons or episodes is still pending (new episodes).
 SELECT id, kind, title, year, tmdb_id, match_status FROM items i
 WHERE i.library_id = @library_id AND i.kind IN ('movie', 'series', 'video')
-  AND i.fankai_id IS NULL
+  AND i.fankai_id IS NULL AND NOT i.match_removed
   AND (
     i.match_status = 'pending'
     -- Movies at version 4 predate the TMDB collection; series have nothing newer than version 4.
@@ -44,6 +44,7 @@ UPDATE items SET
     logo_path           = @logo_path,
     thumb_path          = coalesce(@thumb_path, thumb_path),
     match_status        = @match_status,
+    match_removed       = false,
     metadata_language   = @metadata_language,
     metadata_updated_at = now(),
     updated_at          = now()
@@ -83,10 +84,71 @@ UPDATE items SET
     filter_labels       = '{}',
     enrichment_version  = 4,
     match_status        = 'manual',
+    match_removed       = false,
     metadata_language   = NULL,
     metadata_updated_at = now(),
     updated_at          = now()
 WHERE id = @id;
+
+-- name: RemoveItemMatch :exec
+-- Forgets everything that came from the online provider. Fields edited by an administrator keep their value.
+UPDATE items SET
+    tmdb_id             = NULL,
+    tmdb_collection_id  = NULL,
+    fankai_id           = NULL,
+    imdb_id             = NULL,
+    imdb_rating         = NULL,
+    imdb_votes          = NULL,
+    title               = CASE WHEN 'title' = ANY(locked_fields) THEN title ELSE @title END,
+    sort_title          = CASE WHEN 'title' = ANY(locked_fields) THEN sort_title ELSE @sort_title END,
+    original_title      = CASE WHEN 'originalTitle' = ANY(locked_fields) THEN original_title END,
+    year                = CASE WHEN 'releaseDate' = ANY(locked_fields) THEN year ELSE @year END,
+    overview            = CASE WHEN 'overview' = ANY(locked_fields) THEN overview END,
+    tagline             = CASE WHEN 'tagline' = ANY(locked_fields) THEN tagline END,
+    release_date        = CASE WHEN 'releaseDate' = ANY(locked_fields) THEN release_date END,
+    runtime_minutes     = NULL,
+    rating              = NULL,
+    genres              = '{}',
+    cast_members        = CASE WHEN 'cast' = ANY(locked_fields) THEN cast_members ELSE '[]' END,
+    directors           = CASE WHEN 'directors' = ANY(locked_fields) THEN directors ELSE '{}' END,
+    director_members    = CASE WHEN 'directors' = ANY(locked_fields) THEN director_members ELSE '[]' END,
+    poster_path         = CASE WHEN 'poster' = ANY(locked_fields) THEN poster_path END,
+    backdrop_path       = NULL,
+    logo_path           = NULL,
+    thumb_path          = NULL,
+    genre_ids           = '{}',
+    actor_ids           = '{}',
+    creator_ids         = '{}',
+    keyword_ids         = '{}',
+    original_language   = NULL,
+    countries           = '{}',
+    vote_count          = NULL,
+    filter_labels       = '{}',
+    match_status        = 'unmatched',
+    match_removed       = true,
+    metadata_language   = NULL,
+    metadata_updated_at = now(),
+    updated_at          = now()
+WHERE id = @id;
+
+-- name: RemoveChildrenMatch :exec
+-- The seasons and episodes of a series go back to what the scanner knows: their number.
+UPDATE items SET
+    title               = '',
+    sort_title          = lpad(coalesce(episode_number, season_number)::text, greatest(4, length(coalesce(episode_number, season_number)::text)), '0'),
+    year                = NULL,
+    overview            = NULL,
+    release_date        = NULL,
+    runtime_minutes     = NULL,
+    rating              = NULL,
+    poster_path         = NULL,
+    thumb_path          = NULL,
+    match_status        = 'unmatched',
+    metadata_language   = NULL,
+    metadata_updated_at = now(),
+    updated_at          = now()
+WHERE kind IN ('season', 'episode')
+  AND (parent_id = @series_id::uuid OR parent_id IN (SELECT s.id FROM items s WHERE s.parent_id = @series_id::uuid));
 
 -- name: EditItemMetadata :exec
 -- An administrator's edit: the handler sends every field, merged with the current values, and the fields to lock.

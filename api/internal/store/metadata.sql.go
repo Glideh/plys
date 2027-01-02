@@ -160,7 +160,7 @@ func (q *Queries) FindOtherItemByTmdb(ctx context.Context, arg FindOtherItemByTm
 }
 
 const getItem = `-- name: GetItem :one
-SELECT id, library_id, parent_id, kind, match_key, title, sort_title, year, season_number, episode_number, episode_number_end, created_at, updated_at, tmdb_id, imdb_id, original_title, overview, tagline, release_date, runtime_minutes, rating, genres, cast_members, directors, poster_path, backdrop_path, thumb_path, match_status, metadata_language, metadata_updated_at, genre_ids, actor_ids, creator_ids, keyword_ids, original_language, countries, vote_count, filter_labels, enrichment_version, director_members, logo_path, locked_fields, collection_id, imdb_rating, imdb_votes, fankai_id, tmdb_collection_id FROM items WHERE id = $1
+SELECT id, library_id, parent_id, kind, match_key, title, sort_title, year, season_number, episode_number, episode_number_end, created_at, updated_at, tmdb_id, imdb_id, original_title, overview, tagline, release_date, runtime_minutes, rating, genres, cast_members, directors, poster_path, backdrop_path, thumb_path, match_status, metadata_language, metadata_updated_at, genre_ids, actor_ids, creator_ids, keyword_ids, original_language, countries, vote_count, filter_labels, enrichment_version, director_members, logo_path, locked_fields, collection_id, imdb_rating, imdb_votes, fankai_id, tmdb_collection_id, match_removed FROM items WHERE id = $1
 `
 
 func (q *Queries) GetItem(ctx context.Context, id uuid.UUID) (Item, error) {
@@ -214,6 +214,7 @@ func (q *Queries) GetItem(ctx context.Context, id uuid.UUID) (Item, error) {
 		&i.ImdbVotes,
 		&i.FankaiID,
 		&i.TmdbCollectionID,
+		&i.MatchRemoved,
 	)
 	return i, err
 }
@@ -333,7 +334,7 @@ func (q *Queries) ListItemFilePaths(ctx context.Context, arg ListItemFilePathsPa
 const listItemsToMatch = `-- name: ListItemsToMatch :many
 SELECT id, kind, title, year, tmdb_id, match_status FROM items i
 WHERE i.library_id = $1 AND i.kind IN ('movie', 'series', 'video')
-  AND i.fankai_id IS NULL
+  AND i.fankai_id IS NULL AND NOT i.match_removed
   AND (
     i.match_status = 'pending'
     -- Movies at version 4 predate the TMDB collection; series have nothing newer than version 4.
@@ -443,6 +444,90 @@ func (q *Queries) MoveItemFiles(ctx context.Context, arg MoveItemFilesParams) er
 	return err
 }
 
+const removeChildrenMatch = `-- name: RemoveChildrenMatch :exec
+UPDATE items SET
+    title               = '',
+    sort_title          = lpad(coalesce(episode_number, season_number)::text, greatest(4, length(coalesce(episode_number, season_number)::text)), '0'),
+    year                = NULL,
+    overview            = NULL,
+    release_date        = NULL,
+    runtime_minutes     = NULL,
+    rating              = NULL,
+    poster_path         = NULL,
+    thumb_path          = NULL,
+    match_status        = 'unmatched',
+    metadata_language   = NULL,
+    metadata_updated_at = now(),
+    updated_at          = now()
+WHERE kind IN ('season', 'episode')
+  AND (parent_id = $1::uuid OR parent_id IN (SELECT s.id FROM items s WHERE s.parent_id = $1::uuid))
+`
+
+// The seasons and episodes of a series go back to what the scanner knows: their number.
+func (q *Queries) RemoveChildrenMatch(ctx context.Context, seriesID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, removeChildrenMatch, seriesID)
+	return err
+}
+
+const removeItemMatch = `-- name: RemoveItemMatch :exec
+UPDATE items SET
+    tmdb_id             = NULL,
+    tmdb_collection_id  = NULL,
+    fankai_id           = NULL,
+    imdb_id             = NULL,
+    imdb_rating         = NULL,
+    imdb_votes          = NULL,
+    title               = CASE WHEN 'title' = ANY(locked_fields) THEN title ELSE $1 END,
+    sort_title          = CASE WHEN 'title' = ANY(locked_fields) THEN sort_title ELSE $2 END,
+    original_title      = CASE WHEN 'originalTitle' = ANY(locked_fields) THEN original_title END,
+    year                = CASE WHEN 'releaseDate' = ANY(locked_fields) THEN year ELSE $3 END,
+    overview            = CASE WHEN 'overview' = ANY(locked_fields) THEN overview END,
+    tagline             = CASE WHEN 'tagline' = ANY(locked_fields) THEN tagline END,
+    release_date        = CASE WHEN 'releaseDate' = ANY(locked_fields) THEN release_date END,
+    runtime_minutes     = NULL,
+    rating              = NULL,
+    genres              = '{}',
+    cast_members        = CASE WHEN 'cast' = ANY(locked_fields) THEN cast_members ELSE '[]' END,
+    directors           = CASE WHEN 'directors' = ANY(locked_fields) THEN directors ELSE '{}' END,
+    director_members    = CASE WHEN 'directors' = ANY(locked_fields) THEN director_members ELSE '[]' END,
+    poster_path         = CASE WHEN 'poster' = ANY(locked_fields) THEN poster_path END,
+    backdrop_path       = NULL,
+    logo_path           = NULL,
+    thumb_path          = NULL,
+    genre_ids           = '{}',
+    actor_ids           = '{}',
+    creator_ids         = '{}',
+    keyword_ids         = '{}',
+    original_language   = NULL,
+    countries           = '{}',
+    vote_count          = NULL,
+    filter_labels       = '{}',
+    match_status        = 'unmatched',
+    match_removed       = true,
+    metadata_language   = NULL,
+    metadata_updated_at = now(),
+    updated_at          = now()
+WHERE id = $4
+`
+
+type RemoveItemMatchParams struct {
+	Title     string
+	SortTitle string
+	Year      *int32
+	ID        uuid.UUID
+}
+
+// Forgets everything that came from the online provider. Fields edited by an administrator keep their value.
+func (q *Queries) RemoveItemMatch(ctx context.Context, arg RemoveItemMatchParams) error {
+	_, err := q.db.Exec(ctx, removeItemMatch,
+		arg.Title,
+		arg.SortTitle,
+		arg.Year,
+		arg.ID,
+	)
+	return err
+}
+
 const setChildrenMatchStatus = `-- name: SetChildrenMatchStatus :exec
 UPDATE items SET match_status = $2 WHERE parent_id = $1 AND match_status = 'pending'
 `
@@ -490,6 +575,7 @@ UPDATE items SET
     filter_labels       = '{}',
     enrichment_version  = 4,
     match_status        = 'manual',
+    match_removed       = false,
     metadata_language   = NULL,
     metadata_updated_at = now(),
     updated_at          = now()
@@ -630,6 +716,7 @@ UPDATE items SET
     logo_path           = $19,
     thumb_path          = coalesce($20, thumb_path),
     match_status        = $21,
+    match_removed       = false,
     metadata_language   = $22,
     metadata_updated_at = now(),
     updated_at          = now()

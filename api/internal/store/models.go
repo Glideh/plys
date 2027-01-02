@@ -93,6 +93,7 @@ type Item struct {
 	ImdbVotes         *int32
 	FankaiID          *int32
 	TmdbCollectionID  *int32
+	MatchRemoved      bool
 }
 
 type Library struct {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -228,6 +229,71 @@ func (s *Service) SetFanKaiMatch(ctx context.Context, itemID uuid.UUID, fanKaiID
 	return s.refreshFanKai(ctx, itemID, fanKaiID)
 }
 
+// RemoveMatch forgets the TMDB or FanKai entry of a movie or series and everything it brought, except the fields edited by
+// an administrator. Scans no longer identify the title on their own; an explicit refresh or a manual match still can.
+func (s *Service) RemoveMatch(ctx context.Context, itemID uuid.UUID) error {
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+	it, err := s.q.GetItem(ctx, itemID)
+	if err != nil {
+		return err
+	}
+	if it.Kind != "movie" && it.Kind != "series" {
+		return fmt.Errorf("items of kind %q have no match", it.Kind)
+	}
+	title, year, err := s.scannedTitle(ctx, it)
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if err := q.RemoveItemMatch(ctx, store.RemoveItemMatchParams{
+			ID: it.ID, Title: title, SortTitle: scanner.SortTitle(title), Year: optInt(year),
+		}); err != nil {
+			return err
+		}
+		return q.RemoveChildrenMatch(ctx, it.ID)
+	})
+}
+
+// scannedTitle reads the title and year of an item from its file names again, since the match replaced them. An item can
+// hold the files of duplicates merged into it: the names it was created from are preferred. Without any file left, the
+// current title stays.
+func (s *Service) scannedTitle(ctx context.Context, it store.Item) (string, int, error) {
+	roots, err := s.q.ListLibraryPaths(ctx, it.LibraryID)
+	if err != nil {
+		return "", 0, err
+	}
+	paths, err := s.q.ListItemFilePaths(ctx, store.ListItemFilePathsParams{ItemID: it.ID, MaxPaths: math.MaxInt32})
+	if err != nil {
+		return "", 0, err
+	}
+	title, year := "", 0
+	for _, p := range paths {
+		for _, root := range roots {
+			rel, err := filepath.Rel(root, p)
+			if err != nil || !filepath.IsLocal(rel) {
+				continue
+			}
+			t, y := scanner.TitleFromPath(it.Kind, rel)
+			key := scanner.MatchKey(t)
+			if it.Kind == "movie" {
+				key = fmt.Sprintf("%s|%d", key, y)
+			}
+			if t != "" && key == it.MatchKey {
+				return t, y, nil
+			}
+			if title == "" {
+				title, year = t, y
+			}
+		}
+	}
+	if title == "" {
+		return it.Title, int(ptrValue(it.Year)), nil
+	}
+	return title, year, nil
+}
+
 // Search lists TMDB candidates for the manual matching screen, in the language of the item's library.
 // The query is a title, or an IMDb or TMDB link or ID.
 func (s *Service) Search(ctx context.Context, lib store.Library, kind, query string, year int) ([]SearchResult, error) {
@@ -440,7 +506,7 @@ func (s *Service) refreshSeries(ctx context.Context, c *TMDB, lang string, lib s
 	if err != nil {
 		return err
 	}
-	return s.refreshSeasons(ctx, c, lang, id, winner)
+	return s.refreshSeasons(ctx, c, lang, id, tv.Seasons, winner)
 }
 
 func (s *Service) identifySeries(ctx context.Context, c *TMDB, lang string, it store.Item) (int, error) {
@@ -649,7 +715,7 @@ func wordsSubset(a, b string) bool {
 	return true
 }
 
-func (s *Service) refreshSeasons(ctx context.Context, c *TMDB, lang string, tvID int, seriesID uuid.UUID) error {
+func (s *Service) refreshSeasons(ctx context.Context, c *TMDB, lang string, tvID int, summaries []TVSeasonSummary, seriesID uuid.UUID) error {
 	seasons, err := s.q.ListChildren(ctx, &seriesID)
 	if err != nil {
 		return err
@@ -689,8 +755,13 @@ func (s *Service) refreshSeasons(ctx context.Context, c *TMDB, lang string, tvID
 		for _, e := range sn.Episodes {
 			byNumber[e.EpisodeNumber] = e
 		}
+		numbers := make([]int, 0, len(episodes))
 		for _, e := range episodes {
-			ep, ok := byNumber[int(ptrValue(e.EpisodeNumber))]
+			numbers = append(numbers, int(ptrValue(e.EpisodeNumber)))
+		}
+		offset := continuousOffset(numbers, byNumber, summaries, int(*season.SeasonNumber))
+		for _, e := range episodes {
+			ep, ok := byNumber[int(ptrValue(e.EpisodeNumber))-offset]
 			if !ok {
 				if err := s.markUnmatched(ctx, e.ID); err != nil {
 					return err
@@ -708,6 +779,31 @@ func (s *Service) refreshSeasons(ctx context.Context, c *TMDB, lang string, tvID
 		}
 	}
 	return nil
+}
+
+// continuousOffset returns what to subtract from the episode numbers of a season to get TMDB's. Some files, anime mostly, are
+// numbered through the whole series (season 6 starting at episode 227) where TMDB starts again at 1: the episodes of the
+// previous seasons are then subtracted, if more episodes are found that way than with the numbers as they are.
+func continuousOffset(numbers []int, byNumber map[int]Episode, summaries []TVSeasonSummary, season int) int {
+	offset := 0
+	for _, summary := range summaries {
+		if summary.SeasonNumber > 0 && summary.SeasonNumber < season {
+			offset += summary.EpisodeCount
+		}
+	}
+	direct, shifted := 0, 0
+	for _, n := range numbers {
+		if _, ok := byNumber[n]; ok {
+			direct++
+		}
+		if _, ok := byNumber[n-offset]; ok {
+			shifted++
+		}
+	}
+	if shifted > direct {
+		return offset
+	}
+	return 0
 }
 
 func (s *Service) markUnmatched(ctx context.Context, id uuid.UUID) error {

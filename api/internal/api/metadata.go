@@ -386,6 +386,27 @@ func (s *Server) setMatch(w http.ResponseWriter, r *http.Request) {
 	s.refreshAndRespond(w, r, it, &req.TMDBID)
 }
 
+// removeMatch takes a movie or series back to what its file names say.
+func (s *Server) removeMatch(w http.ResponseWriter, r *http.Request) {
+	it, ok := s.loadMatchableItem(w, r)
+	if !ok {
+		return
+	}
+	if it.Kind == "video" {
+		httpx.Error(w, http.StatusBadRequest, "not_matchable", "videos are not matched to online metadata")
+		return
+	}
+	ctx := r.Context()
+	if err := s.Metadata.RemoveMatch(ctx, it.ID); err != nil {
+		httpx.InternalError(w, r, err)
+		return
+	}
+	if updated, err := s.q.GetItem(ctx, it.ID); err == nil {
+		s.removeReplacedPoster(ctx, it.PosterPath, updated.PosterPath)
+	}
+	s.respondItemSummary(w, r, it.ID)
+}
+
 func (s *Server) refreshItem(w http.ResponseWriter, r *http.Request) {
 	it, ok := s.loadMatchableItem(w, r)
 	if !ok {

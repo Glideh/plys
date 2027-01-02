@@ -238,6 +238,9 @@ export default {
     editRevert: 'Restaurar metadados do TMDB',
     editRevertConfirm: 'Todas as edições manuais deste título, incluindo o pôster, serão substituídas pelos metadados do TMDB.',
     editRevertButton: 'Restaurar',
+    matchRemove: 'Remover identificação',
+    matchRemoveConfirm: 'O título, o pôster e todas as outras informações vindas do {provider} serão removidos, inclusive das temporadas e dos episódios. Suas edições manuais são mantidas, e o título volta a ser o do nome do arquivo. Ele não será mais identificado automaticamente nas verificações.',
+    matchRemoveButton: 'Remover',
   },
   admin: { libraries: 'Bibliotecas', users: 'Usuários', playback: 'Reproduções em andamento', servers: 'Servidores', settings: 'Configurações' },
   adminPlayback: {

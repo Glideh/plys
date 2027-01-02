@@ -306,6 +306,8 @@ export const catalogApi = {
   setMatch: (id: string, tmdbId: number) => api<{ merged?: boolean }>(`/items/${id}/match`, { method: 'POST', body: { tmdbId } }),
   setFanKaiMatch: (id: string, fankaiId: number) =>
     api<{ merged?: boolean }>(`/items/${id}/match/fankai`, { method: 'POST', body: { fankaiId } }),
+  /** Forgets the TMDB or FanKai entry; the title goes back to its file name and scans leave it alone. */
+  removeMatch: (id: string) => api<unknown>(`/items/${id}/match`, { method: 'DELETE' }),
   refresh: (id: string) => api<{ merged?: boolean }>(`/items/${id}/refresh`, { method: 'POST' }),
   /** Saves an administrator's changes; the fields sent are locked against metadata refreshes. */
   editMetadata: (id: string, changes: MetadataEdit) => api<unknown>(`/items/${id}/metadata`, { method: 'PATCH', body: changes }),

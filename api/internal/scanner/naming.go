@@ -125,6 +125,20 @@ func splitTrailingYear(s string) (string, int, int) {
 	return "", 0, 0
 }
 
+// TitleFromPath returns the title and year (0 when unknown) a movie or series gets from a file of its library,
+// relPath being relative to the library folder.
+func TitleFromPath(kind, relPath string) (string, int) {
+	if kind == "series" {
+		info, _ := ParseEpisode(relPath)
+		return info.SeriesTitle, info.Year
+	}
+	info := ParseMovie(relPath)
+	if info.Title == "" {
+		info.Title = stem(filepath.Base(relPath))
+	}
+	return info.Title, info.Year
+}
+
 type EpisodeInfo struct {
 	SeriesTitle string
 	Year        int
